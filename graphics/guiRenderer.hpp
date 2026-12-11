@@ -31,6 +31,7 @@ public:
     float mWidth;
     float mHeight;
     float mScale;
+    float mPixelRatio{1.0f};
 
     glm::mat4 mScaleMatrix;
     glm::mat4 mViewMatrix;
@@ -60,6 +61,8 @@ public:
     void RenderGui(
         Graphics::IGuiElement* element);
 
+    void SetPixelRatio(float pixelRatio);
+
 //private:
     void RenderGuiImpl(
         glm::vec2 translate,
@@ -76,6 +79,7 @@ public:
     SpriteManager& mSpriteManager;
 
     glm::vec3 mDimensions;
+    float mPixelRatio{1.0f};
     GuiCamera mCamera;
 
     // These are straight from the shader...

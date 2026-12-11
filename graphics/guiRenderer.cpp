@@ -68,10 +68,10 @@ void GuiCamera::ScissorRegion(glm::vec2 topLeft, glm::vec2 dimensions)
     // Because we need to account for the bottom starting
     // at the height of the screen
     glScissor(
-        topLeft.x * mScale,
-        mHeight - (topLeft.y + dimensions.y)*mScale,
-        dimensions.x * mScale,
-        dimensions.y * mScale);
+        topLeft.x * mScale * mPixelRatio,
+        (mHeight - (topLeft.y + dimensions.y)*mScale) * mPixelRatio,
+        dimensions.x * mScale * mPixelRatio,
+        dimensions.y * mScale * mPixelRatio);
     glEnable(GL_SCISSOR_TEST);
 }
 
@@ -101,10 +101,20 @@ GuiRenderer::GuiRenderer(
     mLogger{Logging::LogState::GetLogger("GuiRenderer")}
 {}
 
+void GuiRenderer::SetPixelRatio(float pixelRatio)
+{
+    mPixelRatio = pixelRatio;
+    mCamera.mPixelRatio = pixelRatio;
+}
+
 void GuiRenderer::RenderGui(
     Graphics::IGuiElement* element)
 {
-    glViewport(0, 0, static_cast<GLsizei>(mDimensions.x), static_cast<GLsizei>(mDimensions.y));
+    glViewport(
+        0,
+        0,
+        static_cast<GLsizei>(mDimensions.x * mPixelRatio),
+        static_cast<GLsizei>(mDimensions.y * mPixelRatio));
     glDisable(GL_DEPTH_TEST);
     mShader.UseProgramGL();
 

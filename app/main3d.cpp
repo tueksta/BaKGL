@@ -260,6 +260,14 @@ int main(int argc, char** argv)
         guiScalar,
         spriteManager};
 
+    int framebufferWidth = 0;
+    int framebufferHeight = 0;
+    glfwGetFramebufferSize(window.get(), &framebufferWidth, &framebufferHeight);
+    const float pixelRatio = framebufferWidth > 0
+        ? static_cast<float>(framebufferWidth) / static_cast<float>(width)
+        : 1.0f;
+    guiRenderer.SetPixelRatio(pixelRatio);
+
     auto root = Gui::Window{
         spriteManager,
         width / guiScalar,
@@ -280,6 +288,7 @@ int main(int argc, char** argv)
     static constexpr auto sDefaultFocalLength = 512.f;
     const auto zoneViewport = BAK::LoadZoneViewport();
     const auto zoneViewportGL = BAK::ToGlViewport(zoneViewport, guiScalar);
+    const auto zoneViewportScreen = BAK::ToGlViewport(zoneViewport, guiScalar * pixelRatio);
     const auto viewportDimensions = glm::vec2{zoneViewport.mWidth, zoneViewport.mHeight};
     const auto defaultFieldOfView = CalculateFieldOfView(
         viewportDimensions.y, sDefaultFocalLength);
@@ -641,7 +650,7 @@ int main(int argc, char** argv)
                 renderer.EndDepthMapDraw();
             }
 
-            glViewport(zoneViewportGL.x, zoneViewportGL.y, zoneViewportGL.z, zoneViewportGL.w);
+            glViewport(zoneViewportScreen.x, zoneViewportScreen.y, zoneViewportScreen.z, zoneViewportScreen.w);
             // Dark blue background
             if (gameRunner.mGameState.IsUnderground())
             {
