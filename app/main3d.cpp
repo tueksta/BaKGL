@@ -430,13 +430,14 @@ int main(int argc, char** argv)
 
     // Cmd+Q (Ctrl+Q elsewhere) quits
     inputHandler.BindPressed(GLFW_KEY_Q, [&]{
-        const auto held = [&](int key){ return glfwGetKey(window.get(), key) == GLFW_PRESS; };
+        // Modifiers as reported with this key press; glfwGetKey can give
+        // stale results for them because sticky keys are enabled
 #if defined(__APPLE__)
-        const bool quitModifier = held(GLFW_KEY_LEFT_SUPER) || held(GLFW_KEY_RIGHT_SUPER);
+        constexpr auto quitModifier = GLFW_MOD_SUPER;
 #else
-        const bool quitModifier = held(GLFW_KEY_LEFT_CONTROL) || held(GLFW_KEY_RIGHT_CONTROL);
+        constexpr auto quitModifier = GLFW_MOD_CONTROL;
 #endif
-        if (quitModifier)
+        if (inputHandler.GetPressedModifiers() & quitModifier)
         {
             glfwSetWindowShouldClose(window.get(), GLFW_TRUE);
         }

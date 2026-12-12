@@ -21,6 +21,11 @@ public:
     static void BindMouseToWindow(GLFWwindow* window, InputHandler& handler);
     static void BindKeyboardToWindow(GLFWwindow* window, InputHandler& handler);
 
+    // Modifier keys (GLFW_MOD_*) held during the last key press. Use this
+    // rather than glfwGetKey for modifiers: with sticky keys enabled,
+    // glfwGetKey can still report a modifier released long ago.
+    int GetPressedModifiers() const { return mPressedModifiers; }
+
     void SetHandleInput(bool value)
     {
         mHandleInput = value;
@@ -54,6 +59,7 @@ private:
     static InputHandler* sHandler;
 
     bool mHandleInput;
+    int mPressedModifiers{0};
 
     std::unordered_map<int, KeyCallback> mKeyBindings;
     std::unordered_map<int, KeyCallback> mPressedKeyBindings;

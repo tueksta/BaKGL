@@ -122,6 +122,7 @@ void InputHandler::HandleKeyboardCallback(GLFWwindow* window, int key, int scanc
 {
     if (mHandleInput && action == GLFW_PRESS)
     {
+        mPressedModifiers = mods;
         if (const auto it = mPressedKeyBindings.find(key); it != mPressedKeyBindings.end())
         {
             std::invoke(it->second);
