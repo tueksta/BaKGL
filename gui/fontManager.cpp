@@ -13,7 +13,7 @@ Font::Font(
 :
     mFont{std::invoke([&]{
         auto fb = BAK::FileBufferFactory::Get().CreateDataBuffer(font);
-        return BAK::LoadFont(fb);
+        return BAK::LoadFont(fb, font);
     })},
     mSpriteSheet{spriteManager.AddSpriteSheet()}
 {
