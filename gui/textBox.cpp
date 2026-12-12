@@ -372,7 +372,8 @@ std::pair<glm::vec2, std::string_view> TextBox::SetText(
             }
         }
 
-        if (charPos.y + font.GetHeight() > limit.y)
+        // The font is drawn at 1/scale, so a line is that much less tall
+        if (charPos.y + font.GetHeight() / scale > limit.y)
             break;
     }
 

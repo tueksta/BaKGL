@@ -174,7 +174,7 @@ void BookPlayer::RenderPage(const BAK::Page& page)
             return indent;
         });
     }
-    auto [pos, remaining] = mTextBox.SetText(mFont, mText, false, false, false, 1.1, 2.0);
+    auto [pos, remaining] = mTextBox.SetText(mFont, mText, false, false, false, 1.0, 2.0);
     mText = remaining;
     Logging::LogDebug(__FUNCTION__) << "Remaining text: [" << mText << "]\n";
     if (mText.find_first_not_of(" \n\t\xf8\xf3") == std::string::npos)
