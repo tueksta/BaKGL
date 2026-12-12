@@ -66,6 +66,37 @@ std::optional<BAK::DoorIndex> MovementManager::GetDoorIndex(glm::uvec2 bakLocati
     return std::nullopt;
 }
 
+// DIAGNOSTIC (temporary): collision lets the party walk through
+// buildings and hills. Log which allowable area overrides which blocker,
+// once per combination, to find out why.
+void MovementManager::LogAllowedThroughBlocker(
+    glm::ivec2 playerBakPos,
+    BAK::EntityType allowedBy) const
+{
+    for (const auto& item : mSystems->GetNearbyCollisions(
+            mSystems->GetBlockables(), playerBakPos, sMaxCollisionDistSq))
+    {
+        auto modelSpace = BAK::WorldToModelClipSpace(
+            glm::vec2{playerBakPos},
+            glm::vec2{item.GetBakLocation()},
+            item.GetRotationY(),
+            item.GetScale());
+        if (!BAK::PointInModelClip(modelSpace, item.GetModelClip()))
+        {
+            continue;
+        }
+        const auto key = std::make_pair(allowedBy, item.GetEntityType());
+        if (mLoggedOverrides.insert(key).second)
+        {
+            mLogger.Info() << "COLLISION: inside blocker " << BAK::ToString(item.GetEntityType())
+                << " at " << item.GetBakLocation().x << "," << item.GetBakLocation().y
+                << " but allowed by " << BAK::ToString(allowedBy)
+                << " (player " << playerBakPos.x << "," << playerBakPos.y << ")\n";
+        }
+        return;
+    }
+}
+
 bool MovementManager::CannotMoveHere(BAK::GamePosition playerPos) const
 {
     if (!mSystems)
@@ -92,6 +123,8 @@ bool MovementManager::CannotMoveHere(BAK::GamePosition playerPos) const
 
         if (BAK::PointInModelClip(modelSpace, item.GetModelClip()))
         {
+            // DIAGNOSTIC: report when an allowable overrides a blockable
+            LogAllowedThroughBlocker(playerBakPos, item.GetEntityType());
             return false;
         }
     }

@@ -1,6 +1,10 @@
 #pragma once
 
+#include <set>
+#include <utility>
+
 #include "bak/coordinates.hpp"
+#include "bak/entityType.hpp"
 #include "bak/types.hpp"
 
 #include "graphics/glm.hpp"
@@ -106,6 +110,10 @@ private:
     BAK::CardinalDirection mPendingTurnDirection{};
 
     const Logging::Logger& mLogger;
+
+    // DIAGNOSTIC (temporary)
+    void LogAllowedThroughBlocker(glm::ivec2 playerBakPos, BAK::EntityType allowedBy) const;
+    mutable std::set<std::pair<BAK::EntityType, BAK::EntityType>> mLoggedOverrides{};
 };
 
 }
