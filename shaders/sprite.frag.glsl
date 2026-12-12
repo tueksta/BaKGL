@@ -54,7 +54,7 @@ float ShadowCalculation(vec4 fragPosLightSpace)
     float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
     float a = noise * 6.2831853;
     mat2 rot = mat2(cos(a), sin(a), -sin(a), cos(a));
-    vec2 radius = 2.5 / vec2(textureSize(shadowMap, 0));
+    vec2 radius = 1.5 / vec2(textureSize(shadowMap, 0));
     float lit = 0.0;
     for (int i = 0; i < 12; ++i)
         lit += texture(shadowMap, vec3(projCoords.xy + rot * disk[i] * radius, projCoords.z - bias));

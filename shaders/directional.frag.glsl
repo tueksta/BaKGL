@@ -60,8 +60,8 @@ float ShadowCalculation(vec4 fragPosLightSpace, float cosTheta)
     // On a surface the light hits at a flat angle one shadow texel is
     // stretched into a long strip (the teeth). Widen the soft edge by the
     // same stretch, so it covers a tooth instead of a single texel.
-    float stretch = clamp(1.0 / max(cosTheta, 0.01), 1.0, 8.0);
-    vec2 radius = 2.5 * stretch / vec2(textureSize(shadowMap, 0));
+    float stretch = clamp(1.0 / max(cosTheta, 0.01), 1.0, 3.0);
+    vec2 radius = 1.5 * stretch / vec2(textureSize(shadowMap, 0));
     float lit = 0.0;
     for (int i = 0; i < 12; ++i)
         lit += texture(shadowMap, vec3(projCoords.xy + rot * disk[i] * radius, projCoords.z - bias));
