@@ -33,8 +33,10 @@ public:
     static constexpr auto sLayoutFile = "REQ_MAIN.DAT";
     static constexpr auto sMapLayoutFile = "REQ_MAP.DAT";
 
-    static constexpr auto sBackward = 1;
-    static constexpr auto sForward = 2;
+    static constexpr auto sTurnLeft = 0;
+    static constexpr auto sForward = 1;
+    static constexpr auto sBackward = 2;
+    static constexpr auto sTurnRight = 3;
     static constexpr auto sFollowRoad = 4;
     static constexpr auto sFullMap = 5;
     static constexpr auto sCast = 6;
@@ -58,6 +60,8 @@ public:
     void SetZoomOutVisible(bool visible) override;
     void SetZoomInVisible(bool visible) override;
     void SetInMapView(bool inMapView) override;
+    NavigationButton GetHeldNavigationButton() const override;
+    void ClearHeldNavigationButton() override;
     [[nodiscard]] bool OnMouseEvent(const MouseEvent& event) override;
 private:
     void AddChildren();
@@ -93,6 +97,7 @@ private:
     bool mShowingBookmarkDialog{false};
     bool mNeedRefresh{false};
     bool mIsInMapView{false};
+    NavigationButton mHeldNavigation{NavigationButton::None};
     ClickButton mBookmarkPopup;
 
     const Logging::Logger& mLogger;

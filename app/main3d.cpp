@@ -592,6 +592,41 @@ int main(int argc, char** argv)
         glfwGetCursorPos(window.get(), &pointerPosX, &pointerPosY);
         inputHandler.HandleInput(window.get());
 
+        // On-screen movement arrows: keep moving while the mouse button is held
+        if (guiManager.InMainView())
+        {
+            auto& mainView = guiManager.GetMainView();
+            if (glfwGetMouseButton(window.get(), GLFW_MOUSE_BUTTON_LEFT) != GLFW_PRESS)
+            {
+                mainView.ClearHeldNavigationButton();
+            }
+            else if (InputAllowed())
+            {
+                const auto speedScale = ShiftHeld() ? 3.0f : 1.0f;
+                switch (mainView.GetHeldNavigationButton())
+                {
+                case Gui::NavigationButton::Forward:
+                    gameRunner.GetMovementManager().SetSpeedScale(speedScale);
+                    gameRunner.GetMovementManager().MoveForward(false);
+                    break;
+                case Gui::NavigationButton::Backward:
+                    gameRunner.GetMovementManager().SetSpeedScale(speedScale);
+                    gameRunner.GetMovementManager().MoveBackward(false);
+                    break;
+                case Gui::NavigationButton::TurnLeft:
+                    cameraPtr->SetSpeedScale(speedScale);
+                    cameraPtr->RotateLeft();
+                    break;
+                case Gui::NavigationButton::TurnRight:
+                    cameraPtr->SetSpeedScale(speedScale);
+                    cameraPtr->RotateRight();
+                    break;
+                case Gui::NavigationButton::None:
+                    break;
+                }
+            }
+        }
+
         if (guiManager.InMainView())
         {
             gameRunner.GetMovementManager().Update();

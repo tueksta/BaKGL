@@ -186,6 +186,20 @@ void MainView::HandleButton(unsigned buttonIndex)
 {
     switch (buttonIndex)
     {
+    // Movement arrows only record that they are held down;
+    // the main loop moves the party every frame while the mouse stays pressed.
+    case sTurnLeft:
+        mHeldNavigation = NavigationButton::TurnLeft;
+        break;
+    case sBackward:
+        mHeldNavigation = NavigationButton::Backward;
+        break;
+    case sForward:
+        mHeldNavigation = NavigationButton::Forward;
+        break;
+    case sTurnRight:
+        mHeldNavigation = NavigationButton::TurnRight;
+        break;
     case sCast:
         HandleCast();
         break;
@@ -262,8 +276,23 @@ void MainView::SetInMapView(bool inMapView)
     }
 }
 
+NavigationButton MainView::GetHeldNavigationButton() const
+{
+    return mHeldNavigation;
+}
+
+void MainView::ClearHeldNavigationButton()
+{
+    mHeldNavigation = NavigationButton::None;
+}
+
 bool MainView::OnMouseEvent(const MouseEvent& event)
 {
+    if (std::holds_alternative<LeftMouseRelease>(event))
+    {
+        mHeldNavigation = NavigationButton::None;
+    }
+
     if (mShowingBookmarkDialog)
     {
         if (std::holds_alternative<LeftMousePress>(event))
