@@ -14,6 +14,7 @@
 #include <iostream>
 
 #include <cctype>
+#include <string>
 #include <optional>
 #include <utility>
 #include <variant>
@@ -80,8 +81,13 @@ MainView::MainView(
     mBookmarkPopup.SetInactive();
     mLoadBookmarkPopup.SetPosition(popup->mPos);
     mLoadBookmarkPopup.SetDimensions(popup->mDims);
-    mLoadBookmarkPopup.SetText(
-        "Restore the bookmark?\n\nClick: yes   Right click: no", true);
+    // Same wording and look as the original's save question
+    {
+        auto text = std::string{snippet.GetText()};
+        if (const auto pos = text.find("save"); pos != std::string::npos)
+            text.replace(pos, 4, "restore");
+        mLoadBookmarkPopup.SetText(text, true);
+    }
     mLoadBookmarkPopup.SetInactive();
 
     mButtons.reserve(mLayout.GetSize());
@@ -451,10 +457,11 @@ bool MainView::OnKeyEvent(const KeyEvent& event)
 
     if (const auto* key = std::get_if<KeyPress>(&event))
     {
-        if (key->mValue == sKeyF5 && !mIsInMapView && mCanSaveBookmark)
+        if (key->mValue == sKeyF5 && mCanSaveBookmark)
         {
-            // F5: save the bookmark (asks first, like the button)
-            HandleBookmark();
+            // F5: save the bookmark (asks first, like the button), also in
+            // the map view, where the bookmark button is Zoom In
+            mShowingBookmarkDialog = true;
             AddChildren();
             return true;
         }
