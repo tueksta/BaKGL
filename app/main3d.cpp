@@ -751,7 +751,8 @@ int main(int argc, char** argv)
                 std::sin(beginDay * (twoPi / (57600 * 2))),
                 std::sin(beginDay * (twoPi / (57600 * 2)))
             };
-            light.mFogColor = ambient * glm::vec3{.15, .31, .36};
+            // Distance haze has the colour of the horizon, so far hills fade into the sky
+            light.mFogColor = ambient * glm::vec3{.68, .80, .90};
 
             if (gameRunner.GetClipDisplayMode() != Game::ClipDisplayMode::OnlyClips)
             {

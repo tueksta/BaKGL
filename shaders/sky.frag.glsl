@@ -1,7 +1,6 @@
 #version 330 core
 
-// Sky in the style of the original: dark teal above, a bright cyan band
-// at the horizon. The horizon is brighter (and warmer at sunrise and
+// Natural sky: deep blue above, fading to a pale haze at the horizon. The horizon is brighter (and warmer at sunrise and
 // sunset) towards the sun.
 
 in vec2 ndc;
@@ -12,9 +11,10 @@ uniform vec3 cameraPosition;
 uniform vec3 sunDirection;  // pointing towards the sun
 uniform float brightness;   // daylight, 0 at night to 1 at noon
 
-const vec3 zenithColor  = vec3(0.15, 0.31, 0.36);
-const vec3 horizonColor = vec3(0.20, 0.72, 0.84);
-const vec3 sunsetColor  = vec3(1.00, 0.55, 0.30);
+// Natural daylight sky: deep blue overhead, pale hazy blue at the horizon
+const vec3 zenithColor  = vec3(0.24, 0.45, 0.78);
+const vec3 horizonColor = vec3(0.68, 0.80, 0.90);
+const vec3 sunsetColor  = vec3(1.00, 0.58, 0.32);
 
 void main()
 {
@@ -23,8 +23,8 @@ void main()
 
     // Height above the horizon: 0 at the horizon, 1 straight up
     float up = clamp(ray.y, 0.0, 1.0);
-    // Narrow bright band at the horizon, like the original
-    float band = 1.0 - smoothstep(0.0, 0.12, up);
+    // Gradual fade from the horizon haze to the deep blue overhead
+    float band = pow(1.0 - up, 3.0);
     vec3 sky = mix(zenithColor, horizonColor, band);
 
     // Only while the sun is above the horizon
