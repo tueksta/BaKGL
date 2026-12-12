@@ -1,8 +1,5 @@
 #include "bak/preferences.hpp"
 
-#include "bak/file/fileBuffer.hpp"
-#include "bak/fileBufferFactory.hpp"
-
 #include "com/logger.hpp"
 #include "com/path.hpp"
 
@@ -24,11 +21,38 @@ constexpr std::uint8_t sCombatMusicMask  = 0x04;
 constexpr std::uint8_t sIntroductionMask = 0x08;
 constexpr std::uint8_t sCdMusicMask      = 0x10;
 
-// BaKGL keeps its own copy in the BaK directory, so the original
-// game files are never modified.
+// The settings file lives next to the game data, like in the original game.
+// Search the same folders, in the same order, as the data file provider
+// and use the first one that holds krondor.rmf.
+std::filesystem::path GetGameDataDirectory()
+{
+    const auto bakDirectory = Paths::Get().GetBakDirectoryPath();
+    const auto candidates = std::array{
+        std::filesystem::path{"."},
+        bakDirectory / "data",
+        bakDirectory};
+
+    for (const auto& dir : candidates)
+    {
+        auto ec = std::error_code{};
+        if (std::filesystem::exists(dir / "krondor.rmf", ec)
+            || std::filesystem::exists(dir / "KRONDOR.RMF", ec))
+        {
+            return dir;
+        }
+    }
+    return bakDirectory;
+}
+
 std::filesystem::path GetConfigPath()
 {
-    return Paths::Get().GetBakDirectoryPath() / sConfigFile;
+    const auto dir = GetGameDataDirectory();
+    // Keep the spelling of an existing file on case-sensitive file systems
+    if (std::filesystem::exists(dir / sConfigFile))
+    {
+        return dir / sConfigFile;
+    }
+    return dir / "krondor.cfg";
 }
 
 template <typename E>
@@ -87,34 +111,9 @@ std::optional<Preferences> LoadFromOwnFile()
     return Decode(bytes);
 }
 
-std::optional<Preferences> LoadFromGameData()
-{
-    auto& factory = FileBufferFactory::Get();
-    if (!factory.DataBufferExists(sConfigFile))
-    {
-        return std::nullopt;
-    }
-    auto fb = factory.CreateDataBuffer(sConfigFile);
-    if (fb.GetSize() < sConfigSize)
-    {
-        return std::nullopt;
-    }
-    auto bytes = std::array<std::uint8_t, sConfigSize>{};
-    for (auto& b : bytes)
-    {
-        b = fb.GetUint8();
-    }
-    return Decode(bytes);
-}
-
 Preferences LoadPreferences()
 {
     if (auto prefs = LoadFromOwnFile())
-    {
-        return *prefs;
-    }
-    // Fall back to the original game's settings, if they came with the data files
-    if (auto prefs = LoadFromGameData())
     {
         return *prefs;
     }

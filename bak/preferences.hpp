@@ -4,7 +4,8 @@
 
 namespace BAK {
 
-// The original game's settings, stored in KRONDOR.CFG (5 bytes):
+// The original game's settings, stored in KRONDOR.CFG (5 bytes) in the
+// folder that holds the game data (krondor.rmf):
 //   byte 0: step size   (0 small, 1 medium, 2 large)
 //   byte 1: turn size   (0 small, 1 medium, 2 large)
 //   byte 2: detail      (0 minimum, 1 low, 2 high, 3 maximum)
