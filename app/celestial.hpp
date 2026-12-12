@@ -1,0 +1,201 @@
+#pragma once
+
+// Sky of each world: the air (colours of sky and dusk), the sun, and the
+// moons and planets. Midkemia has three moons. Timirianya, the "strange
+// sun" world (zone 9), orbits a gas giant under a hotter blue-white sun
+// with an orange companion star.
+
+#include "graphics/renderer.hpp"
+
+#include <glm/glm.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <numbers>
+#include <vector>
+
+namespace Celestial {
+
+struct Body
+{
+    double mPeriodDays;     // phase cycle, new to new
+    double mPhaseOffset;    // phase on day 0
+    double mMaxElevation;   // radians
+    double mTilt;           // north/south offset of its path
+    float mBrightness;      // light on the land when full
+    float mRadius;          // radians as shown
+    glm::vec3 mColor;
+    float mStyle;           // 0 plain, 1 banded gas giant, 2 spotted
+    double mOrbitDays{0};   // > 0: crosses the sky on its own, this fast
+    bool mFixed{false};     // hangs still in the sky (the planet you orbit)
+    glm::vec3 mFixedDirection{0, 1, 0};
+};
+
+struct World
+{
+    glm::vec3 mBetaRayleigh;
+    glm::vec3 mBetaOzone;
+    float mSunRadius;
+    glm::vec3 mSunColor;
+    glm::vec3 mCoronaColor;
+    float mCompanionRadius;     // 0 = none
+    glm::vec3 mCompanionColor;
+    std::vector<Body> mBodies;
+    glm::vec3 mNightTint;       // colour of the light from moons/planets
+    glm::vec3 mDaylightTint;    // colour of direct sunlight on the land
+    float mAmbientScale;        // < 1: darker shadows, harsher light
+    float mHeatShimmer;         // at noon
+    bool mUsePaletteTint;       // tint the sky by the zone palette
+};
+
+inline const World& Midkemia()
+{
+    static const World world{
+        .mBetaRayleigh = {0.045f, 0.105f, 0.25f},
+        .mBetaOzone = {0.035f, 0.07f, 0.003f},
+        .mSunRadius = 0.008f,
+        .mSunColor = {1.0f, 1.0f, 1.0f},
+        .mCoronaColor = {0.0f, 0.0f, 0.0f},
+        .mCompanionRadius = 0.0f,
+        .mCompanionColor = {0, 0, 0},
+        .mBodies = {
+            // Large Moon: 1.3x our Moon, silvery white, main moonlight
+            Body{28.0, 0.35, glm::radians(55.0), 0.15, 1.0f, 0.0148f, {0.92f, 0.93f, 0.96f}, 0.0f},
+            // Middle Moon: 0.8x, pale gold
+            Body{19.0, 0.70, glm::radians(65.0), -0.25, 0.5f, 0.0091f, {0.95f, 0.85f, 0.62f}, 0.0f},
+            // Small Moon: 0.4x, pale blue
+            Body{11.0, 0.10, glm::radians(45.0), 0.35, 0.15f, 0.0045f, {0.70f, 0.80f, 1.00f}, 0.0f}},
+        .mNightTint = {0.75f, 0.85f, 1.15f},
+        .mDaylightTint = {1.0f, 1.0f, 1.0f},
+        .mAmbientScale = 1.0f,
+        .mHeatShimmer = 0.0f,
+        .mUsePaletteTint = true};
+    return world;
+}
+
+inline const World& Timirianya()
+{
+    static const World world{
+        // Air that scatters red and violet most: a mauve sky overhead, and
+        // since the sunlight loses its red, green-turquoise dusks
+        .mBetaRayleigh = {0.15f, 0.085f, 0.17f},
+        .mBetaOzone = {0.0f, 0.0f, 0.0f},
+        // Hotter, larger blue-white sun with a violet corona
+        .mSunRadius = 0.016f,
+        .mSunColor = {0.85f, 0.92f, 1.3f},
+        .mCoronaColor = {0.55f, 0.35f, 1.0f},
+        // Small orange-red companion star
+        .mCompanionRadius = 0.005f,
+        .mCompanionColor = {1.0f, 0.45f, 0.2f},
+        .mBodies = {
+            // The banded gas giant this world orbits, hanging low in the
+            // south, visible day and night, with phases
+            Body{0.0, 0.0, 0.0, 0.0, 1.2f, 0.09f, {0.85f, 0.70f, 0.50f}, 1.0f, 0.0,
+                true, glm::normalize(glm::vec3{0.35f, 0.32f, 1.0f})},
+            // Rust red moon
+            Body{23.0, 0.2, glm::radians(50.0), -0.2, 0.3f, 0.008f, {0.75f, 0.35f, 0.20f}, 0.0f},
+            // Sulphur yellow moon with dark spots
+            Body{13.0, 0.6, glm::radians(62.0), 0.3, 0.25f, 0.006f, {0.90f, 0.80f, 0.30f}, 2.0f},
+            // Tiny fast moon, crosses the sky in about a game hour
+            Body{3.0, 0.0, glm::radians(70.0), 0.1, 0.05f, 0.0025f, {0.80f, 0.80f, 0.85f}, 0.0f, 0.083}},
+        .mNightTint = {1.0f, 0.88f, 0.75f},
+        .mDaylightTint = {0.92f, 0.97f, 1.12f},
+        .mAmbientScale = 0.8f,
+        .mHeatShimmer = 1.0f,
+        .mUsePaletteTint = false};
+    return world;
+}
+
+inline const World& ForZone(unsigned zoneNumber)
+{
+    return zoneNumber == 9 ? Timirianya() : Midkemia();
+}
+
+// Same scattering model as shaders/sky.frag.glsl, evaluated for a ray just
+// above the horizon at right angles to the sun: the colour of the haze
+inline glm::vec3 HorizonColor(const World& world, glm::vec3 sun, float brightness)
+{
+    sun = glm::normalize(sun);
+    const auto ray = glm::normalize(glm::vec3{-sun.z, 0.03f, sun.x + 0.0001f});
+    const auto betaRayleigh = world.mBetaRayleigh;
+    const auto betaMie = glm::vec3{0.02f};
+    const auto betaOzone = world.mBetaOzone;
+    const auto airMass = [](float h){ return 1.0f / (std::max(h, 0.0f) + 0.035f); };
+    const auto viewAir = airMass(ray.y);
+    const auto sunAir = airMass(sun.y);
+    const auto extinction = betaRayleigh + betaMie;
+    const auto sunLight = glm::exp(-(extinction + betaOzone) * sunAir);
+    const auto c = glm::dot(ray, sun);
+    const auto phaseRayleigh = 0.75f * (1.0f + c * c);
+    constexpr auto g = 0.75f;
+    const auto phaseMie = 0.25f * (1.0f - g * g) / std::pow(1.0f + g * g - 2.0f * g * c, 1.5f);
+    const auto viewScatter = glm::vec3{1.0f} - glm::exp(-extinction * viewAir);
+    const auto inScatter = (betaRayleigh * phaseRayleigh + betaMie * phaseMie) / extinction * viewScatter;
+    const auto fillColor = betaRayleigh / std::max({betaRayleigh.x, betaRayleigh.y, betaRayleigh.z});
+    const auto fill = 0.05f * fillColor * viewScatter / extinction
+        * ((extinction.x + extinction.y + extinction.z) / 3.0f)
+        * glm::exp(-betaOzone * sunAir * 0.5f);
+    const auto day = std::clamp(sun.y * 6.0f + 0.4f, 0.0f, 1.0f);
+    auto sky = (sunLight * inScatter + fill) * day * brightness;
+    sky = glm::vec3{1.0f} - glm::exp(-sky * 6.5f);
+    return glm::max(sky, glm::vec3{0.01f, 0.015f, 0.035f});
+}
+
+// Positions and phases of the world's moons and planets.
+// skyAngle: how far the sky has turned (0 sunrise, pi sunset).
+// Returns the bodies for the sky and the light they give (moonLight).
+inline std::vector<Graphics::Renderer::SkyBody> PlaceBodies(
+    const World& world, double days, double skyAngle, glm::vec3 sunDirection,
+    float& moonLight)
+{
+    constexpr auto twoPi = 2.0 * std::numbers::pi;
+    std::vector<Graphics::Renderer::SkyBody> result{};
+    moonLight = 0.0f;
+    const auto sun = glm::normalize(sunDirection);
+    for (const auto& body : world.mBodies)
+    {
+        glm::vec3 direction;
+        double phase;
+        if (body.mFixed)
+        {
+            direction = body.mFixedDirection;
+            // Phase from where the sun stands: full when opposite
+            const auto elongation = std::acos(std::clamp(
+                static_cast<double>(glm::dot(direction, sun)), -1.0, 1.0));
+            phase = elongation / twoPi;
+        }
+        else
+        {
+            phase = std::fmod(days / body.mPeriodDays + body.mPhaseOffset, 1.0);
+            // Like our Moon it trails the sun by its phase; fast moons
+            // circle on their own
+            const double angle = body.mOrbitDays > 0
+                ? twoPi * std::fmod(days / body.mOrbitDays, 1.0)
+                : skyAngle - twoPi * phase;
+            const double el = std::sin(angle) * body.mMaxElevation;
+            direction = glm::normalize(glm::vec3{
+                std::cos(angle) * std::cos(el),
+                std::sin(el),
+                body.mTilt * std::cos(el)});
+        }
+        const auto illuminated = 0.5f * (1.0f - std::cos(static_cast<float>(twoPi * phase)));
+        const auto aboveHorizon = glm::smoothstep(-0.05f, 0.1f, direction.y);
+        moonLight += body.mBrightness * illuminated * aboveHorizon;
+        result.emplace_back(Graphics::Renderer::SkyBody{
+            direction, body.mRadius, body.mColor,
+            static_cast<float>(phase), body.mStyle});
+    }
+    return result;
+}
+
+// Companion star: circles close to the sun over 40 days
+inline glm::vec3 CompanionDirection(glm::vec3 sunDirection, double days)
+{
+    const auto sun = glm::normalize(sunDirection);
+    const auto e1 = glm::normalize(glm::cross(sun, glm::vec3{0, 0, 1}) + glm::vec3{1e-5f});
+    const auto e2 = glm::cross(e1, sun);
+    const auto c = static_cast<float>(2.0 * std::numbers::pi * std::fmod(days / 40.0, 1.0));
+    return glm::normalize(sun + 0.12f * (std::cos(c) * e1 + std::sin(c) * e2));
+}
+
+}

@@ -1,3 +1,4 @@
+#include "app/celestial.hpp"
 #include "app/config.hpp"
 
 #include "bak/preferences.hpp"
@@ -389,30 +390,14 @@ int main(int argc, char** argv)
 
     glm::vec3 skySunDirection{0, 1, 0};
     float skyBrightness = 1.0f;
-    std::array<glm::vec3, 3> moonDirections{};
-    std::array<float, 3> moonPhases{};
+    std::vector<Graphics::Renderer::SkyBody> skyBodies{};
     float moonLight = 0.0f;
     float skyAngle = 0.0f;
+    glm::vec3 companionDirection{0, 1, 0};
 
-    // The three moons of Midkemia: Large, Middle and Small Moon
-    struct MoonInfo
-    {
-        double mPeriodDays;  // new moon to new moon
-        double mPhaseOffset; // phase on day 0
-        double mMaxElevation;
-        double mTilt;        // north/south offset of its path
-        float mBrightness;   // light when full
-    };
-    static constexpr auto sMoons = std::array<MoonInfo, 3>{
-        MoonInfo{28.0, 0.35, glm::radians(55.0), 0.15, 1.0f},
-        MoonInfo{19.0, 0.70, glm::radians(65.0), -0.25, 0.5f},
-        MoonInfo{11.0, 0.10, glm::radians(45.0), 0.35, 0.15f}};
-
-    // Same scattering model as shaders/sky.frag.glsl, evaluated for a ray
-    // just above the horizon at right angles to the sun
-    // Each zone's palette holds its sky colours at indices 232 to 238. Most
-    // zones share Krondor's blue; Timirianya (zone 9) has a mauve one. The
-    // sky is tinted by how the zone's sky hue differs from zone 1's.
+    // Each zone's palette holds its sky colours at indices 232 to 238. All
+    // Midkemian zones share Krondor's blue; the sky is tinted by how the
+    // zone's sky hue differs from zone 1's (none for the Midkemian zones).
     const auto ZoneSkyTint = [](const BAK::Palette& palette) -> glm::vec3 {
         // Average of indices 232 to 238 in Z01.PAL, as 8 bit colour
         constexpr auto zone1Sky = glm::vec3{13.4f, 89.7f, 133.7f} / 255.0f;
@@ -427,33 +412,6 @@ int main(int argc, char** argv)
         return glm::vec3{1} + 0.7f * (glm::clamp(ratio, glm::vec3{0.5f}, glm::vec3{2.0f}) - glm::vec3{1});
     };
     glm::vec3 skyTint{1};
-
-    const auto SkyHorizonColor = [](glm::vec3 sun, float brightness) -> glm::vec3 {
-        sun = glm::normalize(sun);
-        const auto ray = glm::normalize(glm::vec3{-sun.z, 0.03f, sun.x + 0.0001f});
-        const auto betaRayleigh = glm::vec3{0.045f, 0.105f, 0.25f};
-        const auto betaMie = glm::vec3{0.02f};
-        const auto betaOzone = glm::vec3{0.035f, 0.07f, 0.003f};
-        const auto airMass = [](float h){ return 1.0f / (std::max(h, 0.0f) + 0.035f); };
-        const auto viewAir = airMass(ray.y);
-        const auto sunAir = airMass(sun.y);
-        const auto extinction = betaRayleigh + betaMie;
-        const auto sunLight = glm::exp(-(extinction + betaOzone) * sunAir);
-        const auto c = glm::dot(ray, sun);
-        const auto phaseRayleigh = 0.75f * (1.0f + c * c);
-        constexpr auto g = 0.75f;
-        const auto phaseMie = 0.25f * (1.0f - g * g) / std::pow(1.0f + g * g - 2.0f * g * c, 1.5f);
-        const auto viewScatter = glm::vec3{1.0f} - glm::exp(-extinction * viewAir);
-        const auto inScatter = (betaRayleigh * phaseRayleigh + betaMie * phaseMie) / extinction * viewScatter;
-        const auto fill = 0.05f * glm::vec3{0.25f, 0.45f, 1.0f} * viewScatter / extinction
-            * ((extinction.x + extinction.y + extinction.z) / 3.0f)
-            * glm::exp(-betaOzone * sunAir * 0.5f);
-        const auto day = std::clamp(sun.y * 6.0f + 0.4f, 0.0f, 1.0f);
-        auto sky = (sunLight * inScatter + fill) * day;
-        sky *= brightness;
-        sky = glm::vec3{1.0f} - glm::exp(-sky * 6.5f);
-        return glm::max(sky, glm::vec3{0.01f, 0.015f, 0.035f});
-    };
 
     const auto UpdateLightCamera = [&]{
         // Centre the shadow map ahead of the camera instead of on it, so its
@@ -828,26 +786,22 @@ int main(int argc, char** argv)
                     * std::fmod(bakTimeOfDay - 36000.0 + 43200.0, 43200.0) / 14400.0
                 : std::numbers::pi * beginDay / 28800.0);
 
-            // Moons: each has its phase from the game date. Like our Moon it
-            // trails the sun by its phase: new moon next to the sun, full
-            // moon opposite it, rising at sunset.
+            // Sun position for the sky, with its true height (it may be below
+            // the horizon), pointing towards the sun. Rises in the east (+x).
+            const auto skyElevation = std::sin(sunArc) * glm::radians(60.0);
+            skySunDirection = glm::vec3{
+                std::cos(sunArc) * std::cos(skyElevation),
+                std::sin(skyElevation),
+                0};
+
+            // This world's sky: Midkemia, or Timirianya (zone 9)
+            const auto zoneNumber = gameRunner.mZoneData
+                ? gameRunner.mZoneData->mZoneLabel.GetZoneNumber()
+                : 1u;
+            const auto& world = Celestial::ForZone(zoneNumber);
             const double days = gameState.GetWorldTime().GetTime().mTime / 43200.0;
-            moonLight = 0.0f;
-            for (unsigned i = 0; i < 3; ++i)
-            {
-                const auto& moon = sMoons[i];
-                double phase = std::fmod(days / moon.mPeriodDays + moon.mPhaseOffset, 1.0);
-                const double angle = skyAngle - twoPi * phase;
-                const double el = std::sin(angle) * moon.mMaxElevation;
-                moonDirections[i] = glm::normalize(glm::vec3{
-                    std::cos(angle) * std::cos(el),
-                    std::sin(el),
-                    moon.mTilt * std::cos(el)});
-                moonPhases[i] = static_cast<float>(phase);
-                const auto illuminated = 0.5f * (1.0f - std::cos(static_cast<float>(twoPi * phase)));
-                const auto aboveHorizon = glm::smoothstep(-0.05f, 0.1f, moonDirections[i].y);
-                moonLight += moon.mBrightness * illuminated * aboveHorizon;
-            }
+            skyBodies = Celestial::PlaceBodies(world, days, skyAngle, skySunDirection, moonLight);
+            companionDirection = Celestial::CompanionDirection(skySunDirection, days);
 
             light.mAmbientColor = glm::vec3{ambient};
             if (isNight)
@@ -856,7 +810,7 @@ int main(int argc, char** argv)
                 const auto moonAmbient = 0.04f + 0.14f * moonLight;
                 light.mAmbientColor = glm::max(
                     light.mAmbientColor,
-                    moonAmbient * glm::vec3{0.75f, 0.85f, 1.15f});
+                    moonAmbient * world.mNightTint);
             }
             light.mDiffuseColor = ambient * glm::vec3{
                 1.,
@@ -864,27 +818,27 @@ int main(int argc, char** argv)
                 std::sin(beginDay * (twoPi / (57600 * 2)))
             };
             if (isNight) light.mDiffuseColor = glm::vec3{0};
+            // Harsher light under a hotter sun: cooler direct light, darker shade
+            light.mDiffuseColor *= world.mDaylightTint * (2.0f - world.mAmbientScale);
+            if (!isNight) light.mAmbientColor *= world.mAmbientScale;
+            // Heat shimmer at midday
+            light.mHeatShimmer = world.mHeatShimmer
+                * glm::smoothstep(0.3f, 0.7f, skySunDirection.y);
+            light.mTime = static_cast<float>(glfwGetTime());
 
             light.mSpecularColor = isNight ? glm::vec3{0} : ambient * glm::vec3{
                 1.,
                 std::sin(beginDay * (twoPi / (57600 * 2))),
                 std::sin(beginDay * (twoPi / (57600 * 2)))
             };
-            // Sun position for the sky, with its true height (it may be below
-            // the horizon), pointing towards the sun. Rises in the east (+x).
-            const auto skyElevation = std::sin(sunArc) * glm::radians(60.0);
-            skySunDirection = glm::vec3{
-                std::cos(sunArc) * std::cos(skyElevation),
-                std::sin(skyElevation),
-                0};
             // Distance haze has the colour of the horizon (seen side on to
             // the sun), so far hills fade into the sky
             skyBrightness = std::sqrt(std::clamp(ambient, 0.0f, 1.0f));
-            skyTint = gameRunner.mZoneData
+            skyTint = gameRunner.mZoneData && world.mUsePaletteTint
                 ? ZoneSkyTint(gameRunner.mZoneData->mPalette)
                 : glm::vec3{1};
             light.mFogColor = glm::min(
-                SkyHorizonColor(skySunDirection, skyBrightness) * skyTint,
+                Celestial::HorizonColor(world, skySunDirection, skyBrightness) * skyTint,
                 glm::vec3{1});
 
             if (gameRunner.GetClipDisplayMode() != Game::ClipDisplayMode::OnlyClips)
@@ -917,9 +871,23 @@ int main(int argc, char** argv)
             glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
             if (!gameRunner.mGameState.IsUnderground())
             {
+                const auto& world = Celestial::ForZone(gameRunner.mZoneData
+                    ? gameRunner.mZoneData->mZoneLabel.GetZoneNumber() : 1u);
                 renderer.DrawSky(GetRenderCamera(), Graphics::Renderer::SkyState{
-                    skySunDirection, skyBrightness,
-                    moonDirections, moonPhases, moonLight, skyAngle, skyTint});
+                    .mSunDirection = skySunDirection,
+                    .mBrightness = skyBrightness,
+                    .mBodies = skyBodies,
+                    .mMoonLight = moonLight,
+                    .mSkyAngle = skyAngle,
+                    .mTint = skyTint,
+                    .mBetaRayleigh = world.mBetaRayleigh,
+                    .mBetaOzone = world.mBetaOzone,
+                    .mSunRadius = world.mSunRadius,
+                    .mSunColor = world.mSunColor,
+                    .mCoronaColor = world.mCoronaColor,
+                    .mCompanionDirection = companionDirection,
+                    .mCompanionRadius = world.mCompanionRadius,
+                    .mCompanionColor = world.mCompanionColor});
             }
 
             if (gameRunner.GetClipDisplayMode() != Game::ClipDisplayMode::OnlyClips)

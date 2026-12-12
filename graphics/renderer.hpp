@@ -1,6 +1,9 @@
 #pragma once
 
 #include <array>
+#include <vector>
+#include <unordered_map>
+#include <string>
 
 #include "graphics/meshObject.hpp"
 #include "graphics/opengl.hpp"
@@ -33,6 +36,9 @@ struct Light
     glm::vec3 mSpecularColor;
     float mFogStrength;
     glm::vec3 mFogColor;
+    // Heat shimmer on distant geometry, 0 = none; time in seconds drives it
+    float mHeatShimmer{0.0f};
+    float mTime{0.0f};
 };
 
 struct PickShaderUniforms
@@ -61,6 +67,8 @@ struct WorldShaderUniforms
     GLuint mV;
     GLuint mUseInstanceColor;
     GLuint mInstanceColor;
+    GLuint mHeatShimmer;
+    GLuint mTime;
 };
 
 struct Text3DShaderUniforms
@@ -114,7 +122,9 @@ public:
             mModelShader.GetUniformLocation("M"),
             mModelShader.GetUniformLocation("V"),
             mModelShader.GetUniformLocation("useInstanceColor"),
-            mModelShader.GetUniformLocation("instanceColor")
+            mModelShader.GetUniformLocation("instanceColor"),
+            mModelShader.GetUniformLocation("heatShimmer"),
+            mModelShader.GetUniformLocation("time")
         },
         mSpriteShader{std::invoke([]{
             auto shader = ShaderProgram{
@@ -137,7 +147,9 @@ public:
             mSpriteShader.GetUniformLocation("M"),
             mSpriteShader.GetUniformLocation("V"),
             mSpriteShader.GetUniformLocation("useInstanceColor"),
-            mSpriteShader.GetUniformLocation("instanceColor")
+            mSpriteShader.GetUniformLocation("instanceColor"),
+            mSpriteShader.GetUniformLocation("heatShimmer"),
+            mSpriteShader.GetUniformLocation("time")
         },
         mPickShader{std::invoke([]{
             auto shader = ShaderProgram{
@@ -215,21 +227,7 @@ public:
                 "sky.frag.glsl"};
             return shader.Compile();
         })},
-        mSkyInvViewProjection{mSkyShader.GetUniformLocation("invViewProjection")},
-        mSkyCameraPosition{mSkyShader.GetUniformLocation("cameraPosition")},
-        mSkySunDirection{mSkyShader.GetUniformLocation("sunDirection")},
-        mSkyBrightness{mSkyShader.GetUniformLocation("brightness")},
-        mSkyMoonDirection{
-            mSkyShader.GetUniformLocation("moonDirection[0]"),
-            mSkyShader.GetUniformLocation("moonDirection[1]"),
-            mSkyShader.GetUniformLocation("moonDirection[2]")},
-        mSkyMoonPhase{
-            mSkyShader.GetUniformLocation("moonPhase[0]"),
-            mSkyShader.GetUniformLocation("moonPhase[1]"),
-            mSkyShader.GetUniformLocation("moonPhase[2]")},
-        mSkyMoonLight{mSkyShader.GetUniformLocation("moonLight")},
-        mSkyAngle{mSkyShader.GetUniformLocation("skyAngle")},
-        mSkyTint{mSkyShader.GetUniformLocation("skyTint")}
+        mSkyUniforms{}
     {
         glGenVertexArrays(1, &mSkyVAO);
 
@@ -250,35 +248,73 @@ public:
         glCullFace(GL_FRONT);
     }
 
+    // A moon or planet in the sky
+    struct SkyBody
+    {
+        glm::vec3 mDirection;
+        float mRadius;      // radians
+        glm::vec3 mColor;
+        float mPhase;       // 0 new, 0.5 full
+        float mStyle;       // 0 plain, 1 banded gas giant, 2 spotted
+    };
+
     struct SkyState
     {
         glm::vec3 mSunDirection;    // towards the sun, may be below the horizon
         float mBrightness;          // landscape daylight, 0 to 1
-        std::array<glm::vec3, 3> mMoonDirection;
-        std::array<float, 3> mMoonPhase;  // 0 new, 0.5 full
-        float mMoonLight;           // moonlight level, 0 to about 1.6
+        std::vector<SkyBody> mBodies;   // up to 6
+        float mMoonLight;           // light from moons and planets, 0 to about 2
         float mSkyAngle;            // how far the sky has turned, radians
-        glm::vec3 mTint;            // zone's sky colour shift, 1 = Krondor blue
+        glm::vec3 mTint;            // zone's sky colour shift, 1 = none
+        glm::vec3 mBetaRayleigh;    // the world's air
+        glm::vec3 mBetaOzone;
+        float mSunRadius;
+        glm::vec3 mSunColor;
+        glm::vec3 mCoronaColor;
+        glm::vec3 mCompanionDirection;
+        float mCompanionRadius;     // 0 = no companion star
+        glm::vec3 mCompanionColor;
     };
 
-    // Sky gradient behind everything. Call after clearing, before the scene.
+    // Sky behind everything. Call after clearing, before the scene.
     template <typename Camera>
     void DrawSky(const Camera& camera, const SkyState& sky)
     {
         mSkyShader.UseProgramGL();
+        const auto U = [&](const std::string& name) -> GLuint {
+            auto it = mSkyUniforms.find(name);
+            if (it == mSkyUniforms.end())
+                it = mSkyUniforms.emplace(name, mSkyShader.GetUniformLocation(name)).first;
+            return it->second;
+        };
         const auto viewProjection = camera.GetProjectionMatrix() * camera.GetViewMatrix();
-        mSkyShader.SetUniform(mSkyInvViewProjection, glm::inverse(viewProjection));
-        mSkyShader.SetUniform(mSkyCameraPosition, camera.GetNormalisedPosition());
-        mSkyShader.SetUniform(mSkySunDirection, sky.mSunDirection);
-        mSkyShader.SetUniform(mSkyBrightness, Float{sky.mBrightness});
-        for (unsigned i = 0; i < 3; ++i)
+        mSkyShader.SetUniform(U("invViewProjection"), glm::inverse(viewProjection));
+        mSkyShader.SetUniform(U("cameraPosition"), camera.GetNormalisedPosition());
+        mSkyShader.SetUniform(U("sunDirection"), sky.mSunDirection);
+        mSkyShader.SetUniform(U("brightness"), Float{sky.mBrightness});
+        mSkyShader.SetUniform(U("betaRayleigh"), sky.mBetaRayleigh);
+        mSkyShader.SetUniform(U("betaOzone"), sky.mBetaOzone);
+        mSkyShader.SetUniform(U("skyTint"), sky.mTint);
+        mSkyShader.SetUniform(U("sunRadius"), Float{sky.mSunRadius});
+        mSkyShader.SetUniform(U("sunColor"), sky.mSunColor);
+        mSkyShader.SetUniform(U("coronaColor"), sky.mCoronaColor);
+        mSkyShader.SetUniform(U("companionDirection"), sky.mCompanionDirection);
+        mSkyShader.SetUniform(U("companionRadius"), Float{sky.mCompanionRadius});
+        mSkyShader.SetUniform(U("companionColor"), sky.mCompanionColor);
+        mSkyShader.SetUniform(U("moonLight"), Float{sky.mMoonLight});
+        mSkyShader.SetUniform(U("skyAngle"), Float{sky.mSkyAngle});
+        const auto count = std::min<std::size_t>(sky.mBodies.size(), 6);
+        mSkyShader.SetUniform(U("bodyCount"), static_cast<int>(count));
+        for (std::size_t i = 0; i < count; ++i)
         {
-            mSkyShader.SetUniform(mSkyMoonDirection[i], sky.mMoonDirection[i]);
-            mSkyShader.SetUniform(mSkyMoonPhase[i], Float{sky.mMoonPhase[i]});
+            const auto index = "[" + std::to_string(i) + "]";
+            const auto& body = sky.mBodies[i];
+            mSkyShader.SetUniform(U("bodyDirection" + index), body.mDirection);
+            mSkyShader.SetUniform(U("bodyRadius" + index), Float{body.mRadius});
+            mSkyShader.SetUniform(U("bodyColor" + index), body.mColor);
+            mSkyShader.SetUniform(U("bodyPhase" + index), Float{body.mPhase});
+            mSkyShader.SetUniform(U("bodyStyle" + index), Float{body.mStyle});
         }
-        mSkyShader.SetUniform(mSkyMoonLight, Float{sky.mMoonLight});
-        mSkyShader.SetUniform(mSkyAngle, Float{sky.mSkyAngle});
-        mSkyShader.SetUniform(mSkyTint, sky.mTint);
 
         GLboolean depthTest = glIsEnabled(GL_DEPTH_TEST);
         glDisable(GL_DEPTH_TEST);
@@ -394,6 +430,8 @@ public:
 
         shader.SetUniform(uniforms.mFogStrength, Float{light.mFogStrength});
         shader.SetUniform(uniforms.mFogColor, light.mFogColor);
+        shader.SetUniform(uniforms.mHeatShimmer, Float{light.mHeatShimmer});
+        shader.SetUniform(uniforms.mTime, Float{light.mTime});
 
         shader.SetUniform(uniforms.mLightDirection, light.mDirection);
         shader.SetUniform(uniforms.mLightAmbientColor, light.mAmbientColor);
@@ -628,15 +666,7 @@ private:
     glm::vec2 mScreenDims;
     glm::ivec4 mZoneViewport;
     ShaderProgramHandle mSkyShader;
-    GLuint mSkyInvViewProjection;
-    GLuint mSkyCameraPosition;
-    GLuint mSkySunDirection;
-    GLuint mSkyBrightness;
-    std::array<GLuint, 3> mSkyMoonDirection;
-    std::array<GLuint, 3> mSkyMoonPhase;
-    GLuint mSkyMoonLight;
-    GLuint mSkyAngle;
-    GLuint mSkyTint;
+    std::unordered_map<std::string, GLuint> mSkyUniforms;
     GLuint mSkyVAO{0};
 };
 

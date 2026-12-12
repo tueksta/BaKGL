@@ -30,6 +30,8 @@ uniform mat4 M;
 uniform Light light;
 uniform vec3 cameraPosition_worldspace;
 uniform mat4 lightSpaceMatrix;
+uniform float heatShimmer;
+uniform float time;
 
 void main() {
     vec3 vertexPosition_worldspace = (M * vec4(vertexPosition_modelspace, 1.0)).xyz;
@@ -61,5 +63,12 @@ void main() {
     texBlend = texBlendVec;
 
     DistanceFromCamera = distance(vertexPosition_worldspace, cameraPosition_worldspace);
-}
 
+    // Heat shimmer (hot worlds): distant geometry wavers slightly
+    if (heatShimmer > 0.0)
+    {
+        float far = smoothstep(150.0, 600.0, DistanceFromCamera);
+        gl_Position.y += heatShimmer * far * 0.0025 * gl_Position.w
+            * sin(time * 7.0 + vertexPosition_worldspace.x * 0.11 + vertexPosition_worldspace.z * 0.07);
+    }
+}
