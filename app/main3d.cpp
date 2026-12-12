@@ -910,15 +910,10 @@ int main(int argc, char** argv)
             }
 
             glViewport(zoneViewportScreen.x, zoneViewportScreen.y, zoneViewportScreen.z, zoneViewportScreen.w);
-            // Dark blue background
-            if (gameRunner.mGameState.IsUnderground())
-            {
-                glClearColor(0, 0, 0, 0);
-            }
-            else
-            {
-                glClearColor(ambient * 0.15f, ambient * 0.31f, ambient * 0.36f, 0.0f);
-            }
+            // Black: the sky is drawn separately now, and this clear covers the
+            // whole window, so a colour here showed through around full screen
+            // pictures such as the book pages
+            glClearColor(0, 0, 0, 0);
             glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
             if (!gameRunner.mGameState.IsUnderground())
             {
