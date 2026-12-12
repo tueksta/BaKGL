@@ -142,7 +142,7 @@ void BookPlayer::RenderPage(const BAK::Page& page)
     mTextBox.SetPosition(mBook->mPages[mCurrentPage].mOffset / 2);
     // A little narrower than the page's text area: the original keeps a
     // wider right margin (its lines end left of where ours did)
-    constexpr auto sRightMargin = 6.0f;
+    constexpr auto sRightMargin = 3.0f;
     mTextBox.SetDimensions(
         glm::vec2{mBook->mPages[mCurrentPage].mDims / 2} - glm::vec2{sRightMargin, 0});
 
