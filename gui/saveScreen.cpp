@@ -270,6 +270,33 @@ const BAK::SaveFile& SaveScreen::SaveBookmark()
     return mSaveManager.MakeSave(dirName, "Bookmark", true);
 }
 
+std::optional<std::string> SaveScreen::SelectNewestSave()
+{
+    mSaveManager.RefreshSaves();
+    const auto& directories = mSaveManager.GetSaves();
+    std::optional<std::pair<std::size_t, std::size_t>> newest{};
+    std::filesystem::file_time_type newestTime{};
+    for (std::size_t d = 0; d < directories.size(); ++d)
+    {
+        const auto& saves = directories[d].mSaves;
+        for (std::size_t s = 0; s < saves.size(); ++s)
+        {
+            std::error_code ec{};
+            const auto time = std::filesystem::last_write_time(saves[s].mPath, ec);
+            if (ec) continue;
+            if (!newest || time > newestTime)
+            {
+                newest = std::make_pair(d, s);
+                newestTime = time;
+            }
+        }
+    }
+    if (!newest) return std::nullopt;
+    DirectorySelected(newest->first);
+    mSelectedSave = newest->second;
+    return directories[newest->first].mSaves[newest->second].mPath;
+}
+
 std::optional<std::string> SaveScreen::GetBookmarkPath()
 {
     if (!mSelectedDirectory) return std::nullopt;

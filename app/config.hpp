@@ -54,6 +54,8 @@ struct Game
     double mFovZoom{1.8};
     // Looking up (+) or down (-) in degrees
     double mCameraPitch{4.0};
+    // At launch, load the most recent save instead of showing the menu
+    bool mResumeLastSave{true};
     double mMoveUnitsPerSecond{6400.0};
 };
 

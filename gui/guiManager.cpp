@@ -294,6 +294,20 @@ void GuiManager::EnterMainView()
     });
 }
 
+void GuiManager::EnterMainMenuAndResume()
+{
+    DoFade(1.0, [this]{
+        if (mScreenStack.HasChildren())
+        {
+            auto checkMainView = PopScreen();
+        }
+        PushScreen(&mMainMenu);
+        mMainMenu.EnterMainMenu(false, std::nullopt);
+        // Stays in the main menu when there is no save yet
+        mMainMenu.ResumeLastSave();
+    });
+}
+
 void GuiManager::EnterMainMenu(bool gameRunning)
 {
     DoFade(1.0, [this, gameRunning]{

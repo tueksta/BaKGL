@@ -298,7 +298,11 @@ int main(int argc, char** argv)
 
     guiManager.SetDebugDisableFades(config.mGraphics.mDebugDisableFades);
     root.AddChildFront(&guiManager);
-    guiManager.EnterMainMenu(false);
+    // Continue where the player left off (config.json: ResumeLastSave)
+    if (config.mGame.mResumeLastSave)
+        guiManager.EnterMainMenuAndResume();
+    else
+        guiManager.EnterMainMenu(false);
 
     static constexpr auto sDefaultFocalLength = 512.f;
     const auto zoneViewport = BAK::LoadZoneViewport();

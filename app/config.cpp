@@ -95,6 +95,7 @@ Game LoadGame(const nlohmann::json& config)
         game.mNonRotatingMap = c.value("NonRotatingMap", false);
         game.mFovZoom = c.value("FovZoom", 1.8);
         game.mCameraPitch = c.value("CameraPitch", 4.0);
+        game.mResumeLastSave = c.value("ResumeLastSave", true);
         game.mMoveUnitsPerSecond = c.value("MoveUnitsPerSecond", 6400.0);
     }
     return game;

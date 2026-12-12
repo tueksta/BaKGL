@@ -50,6 +50,8 @@ public:
     bool CanSaveBookmark() const;
     const BAK::SaveFile& SaveBookmark();
     std::optional<std::string> GetBookmarkPath();
+    // Load the most recent save, if there is one
+    bool ResumeLastSave();
 private:
     enum class State
     {

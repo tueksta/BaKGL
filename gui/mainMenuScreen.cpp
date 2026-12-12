@@ -251,6 +251,15 @@ bool MainMenuScreen::CanSaveBookmark() const
     return mSaveScreen.CanSaveBookmark();
 }
 
+bool MainMenuScreen::ResumeLastSave()
+{
+    const auto path = mSaveScreen.SelectNewestSave();
+    if (!path) return false;
+    mLogger.Info() << "Resuming last save: " << *path << "\n";
+    Load(*path);
+    return true;
+}
+
 std::optional<std::string> MainMenuScreen::GetBookmarkPath()
 {
     return mSaveScreen.GetBookmarkPath();

@@ -84,6 +84,8 @@ public:
     bool InCombatView() const override;
     void EnterMainView() override;
     void EnterMainMenu(bool gameRunning) override;
+    // At launch: open the main menu and load the most recent save, if any
+    void EnterMainMenuAndResume();
     void PartyDied(BAK::Target dialog) override;
 
     void TeleportToGDS(
