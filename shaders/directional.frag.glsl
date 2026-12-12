@@ -30,7 +30,7 @@ uniform mat4 lightSpaceMatrix;
 uniform int useInstanceColor;
 uniform vec4 instanceColor;
 
-float ShadowCalculation(vec4 fragPosLightSpace)
+float ShadowCalculation(vec4 fragPosLightSpace, float cosTheta)
 {
     // perform perspective divide and transform to [0,1] range
     vec3 projCoords = fragPosLightSpace.xyz / fragPosLightSpace.w;
@@ -43,7 +43,10 @@ float ShadowCalculation(vec4 fragPosLightSpace)
     // shadowMap is a depth texture with hardware comparison and linear
     // filtering: each lookup compares and blends 2x2 texels at once.
     // Four lookups one texel apart give a smooth 4x4 filtered edge.
-    const float bias = .001;
+    // Slope scaled bias: surfaces the light hits at a flat angle need more,
+    // or they shadow themselves in a sawtooth along the shadow map texels
+    float slope = sqrt(max(1.0 - cosTheta * cosTheta, 0.0)) / max(cosTheta, 0.05);
+    float bias = clamp(0.001 * slope, 0.001, 0.01);
     vec2 texel = 1.0 / vec2(textureSize(shadowMap, 0));
     float lit = 0.0;
     lit += texture(shadowMap, vec3(projCoords.xy + vec2(-1.0, -1.0) * texel, projCoords.z - bias));
@@ -102,7 +105,14 @@ void main()
     //  - Looking elsewhere -> < 1
     float cosAlpha = clamp(dot(E, R), 0, 1);
 
-    float shadow = ShadowCalculation(vec4(Position_lightSpace, 1));
+    // True angle to the light for the shadow (n and l are not normalised,
+    // which the lighting above relies on, so don't change those)
+    float lightAngle = clamp(dot(normalize(n), normalize(l)), 0, 1);
+    float shadow = ShadowCalculation(vec4(Position_lightSpace, 1), lightAngle);
+    // Surfaces turned (almost) away from the light are already dark from
+    // their lighting. The shadow map is least precise there, so fade it out
+    // and let the lighting do the work: no jagged edge along the terminator.
+    shadow *= smoothstep(0.0, 0.2, lightAngle);
 
     vec3 litColor
         = materialAmbientColor * light.mAmbientColor
