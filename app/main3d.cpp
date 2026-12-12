@@ -631,6 +631,17 @@ int main(int argc, char** argv)
     inputHandler.BindMouseScroll(
         [&](auto pos)
         {
+            // Scroll wheel in the map view: zoom like the map's zoom buttons,
+            // one step per notch (trackpads send many small steps, so add up)
+            if (guiManager.InMainView()
+                && gameRunner.mGameState.GetOverheadView()
+                && pos.y != 0)
+            {
+                static float mapScroll = 0.0f;
+                mapScroll += static_cast<float>(pos.y);
+                while (mapScroll >= 1.0f) { gameRunner.ZoomIn(); mapScroll -= 1.0f; }
+                while (mapScroll <= -1.0f) { gameRunner.ZoomOut(); mapScroll += 1.0f; }
+            }
             // Scroll wheel in the 3D view: wider or narrower field of view
             if (guiManager.InMainView()
                 && !gameRunner.mGameState.GetOverheadView()
