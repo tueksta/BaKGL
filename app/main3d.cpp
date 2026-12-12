@@ -722,10 +722,20 @@ int main(int argc, char** argv)
             auto sixHours = 7200.0;
             auto beginDay = bakTimeOfDay - sixHours;
             bool isNight = bakTimeOfDay < 7200 || bakTimeOfDay > 36000;
-            light.mDirection = glm::vec3{
-                std::cos(beginDay * (twoPi / (28800 * 2))),
-                isNight ? .1 : -.25,
-                0};
+            // The sun crosses the sky from east to west in a real arc: low at
+            // sunrise and sunset, 60 degrees high at noon. (It used to stay at
+            // 14 to 20 degrees most of the day, so every slope got grazing
+            // light and long, jagged shadows.)
+            const auto sunArc = beginDay * (twoPi / (28800 * 2));
+            const auto elevation = std::max(
+                std::sin(sunArc) * glm::radians(60.0),
+                glm::radians(10.0));
+            light.mDirection = isNight
+                ? glm::vec3{std::cos(sunArc), .1, 0}
+                : glm::vec3{
+                    std::cos(sunArc) * std::cos(elevation),
+                    -std::sin(elevation),
+                    0};
             float ambient = isNight
                 ? .05
                 : std::sin(beginDay * (twoPi / 57600));
