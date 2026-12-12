@@ -21,6 +21,13 @@ Nothing from the game is included in this script; the output is made
 from, and only for, your own copy of the game. Don't distribute it.
 
 Requires Pillow (python3 -m pip install pillow).
+
+Smoothing methods (--method):
+  epx     Scale2x/EPX: rounds every step, including deliberate corners
+  stairs  like epx, but only rounds steps that continue as a diagonal,
+          so right angles stay square (default)
+  xbrz    the xBRZ pixel-art scaler; keeps corners and blends curves.
+          Needs: python3 -m pip install git+https://github.com/ioistired/xbrz.py
 """
 
 import argparse
@@ -171,6 +178,48 @@ def scale2x(grid):
     return out
 
 
+def stairs2x(grid):
+    """Scale2x, but a corner is only rounded if it is part of a staircase,
+    i.e. the diagonal continues past it. Single right angles (the end of a
+    crossbar, the corner of an L) stay square."""
+    h, w = len(grid), len(grid[0])
+    out = [[0] * (w * 2) for _ in range(h * 2)]
+
+    def at(x, y):
+        if 0 <= x < w and 0 <= y < h:
+            return grid[y][x]
+        return 0
+
+    # (sub-pixel offset, direction to the vertical neighbour, to the horizontal one)
+    corners = [((0, 0), (0, -1), (-1, 0)),
+               ((1, 0), (0, -1), (1, 0)),
+               ((0, 1), (0, 1), (-1, 0)),
+               ((1, 1), (0, 1), (1, 0))]
+
+    for y in range(h):
+        for x in range(w):
+            p = grid[y][x]
+            for (ox, oy), (ux, uy), (lx, ly) in corners:
+                a = at(x + ux, y + uy)          # vertical neighbour
+                c = at(x + lx, y + ly)          # horizontal neighbour
+                value = p
+                # The Scale2x condition for rounding this corner
+                if a == c and a != p and c != at(x - ux, y - uy) and a != at(x - lx, y - ly):
+                    if p:
+                        # Cutting an outer corner: the diagonal must go on
+                        # in at least one direction
+                        continues = (at(x + ux - lx, y + uy - ly) == p
+                                     or at(x + lx - ux, y + ly - uy) == p)
+                    else:
+                        # Filling an inner corner: the step must repeat
+                        continues = (at(x + 2 * ux - lx, y + 2 * uy - ly) == a
+                                     or at(x + 2 * lx - ux, y + 2 * ly - uy) == a)
+                    if continues:
+                        value = a
+                out[2 * y + oy][2 * x + ox] = value
+    return out
+
+
 def nearest(grid, factor):
     return [[v for v in row for _ in range(factor)] for row in grid for _ in range(factor)]
 
@@ -182,7 +231,17 @@ def grid_to_image(grid):
     return img
 
 
-def upscale_glyph(rows, width, height, scale, smooth, soft, padding):
+def xbrz_scale(grid, factor):
+    try:
+        import xbrz
+    except ImportError:
+        sys.exit("--method xbrz needs the xbrz module:\n"
+                 "    python3 -m pip install git+https://github.com/ioistired/xbrz.py")
+    img = grid_to_image(grid).convert("RGBA")
+    return xbrz.scale_pillow(img, factor).convert("L")
+
+
+def upscale_glyph(rows, width, height, scale, smooth, soft, padding, method="stairs"):
     """rows: glyph pixels. Returns an alpha mask of (width*scale, height*scale)."""
     if width == 0 or height == 0:
         return Image.new("L", (max(width, 1) * scale, max(height, 1) * scale), 0)
@@ -192,16 +251,19 @@ def upscale_glyph(rows, width, height, scale, smooth, soft, padding):
     padded += [[0] * padding + list(r) + [0] * padding for r in rows]
     padded += [[0] * (width + 2 * padding) for _ in range(padding)]
 
-    grid = padded
-    factor = 1
-    while factor * 2 <= smooth:
-        grid = scale2x(grid)
-        factor *= 2
-    if scale % factor:
-        raise ValueError("scale must be a multiple of the smoothing factor")
-    grid = nearest(grid, scale // factor)
-
-    mask = grid_to_image(grid)
+    if method == "xbrz" and smooth > 1:
+        mask = xbrz_scale(padded, smooth)
+        mask = mask.resize((mask.width * scale // smooth, mask.height * scale // smooth),
+                           Image.NEAREST)
+    else:
+        step = stairs2x if method == "stairs" else scale2x
+        grid = padded
+        factor = 1
+        while factor * 2 <= smooth:
+            grid = step(grid)
+            factor *= 2
+        grid = nearest(grid, scale // factor)
+        mask = grid_to_image(grid)
     if soft > 0:
         mask = mask.filter(ImageFilter.GaussianBlur(soft * scale / 8))
 
@@ -228,7 +290,7 @@ def write_font(name, font, out_dir, args):
     for i, (width, rows) in enumerate(glyphs):
         if width == 0:
             continue
-        mask = upscale_glyph(rows, width, height, args.scale, args.smooth, args.soft, 2)
+        mask = upscale_glyph(rows, width, height, args.scale, args.smooth, args.soft, 2, args.method)
         mask_to_rgba(mask).save(font_dir / f"{first_char + i}.PNG")
         written += 1
     return written
@@ -248,7 +310,7 @@ def write_preview(name, font, path, args):
         x = (n % cols) * cell_w * s
         y = (n // cols) * cell_h * s
         original = grid_to_image(nearest(rows, s))
-        result = upscale_glyph(rows, width, height, s, args.smooth, args.soft, 2)
+        result = upscale_glyph(rows, width, height, s, args.smooth, args.soft, 2, args.method)
         for img, dx in ((original, 0), (result, cols * cell_w * s + s * 4)):
             black = Image.new("RGB", img.size, "black")
             sheet.paste(black, (x + dx, y), img)
@@ -276,8 +338,11 @@ def main():
                         help=f"fonts to convert (default: GAME.FNT; supported: {' '.join(MASK_FONTS)})")
     parser.add_argument("--scale", type=int, default=8,
                         help="resolution of the replacements, times the original (default: 8)")
-    parser.add_argument("--smooth", type=int, default=4, choices=[1, 2, 4],
-                        help="Scale2x smoothing factor; the rest is plain enlargement (default: 4)")
+    parser.add_argument("--method", default="stairs", choices=["stairs", "epx", "xbrz"],
+                        help="smoothing method (default: stairs, see above)")
+    parser.add_argument("--smooth", type=int, default=4, choices=[1, 2, 3, 4, 5, 6],
+                        help="smoothing factor; the rest is plain enlargement (default: 4). "
+                             "epx/stairs: 1, 2 or 4. xbrz: 2 to 6")
     parser.add_argument("--soft", type=float, default=0.0,
                         help="soften edges, 0 = hard pixel edges (try 0.5 to 1.0)")
     parser.add_argument("--preview", type=Path,
@@ -288,6 +353,8 @@ def main():
 
     if args.scale % args.smooth:
         sys.exit("--scale must be a multiple of --smooth")
+    if args.method != "xbrz" and args.smooth not in (1, 2, 4):
+        sys.exit("--smooth must be 1, 2 or 4 for epx and stairs")
 
     data = args.data
     if not data.is_dir():
