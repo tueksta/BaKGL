@@ -124,6 +124,7 @@ void main()
     // Surfaces turned (almost) away from the light are already dark from
     // their lighting. The shadow map is least precise there, so fade it out
     // and let the lighting do the work: no jagged edge along the terminator.
+    float shadowRaw = shadow;
     shadow *= smoothstep(0.05, 0.4, lightAngle);
 
     vec3 litColor
@@ -135,5 +136,13 @@ void main()
     vec3 foggedColor = mix(fogColor, litColor, fogFactor);
 
     color = vec4(foggedColor, alpha);
+
+    // TEMPORARY shadow diagnostic:
+    //  red tint   = soft shadow edge (partly shadowed)
+    //  white tint = fully in shadow map shadow
+    //  blue tint  = flat light angle, where the shadow is faded out
+    if (shadowRaw > 0.01 && shadowRaw < 0.99) color.rgb = mix(color.rgb, vec3(1, 0, 0), 0.5);
+    else if (shadowRaw >= 0.99) color.rgb = mix(color.rgb, vec3(1, 1, 1), 0.3);
+    if (lightAngle < 0.4) color.rgb = mix(color.rgb, vec3(0, 0, 1), 0.3);
 }
 
