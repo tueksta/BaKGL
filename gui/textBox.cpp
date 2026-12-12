@@ -60,7 +60,15 @@ std::pair<glm::vec2, std::string_view> TextBox::SetText(
 
     const auto& font = fr.GetFont();
     const auto initialPosition = glm::vec2{0};
+    const auto LineStart = [&](float top) -> float {
+        if (!mLineIndent) return initialPosition.x;
+        return initialPosition.x + mLineIndent(top, top + font.GetHeight() / scale);
+    };
     auto charPos = initialPosition;
+    charPos.x = LineStart(charPos.y);
+    // A line pushed right by the indent drops its leading spaces, so the
+    // text hugs the picture instead of starting a paragraph indent after it
+    auto skipLeadingSpace = charPos.x > initialPosition.x;
     auto limit = initialPosition + GetPositionInfo().mDimensions;
 
     std::vector<Line> lines{};
@@ -87,8 +95,9 @@ std::pair<glm::vec2, std::string_view> TextBox::SetText(
         logger.Spam() << "NextLine: pos: " << charPos << " prevDims: " << lines.back().mDimensions << "\n";
         lines.emplace_back(Line{{}, glm::vec2{0}});
 
-        charPos.x = initialPosition.x;
         charPos.y += ydiff;
+        charPos.x = LineStart(charPos.y);
+        skipLeadingSpace = charPos.x > initialPosition.x;
 
         italic = false;
         unbold = false;
@@ -180,6 +189,10 @@ std::pair<glm::vec2, std::string_view> TextBox::SetText(
         if (c == '\n')
         {
             NextLine(false);
+        }
+        else if ((c == '\t' || c == ' ') && skipLeadingSpace)
+        {
+            continue;
         }
         else if (c == '\t')
         {
@@ -299,6 +312,7 @@ std::pair<glm::vec2, std::string_view> TextBox::SetText(
                     DrawNormal(charPos, c);
             }
 
+            skipLeadingSpace = false;
             Advance(font.GetWidth(c));
         }
 

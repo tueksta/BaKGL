@@ -7,6 +7,9 @@
 
 #include "gui/backgrounds.hpp"
 
+#include <algorithm>
+#include <vector>
+
 namespace Gui {
 
 BookPlayer::BookPlayer(
@@ -109,6 +112,39 @@ void BookPlayer::RenderPage(const BAK::Page& page)
 
     mTextBox.SetPosition(mBook->mPages[mCurrentPage].mOffset / 2);
     mTextBox.SetDimensions(mBook->mPages[mCurrentPage].mDims / 2);
+
+    // Lines next to a reserved area (the big initial) start right of it, so
+    // the text flows around it like in the original. Pictures at the left
+    // edge of the text count too, in case a page has no reserved area.
+    {
+        const auto boxPos = glm::vec2{page.mOffset / 2};
+        const auto boxWidth = static_cast<float>(page.mDims.x / 2);
+        std::vector<glm::vec4> blocks{}; // x0, y0, x1, y1 in box coordinates
+        for (const auto& area : page.mReservedAreas)
+        {
+            const auto p = glm::vec2{area.mPos / 2} - boxPos;
+            const auto d = glm::vec2{area.mDims / 2};
+            blocks.emplace_back(p.x, p.y, p.x + d.x, p.y + d.y);
+        }
+        for (const auto& image : page.mImages)
+        {
+            const auto p = glm::vec2{image.mPos / 2} - boxPos;
+            const auto d = glm::vec2{mTextures.GetTexture(image.mImage).GetDims() / 2};
+            // Only pictures reaching into the left part of the text area
+            if (p.x + d.x > 0 && p.x < boxWidth * 0.3f && p.y + d.y > 0)
+                blocks.emplace_back(p.x, p.y, p.x + d.x, p.y + d.y);
+        }
+        constexpr auto sGap = 2.0f;
+        mTextBox.SetLineIndent([blocks](float top, float bottom){
+            auto indent = 0.0f;
+            for (const auto& b : blocks)
+            {
+                if (bottom > b.y && top < b.w)
+                    indent = std::max(indent, b.z + sGap);
+            }
+            return indent;
+        });
+    }
     auto [pos, remaining] = mTextBox.SetText(mFont, mText, false, false, false, .82, 2.0);
     mText = remaining;
     Logging::LogDebug(__FUNCTION__) << "Remaining text: [" << mText << "]\n";
