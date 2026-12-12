@@ -123,7 +123,10 @@ vec3 ExoticNight(vec3 dir)
     vec3 e1 = normalize(coreHint - galaxyAxis * dot(coreHint, galaxyAxis));
     vec3 e2 = cross(galaxyAxis, e1);
     float lon = atan(dot(dir, e2), dot(dir, e1));
-    vec2 bandUV = vec2(lon * 3.0, lat * 14.0);
+    // Noise coordinates from the position within the galaxy's plane, not
+    // from the angle around it: the angle jumps from +pi to -pi, which left
+    // a visible seam
+    vec2 bandUV = vec2(dot(dir, e1), dot(dir, e2)) * 3.0 + lat * vec2(9.0, 13.0);
     float band = exp(-lat * lat / 0.03);
     float core = exp(-(lon * lon) / 0.3 - lat * lat / 0.03);
     float clouds = Fbm(bandUV * 1.5);
