@@ -45,6 +45,9 @@ private:
 
     std::optional<BAK::Book> mBook{};
     unsigned mCurrentPage{};
+    // Pages shown so far (the text flows over the book's page layouts,
+    // which may repeat), for the page number
+    unsigned mPagesShown{};
     std::string mText{};
     std::function<void()> mFinishedBook{};
 };

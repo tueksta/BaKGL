@@ -6,6 +6,7 @@
 #include "graphics/sprites.hpp"
 
 #include "gui/backgrounds.hpp"
+#include "gui/fontManager.hpp"
 
 #include <algorithm>
 #include <string>
@@ -54,7 +55,7 @@ BookPlayer::BookPlayer(
        {320, 200},
        true},
     mTextBox{{}, {}},
-    mPageNumber{{23, 185}, {80, 12}},
+    mPageNumber{{23, 183}, {80, 16}},
     mFinishedBook{std::move(finishedBook)}
 {
     auto bookTextures = Graphics::TextureStore{};
@@ -68,6 +69,7 @@ void BookPlayer::PlayBook(std::string book)
     auto fb = BAK::FileBufferFactory::Get().CreateDataBuffer(book);
     mBook = BAK::LoadBook(fb);
     mCurrentPage = 0;
+    mPagesShown = 0;
 
     std::stringstream ss{};
 
@@ -98,6 +100,7 @@ void BookPlayer::AdvancePage()
         return;
     }
     mCurrentPage++;
+    mPagesShown++;
     if (mCurrentPage == mBook->mPages.size())
     {
         mCurrentPage = 0;
@@ -139,19 +142,14 @@ void BookPlayer::RenderPage(const BAK::Page& page)
     mTextBox.SetPosition(mBook->mPages[mCurrentPage].mOffset / 2);
     mTextBox.SetDimensions(mBook->mPages[mCurrentPage].mDims / 2);
 
-    // Lines next to a reserved area (the big initial) start right of it, so
-    // the text flows around it like in the original. Pictures at the left
-    // edge of the text count too, in case a page has no reserved area.
+    // Lines next to the big initial start right of it, so the text flows
+    // around it like in the original.
     {
         const auto boxPos = glm::vec2{page.mOffset / 2};
         const auto boxWidth = static_cast<float>(page.mDims.x / 2);
         std::vector<glm::vec4> blocks{}; // x0, y0, x1, y1 in box coordinates
-        for (const auto& area : page.mReservedAreas)
-        {
-            const auto p = glm::vec2{area.mPos / 2} - boxPos;
-            const auto d = glm::vec2{area.mDims / 2};
-            blocks.emplace_back(p.x, p.y, p.x + d.x, p.y + d.y);
-        }
+        // (The page's reserved areas are larger than the initial and made
+        // the text keep too far away, so the picture itself is used.)
         for (const auto& image : page.mImages)
         {
             const auto p = glm::vec2{image.mPos / 2} - boxPos;
@@ -160,7 +158,7 @@ void BookPlayer::RenderPage(const BAK::Page& page)
             if (p.x + d.x > 0 && p.x < boxWidth * 0.3f && p.y + d.y > 0)
                 blocks.emplace_back(p.x, p.y, p.x + d.x, p.y + d.y);
         }
-        constexpr auto sGap = 2.0f;
+        constexpr auto sGap = 1.0f;
         mTextBox.SetLineIndent([blocks](float top, float bottom){
             auto indent = 0.0f;
             for (const auto& b : blocks)
@@ -183,7 +181,13 @@ void BookPlayer::RenderPage(const BAK::Page& page)
 
     if (page.mShowPageNumber != 0 && page.mDisplayNumber != 0)
     {
-        mPageNumber.SetText(mFont, ToRoman(page.mDisplayNumber), false, false, false, 1.0, 2.0);
+        // The text flows on over the book's page layout(s), so count on
+        // from the first page's number: CDIV, CDV, CDVI...
+        const auto number = mBook->mPages.front().mDisplayNumber + mPagesShown;
+        // The text box stops at the first line that doesn't fit in full
+        // height, so the box must be taller than the unscaled font
+        mPageNumber.SetDimensions(glm::vec2{100, mFont.GetFont().GetHeight() + 2});
+        mPageNumber.SetText(mFont, ToRoman(number), false, false, false, 1.0, 2.0);
         mBackground.AddChildBack(&mPageNumber);
     }
 }
