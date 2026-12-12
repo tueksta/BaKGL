@@ -51,7 +51,7 @@ uniform float skyAngle;
 // Light from moons and planets on the sky, 0 to about 2
 uniform float moonLight;
 
-const vec3 betaMie   = vec3(0.02);
+const vec3 betaMie   = vec3(0.012);
 const float exposure = 6.5;
 
 // Relative amount of air along a direction: 1 straight up, about 29 at the
@@ -59,6 +59,21 @@ const float exposure = 6.5;
 float AirMass(float height)
 {
     return 1.0 / (max(height, 0.0) + 0.035);
+}
+
+// Air along the view: capped lower, the horizon would otherwise scatter
+// every colour fully and wash out
+float ViewAirMass(float height)
+{
+    return 1.0 / (max(height, 0.0) + 0.08);
+}
+
+// Exposure that keeps the colour: scale by the brightest channel instead
+// of each channel on its own, which would drive mixed light to white
+vec3 ToneMap(vec3 c)
+{
+    float peak = max(max(c.r, c.g), c.b) + 1e-6;
+    return c / peak * (1.0 - exp(-peak * exposure * 0.75));
 }
 
 float Hash(vec2 p)
@@ -113,7 +128,7 @@ void main()
     vec3 ray = normalize(farPoint.xyz / farPoint.w - cameraPosition);
     vec3 sun = normalize(sunDirection);
 
-    float viewAir = AirMass(ray.y);
+    float viewAir = ViewAirMass(ray.y);
     float sunAir = AirMass(sun.y);
     vec3 extinction = betaRayleigh + betaMie;
 
@@ -164,7 +179,7 @@ void main()
             * companionColor * companionLight * companionDay;
     }
 
-    sky = 1.0 - exp(-sky * exposure);
+    sky = ToneMap(sky);
 
     // Night sky: very dark, a little lighter in moonlight
     float night = 1.0 - smoothstep(-0.12, 0.08, sun.y);

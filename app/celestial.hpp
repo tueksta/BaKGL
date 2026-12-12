@@ -118,10 +118,10 @@ inline glm::vec3 HorizonColor(const World& world, glm::vec3 sun, float brightnes
     sun = glm::normalize(sun);
     const auto ray = glm::normalize(glm::vec3{-sun.z, 0.03f, sun.x + 0.0001f});
     const auto betaRayleigh = world.mBetaRayleigh;
-    const auto betaMie = glm::vec3{0.02f};
+    const auto betaMie = glm::vec3{0.012f};
     const auto betaOzone = world.mBetaOzone;
     const auto airMass = [](float h){ return 1.0f / (std::max(h, 0.0f) + 0.035f); };
-    const auto viewAir = airMass(ray.y);
+    const auto viewAir = 1.0f / (std::max(ray.y, 0.0f) + 0.08f);
     const auto sunAir = airMass(sun.y);
     const auto extinction = betaRayleigh + betaMie;
     const auto sunLight = glm::exp(-(extinction + betaOzone) * sunAir);
@@ -137,7 +137,9 @@ inline glm::vec3 HorizonColor(const World& world, glm::vec3 sun, float brightnes
         * glm::exp(-betaOzone * sunAir * 0.5f);
     const auto day = std::clamp(sun.y * 6.0f + 0.4f, 0.0f, 1.0f);
     auto sky = (sunLight * inScatter + fill) * day * brightness;
-    sky = glm::vec3{1.0f} - glm::exp(-sky * 6.5f);
+    // Exposure that keeps the colour (see ToneMap in the shader)
+    const auto peak = std::max({sky.x, sky.y, sky.z}) + 1e-6f;
+    sky = sky / peak * (1.0f - std::exp(-peak * 6.5f * 0.75f));
     return glm::max(sky, glm::vec3{0.01f, 0.015f, 0.035f});
 }
 
