@@ -98,6 +98,7 @@ MainMenuScreen::MainMenuScreen(
     mPreferencesScreen{
         guiManager,
         backgrounds,
+        icons,
         font,
         [this]{ BackToMainMenu(); }
     },
@@ -167,6 +168,7 @@ void MainMenuScreen::ShowPreferences()
 {
     mGuiManager.DoFade(1.0, [this]{
         mState = State::Preferences;
+        mPreferencesScreen.Enter();
         AddChildren();
     });
 }

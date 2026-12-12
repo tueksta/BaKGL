@@ -1,0 +1,58 @@
+#pragma once
+
+#include <cstdint>
+
+namespace BAK {
+
+// The original game's settings, stored in KRONDOR.CFG (5 bytes):
+//   byte 0: step size   (0 small, 1 medium, 2 large)
+//   byte 1: turn size   (0 small, 1 medium, 2 large)
+//   byte 2: detail      (0 minimum, 1 low, 2 high, 3 maximum)
+//   byte 3: text speed  (0 wait, 1 medium, 2 fast)
+//   byte 4: flags       (0x01 sound, 0x02 music, 0x04 combat music,
+//                        0x08 introduction, 0x10 CD music)
+enum class StepTurnSize : std::uint8_t
+{
+    Small = 0,
+    Medium = 1,
+    Large = 2
+};
+
+enum class Detail : std::uint8_t
+{
+    Minimum = 0,
+    Low = 1,
+    High = 2,
+    Maximum = 3
+};
+
+enum class TextSpeed : std::uint8_t
+{
+    Wait = 0,
+    Medium = 1,
+    Fast = 2
+};
+
+struct Preferences
+{
+    StepTurnSize mStepSize{StepTurnSize::Small};
+    StepTurnSize mTurnSize{StepTurnSize::Small};
+    Detail mDetail{Detail::Maximum};
+    TextSpeed mTextSpeed{TextSpeed::Wait};
+    bool mSound{true};
+    bool mMusic{true};
+    bool mCombatMusic{true};
+    bool mIntroduction{true};
+    // Not shown on the preferences screen, but kept so we don't clobber it
+    bool mCdMusic{false};
+
+    static Preferences Defaults();
+};
+
+// The preferences currently in effect. Loaded from KRONDOR.CFG on first use.
+const Preferences& GetPreferences();
+
+// Make prefs the current preferences and write them to KRONDOR.CFG
+void SetPreferences(const Preferences& prefs);
+
+}

@@ -52,6 +52,7 @@ add_library(bak
     itemInteractions.hpp itemInteractions.cpp
     inventoryItem.hpp inventoryItem.cpp
     keyContainer.hpp keyContainer.cpp
+    labels.hpp labels.cpp
     layout.hpp layout.cpp
     lock.hpp lock.cpp
     lua/core.hpp lua/core.cpp lua/hooks.hpp lua/hooks.cpp lua/types.hpp lua/types.cpp
@@ -61,6 +62,7 @@ add_library(bak
     movement.hpp movement.cpp
     party.hpp party.cpp
     palette.hpp palette.cpp
+    preferences.hpp preferences.cpp
     objectInfo.hpp objectInfo.cpp
     ramp.hpp ramp.cpp
     random.hpp random.cpp
