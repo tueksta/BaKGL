@@ -1357,7 +1357,7 @@ bool GameRunner::IsWithinReach(const ClickableEntity& clickable) const
     // You can only interact with things close to the party, not with
     // anything you can see. Measured to the object's centre, with room for
     // large objects such as buildings.
-    static constexpr auto sMaxReach = 2400.0f;
+    static constexpr auto sMaxReach = 4800.0f;
     assert(clickable.mContainer);
     const auto objectPos = glm::vec2{clickable.mContainer->GetHeader().GetPosition()};
     const auto partyPos = glm::vec2{mPartyCamera.GetGameLocation().mPosition};
