@@ -88,6 +88,12 @@ public:
 
     /* ICameraManager */
     void ToggleFollowRoad() override;
+    void ToggleNonRotatingMap() override;
+    // Called with the new setting whenever the map orientation is toggled
+    void SetNonRotatingMapChangedCallback(std::function<void(bool)>&& callback)
+    {
+        mNonRotatingMapChanged = std::move(callback);
+    }
     void ShowOverheadView() override;
     void ShowFirstPersonView() override;
     void ZoomOut() override;
@@ -175,6 +181,7 @@ public:
     Camera& mPartyCamera;
     Camera& mViewCamera;
     bool mNonRotatingMap{false};
+    std::function<void(bool)> mNonRotatingMapChanged{};
     BAK::GameState& mGameState;
     Gui::GuiManager& mGuiManager;
     MovementManager mMovementManager;

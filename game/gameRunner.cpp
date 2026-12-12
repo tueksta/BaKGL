@@ -166,6 +166,16 @@ void GameRunner::ToggleFollowRoad()
     mMovementManager.ToggleFollowRoad();
 }
 
+void GameRunner::ToggleNonRotatingMap()
+{
+    // The map view camera picks this up on the next frame
+    mNonRotatingMap = !mNonRotatingMap;
+    if (mNonRotatingMapChanged)
+    {
+        mNonRotatingMapChanged(mNonRotatingMap);
+    }
+}
+
 void GameRunner::ShowOverheadView()
 {
     mWasInOverheadView = false;

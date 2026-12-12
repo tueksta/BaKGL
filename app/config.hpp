@@ -64,4 +64,8 @@ struct Config
 
 Config LoadConfig(std::string path);
 
+// Write a single Game setting back into an existing config file, leaving
+// the rest of the file (including comments and layout) untouched
+void SaveNonRotatingMap(const std::string& path, bool nonRotatingMap);
+
 }

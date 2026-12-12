@@ -5,6 +5,8 @@
 #include <filesystem>
 #include <iostream>
 #include <fstream>
+#include <regex>
+#include <sstream>
 
 namespace Config {
 
@@ -122,6 +124,50 @@ Config LoadConfig(std::string path)
     std::cout << "Loaded config file: " << data <<"\n";
 
     return config;
+}
+
+void SaveNonRotatingMap(const std::string& path, bool nonRotatingMap)
+{
+    const auto value = std::string{nonRotatingMap ? "true" : "false"};
+
+    auto in = std::ifstream{path};
+    if (!in)
+    {
+        std::cerr << "Could not read config file " << path << " to save NonRotatingMap\n";
+        return;
+    }
+    auto buffer = std::stringstream{};
+    buffer << in.rdbuf();
+    auto text = buffer.str();
+    in.close();
+
+    const auto existing = std::regex{R"(("NonRotatingMap"\s*:\s*)(true|false))"};
+    if (std::regex_search(text, existing))
+    {
+        text = std::regex_replace(
+            text, existing, "$1" + value, std::regex_constants::format_first_only);
+    }
+    else
+    {
+        // Not in the file yet: add it at the start of the "Game" section
+        const auto gameSection = std::regex{R"(("Game"\s*:\s*\{))"};
+        if (!std::regex_search(text, gameSection))
+        {
+            std::cerr << "No \"Game\" section in " << path << ", not saving NonRotatingMap\n";
+            return;
+        }
+        text = std::regex_replace(
+            text, gameSection, "$1\n        \"NonRotatingMap\": " + value + ",",
+            std::regex_constants::format_first_only);
+    }
+
+    auto out = std::ofstream{path, std::ios::trunc};
+    if (!out)
+    {
+        std::cerr << "Could not write config file " << path << "\n";
+        return;
+    }
+    out << text;
 }
 
 }

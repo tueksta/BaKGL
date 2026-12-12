@@ -316,6 +316,23 @@ bool MainView::OnMouseEvent(const MouseEvent& event)
         return true;
     }
 
+    // In the map view, clicking the compass switches between a north-up
+    // map and one that turns with the party
+    const auto OnCompass = [this](glm::vec2 click)
+    {
+        const auto topLeft = mCompass.GetTopLeft();
+        const auto bottomRight = topLeft + mCompass.GetDimensions();
+        return click.x >= topLeft.x && click.x < bottomRight.x
+            && click.y >= topLeft.y && click.y < bottomRight.y;
+    };
+    if (mIsInMapView
+        && std::holds_alternative<LeftMousePress>(event)
+        && OnCompass(std::get<LeftMousePress>(event).mValue))
+    {
+        mGuiManager.GetCameraManager().ToggleNonRotatingMap();
+        return true;
+    }
+
     const bool handled = Widget::OnMouseEvent(event);
 
     if (mNeedRefresh)

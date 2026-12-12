@@ -103,6 +103,9 @@ Options Parse(int argc, char** argv)
     return values;
 }
 
+// Path of the config file that was loaded, empty if none
+std::string gLoadedConfigPath{};
+
 Config::Config LoadConfigFile(std::string configPath)
 {
     auto config = Config::Config{};
@@ -112,6 +115,7 @@ Config::Config LoadConfigFile(std::string configPath)
         {
             std::cout << "Loading config file: " << path << std::endl;
             config = Config::LoadConfig(path);
+            gLoadedConfigPath = path;
             return "";
         }
         catch (const std::exception& error)
@@ -344,6 +348,16 @@ int main(int argc, char** argv)
         config.mGame.mNonRotatingMap};
 
     gameRunner.GetMovementManager().SetClipEnabled(config.mGame.mClipEnabled);
+
+    // Remember the map orientation chosen in the game (click on the compass)
+    gameRunner.SetNonRotatingMapChangedCallback([](bool nonRotatingMap){
+        if (gLoadedConfigPath.empty())
+        {
+            Logging::LogWarn("main3d") << "No config file loaded, map orientation not saved\n";
+            return;
+        }
+        Config::SaveNonRotatingMap(gLoadedConfigPath, nonRotatingMap);
+    });
     gameRunner.GetMovementManager().SetWallSlide(config.mGame.mWallSlide);
 
     // Wire up the zone loader to the GUI manager
