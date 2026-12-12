@@ -158,7 +158,8 @@ void BookPlayer::RenderPage(const BAK::Page& page)
             if (p.x + d.x > 0 && p.x < boxWidth * 0.3f && p.y + d.y > 0)
                 blocks.emplace_back(p.x, p.y, p.x + d.x, p.y + d.y);
         }
-        constexpr auto sGap = 1.0f;
+        // Negative: the line may start a little under the letter's tail
+        constexpr auto sGap = -4.0f;
         mTextBox.SetLineIndent([blocks](float top, float bottom){
             auto indent = 0.0f;
             for (const auto& b : blocks)
@@ -169,7 +170,7 @@ void BookPlayer::RenderPage(const BAK::Page& page)
             return indent;
         });
     }
-    auto [pos, remaining] = mTextBox.SetText(mFont, mText, false, false, false, .82, 2.0);
+    auto [pos, remaining] = mTextBox.SetText(mFont, mText, false, false, false, .96, 2.0);
     mText = remaining;
     Logging::LogDebug(__FUNCTION__) << "Remaining text: [" << mText << "]\n";
     if (mText.find_first_not_of(" \n\t\xf8\xf3") == std::string::npos)
