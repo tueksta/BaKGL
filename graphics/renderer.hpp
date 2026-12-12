@@ -272,6 +272,7 @@ public:
         float mSunAirOffset;
         glm::vec3 mDuskColor;
         float mDuskStrength;
+        float mExoticNight;
         float mSunRadius;
         glm::vec3 mSunColor;
         glm::vec3 mCoronaColor;
@@ -302,6 +303,7 @@ public:
         mSkyShader.SetUniform(U("sunAirOffset"), Float{sky.mSunAirOffset});
         mSkyShader.SetUniform(U("duskColor"), sky.mDuskColor);
         mSkyShader.SetUniform(U("duskStrength"), Float{sky.mDuskStrength});
+        mSkyShader.SetUniform(U("exoticNight"), Float{sky.mExoticNight});
         mSkyShader.SetUniform(U("skyTint"), sky.mTint);
         mSkyShader.SetUniform(U("sunRadius"), Float{sky.mSunRadius});
         mSkyShader.SetUniform(U("sunColor"), sky.mSunColor);

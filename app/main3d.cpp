@@ -894,6 +894,7 @@ int main(int argc, char** argv)
                     .mSunAirOffset = world.mSunAirOffset,
                     .mDuskColor = world.mDuskColor,
                     .mDuskStrength = world.mDuskStrength,
+                    .mExoticNight = world.mExoticNight,
                     .mSunRadius = world.mSunRadius,
                     .mSunColor = world.mSunColor,
                     .mCoronaColor = world.mCoronaColor,

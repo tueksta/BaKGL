@@ -31,6 +31,8 @@ uniform float sunAirOffset; // larger: less air along low sunlight (0.035 Earth 
 // blood red dusk), strongest towards the sun
 uniform vec3 duskColor;
 uniform float duskStrength;
+// 1: exotic night sky with a bright galaxy band and a nebula (Timirianya)
+uniform float exoticNight;
 
 // The sun
 uniform float sunRadius;    // radians
@@ -94,6 +96,57 @@ float Noise(vec2 p)
     f = f * f * (3.0 - 2.0 * f);
     return mix(mix(Hash(i), Hash(i + vec2(1, 0)), f.x),
                mix(Hash(i + vec2(0, 1)), Hash(i + vec2(1, 1)), f.x), f.y);
+}
+
+float Fbm(vec2 p)
+{
+    float sum = 0.0;
+    float amp = 0.5;
+    for (int i = 0; i < 5; ++i)
+    {
+        sum += amp * Noise(p);
+        p = p * 2.03 + vec2(17.1, 9.7);
+        amp *= 0.5;
+    }
+    return sum;
+}
+
+// A spiral galaxy seen edge on as a bright band across the sky, with a
+// glowing core and dark dust lanes, and a coloured nebula
+vec3 ExoticNight(vec3 dir)
+{
+    // Galaxy band: around a great circle, tilted against the sky's turning
+    const vec3 galaxyAxis = normalize(vec3(0.35, 0.55, 0.76));
+    float lat = dot(dir, galaxyAxis);
+    // The galaxy's core lies in this direction within the band
+    const vec3 coreHint = vec3(-0.3, 0.8, 0.3);
+    vec3 e1 = normalize(coreHint - galaxyAxis * dot(coreHint, galaxyAxis));
+    vec3 e2 = cross(galaxyAxis, e1);
+    float lon = atan(dot(dir, e2), dot(dir, e1));
+    vec2 bandUV = vec2(lon * 3.0, lat * 14.0);
+    float band = exp(-lat * lat / 0.03);
+    float core = exp(-(lon * lon) / 0.3 - lat * lat / 0.03);
+    float clouds = Fbm(bandUV * 1.5);
+    float dust = smoothstep(0.45, 0.7, Fbm(bandUV * 2.5 + 7.0)) * exp(-lat * lat / 0.004);
+    float galaxy = (band * (0.35 + 0.65 * clouds) + core * 1.2) * (1.0 - 0.85 * dust);
+    vec3 galaxyColor = mix(vec3(0.55, 0.65, 1.0), vec3(1.0, 0.85, 0.65), clamp(core * 1.5, 0.0, 1.0));
+    vec3 result = galaxy * galaxyColor * 0.32;
+
+    // Nebula: a glowing cloud of magenta and teal gas
+    const vec3 nebulaDir = normalize(vec3(0.55, 0.65, -0.5));
+    float cosN = dot(dir, nebulaDir);
+    if (cosN > 0.9)
+    {
+        vec3 n1 = normalize(cross(nebulaDir, vec3(0.0, 1.0, 0.0)));
+        vec3 n2 = cross(nebulaDir, n1);
+        vec2 uv = vec2(dot(dir, n1), dot(dir, n2)) * 9.0;
+        float shape = smoothstep(0.9, 0.985, cosN);
+        float gas = Fbm(uv * 0.7 + 3.0);
+        float filaments = Fbm(uv * 1.2 - 5.0);
+        vec3 nebula = mix(vec3(0.85, 0.2, 0.6), vec3(0.2, 0.75, 0.8), smoothstep(0.35, 0.65, filaments));
+        result += nebula * shape * (0.35 + 0.65 * smoothstep(0.3, 0.7, gas)) * 0.3;
+    }
+    return result;
 }
 
 // Surface colour of a moon or planet at disc position uv (unit disc)
@@ -210,6 +263,10 @@ void main()
         float starAngle = -skyAngle * 0.25;
         float ca = cos(starAngle), sa = sin(starAngle);
         vec3 starRay = vec3(ca * ray.x - sa * ray.y, sa * ray.x + ca * ray.y, ray.z);
+        if (exoticNight > 0.5)
+        {
+            sky += ExoticNight(starRay) * starFade;
+        }
         vec3 p = starRay * 300.0;
         vec3 cell = floor(p);
         float h = fract(sin(dot(cell, vec3(127.1, 311.7, 74.7))) * 43758.5453);

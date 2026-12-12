@@ -39,6 +39,7 @@ struct World
     float mSunAirOffset;        // larger: less air along low sunlight
     glm::vec3 mDuskColor;       // glow over the sky while the sun is low
     float mDuskStrength;        // 0 = none
+    float mExoticNight;         // 1 = galaxy band and nebula at night
     float mSunRadius;
     glm::vec3 mSunColor;
     glm::vec3 mCoronaColor;
@@ -61,6 +62,7 @@ inline const World& Midkemia()
         .mSunAirOffset = 0.035f,
         .mDuskColor = {0.0f, 0.0f, 0.0f},
         .mDuskStrength = 0.0f,
+        .mExoticNight = 0.0f,
         .mSunRadius = 0.008f,
         .mSunColor = {1.0f, 1.0f, 1.0f},
         .mCoronaColor = {0.0f, 0.0f, 0.0f},
@@ -93,6 +95,7 @@ inline const World& Timirianya()
         .mSunAirOffset = 0.1f,
         .mDuskColor = {0.9f, 0.12f, 0.03f},
         .mDuskStrength = 0.45f,
+        .mExoticNight = 1.0f,
         // Hotter, larger blue-white sun with a violet corona
         .mSunRadius = 0.016f,
         .mSunColor = {0.85f, 0.92f, 1.3f},
