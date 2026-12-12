@@ -638,7 +638,17 @@ void InventoryScreen::TransferItemToCharacter(
 {
     CheckExclusivity();
 
-    if (mSelectedCharacter && (*mSelectedCharacter != character))
+    const auto& item = slot.GetItem();
+    const bool canShare = share
+        && item.IsStackable()
+        && !item.IsMoney()
+        && !item.IsKey()
+        && !(mContainer && mContainer->IsShop());
+    if (canShare)
+    {
+        ShareItemWithParty(slot, character);
+    }
+    else if (mSelectedCharacter && (*mSelectedCharacter != character))
     {
         TransferItemFromCharacterToCharacter(
             slot,
@@ -675,6 +685,93 @@ void InventoryScreen::TransferItemToCharacter(
     mNeedRefresh = true;
 }
 
+void InventoryScreen::ShareItemWithParty(
+    InventorySlot& slot,
+    BAK::ActiveCharIndex firstCharacter)
+{
+    auto& party = mGameState.GetParty();
+    const auto numCharacters = party.GetNumCharacters();
+    const auto item = slot.GetItem();
+
+    // Where the stack comes from: a character's inventory, or the container
+    const auto sourceCharacter = (mSelectedCharacter && *mSelectedCharacter != firstCharacter)
+        ? mSelectedCharacter
+        : std::optional<BAK::ActiveCharIndex>{};
+    const bool fromContainer = !sourceCharacter;
+    if (fromContainer && !mContainer)
+    {
+        return;
+    }
+
+    // How much each character can take. The source character keeps
+    // whatever it is dealt, so it has no limit.
+    auto capacity = std::vector<unsigned>(numCharacters, 0);
+    for (unsigned i = 0; i < numCharacters; i++)
+    {
+        const auto index = BAK::ActiveCharIndex{i};
+        capacity[i] = (sourceCharacter && *sourceCharacter == index)
+            ? item.GetQuantity()
+            : GetCharacter(index).GetInventory().CanAddCharacter(item);
+    }
+
+    // Deal one at a time, round robin, starting with firstCharacter
+    auto shares = std::vector<unsigned>(numCharacters, 0);
+    auto remaining = item.GetQuantity();
+    bool dealt = true;
+    while (remaining > 0 && dealt)
+    {
+        dealt = false;
+        for (unsigned k = 0; k < numCharacters && remaining > 0; k++)
+        {
+            const auto i = (firstCharacter.mValue + k) % numCharacters;
+            if (shares[i] < capacity[i])
+            {
+                shares[i]++;
+                remaining--;
+                dealt = true;
+            }
+        }
+    }
+
+    bool movedAny = false;
+    for (unsigned i = 0; i < numCharacters; i++)
+    {
+        const auto index = BAK::ActiveCharIndex{i};
+        if (shares[i] == 0 || (sourceCharacter && *sourceCharacter == index))
+        {
+            continue;
+        }
+
+        auto part = item;
+        part.SetQuantity(shares[i]);
+        if (!GetCharacter(index).GiveItem(part))
+        {
+            continue;
+        }
+
+        if (fromContainer)
+        {
+            mContainer->GetInventory().RemoveItem(part);
+        }
+        else
+        {
+            GetCharacter(*sourceCharacter).GetInventory().RemoveItem(part);
+        }
+        GetCharacter(index).CheckPostConditions();
+        movedAny = true;
+    }
+
+    // Anything that didn't fit stays where it was
+    if (movedAny)
+    {
+        AudioA::GetAudioManager().PlaySound(DRAG_SOUND);
+    }
+    if (sourceCharacter)
+    {
+        GetCharacter(*sourceCharacter).CheckPostConditions();
+    }
+}
+
 void InventoryScreen::SplitStackBeforeTransferItemToCharacter(
     InventorySlot& slot,
     BAK::ActiveCharIndex character)
@@ -698,7 +795,9 @@ void InventoryScreen::SplitStackBeforeTransferItemToCharacter(
                 mGuiManager.GetScreenStack().PopScreen();
                 TransferItemToCharacter(slot, character, share, amount);
             },
-            maxAmount);
+            maxAmount,
+            slot.GetItem().GetQuantity(),
+            true);
         mGuiManager.GetScreenStack().PushScreen(&mSplitStackDialog);
     }
     else
@@ -817,7 +916,9 @@ void InventoryScreen::SplitStackBeforeMoveItemToContainer(InventorySlot& slot)
                 mGuiManager.GetScreenStack().PopScreen();
                 MoveItemToContainer(slot, share, amount);
             },
-            maxAmount);
+            maxAmount,
+            slot.GetItem().GetQuantity(),
+            false);
         mGuiManager.GetScreenStack().PushScreen(&mSplitStackDialog);
     }
     else

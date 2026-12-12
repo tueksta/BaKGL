@@ -150,6 +150,12 @@ private:
     void SplitStackBeforeTransferItemToCharacter(
         InventorySlot& slot,
         BAK::ActiveCharIndex character);
+
+    // "Share with party": deal the whole stack out one at a time to every
+    // party member, starting with the one it was dropped on
+    void ShareItemWithParty(
+        InventorySlot& slot,
+        BAK::ActiveCharIndex firstCharacter);
     
     // This happens at the callback on container display
     void MoveItemToContainer(InventorySlot& slot, bool share, unsigned amount);
