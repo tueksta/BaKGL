@@ -49,6 +49,7 @@ public:
     bool OnKeyEvent(const KeyEvent& event) override;
     bool CanSaveBookmark() const;
     const BAK::SaveFile& SaveBookmark();
+    std::optional<std::string> GetBookmarkPath();
 private:
     enum class State
     {

@@ -1401,6 +1401,40 @@ bool InventoryScreen::OnKeyEvent(const KeyEvent& event)
         }
         return true;
     }
+
+    // Hotkeys of the original game (Quick Reference card)
+    if (const auto* character = std::get_if<Character>(&event))
+    {
+        const auto c = static_cast<unsigned char>(character->mValue);
+        if (mDisplayDetails)
+        {
+            if (c == ' ')
+            {
+                // Space: statistics of the item (More Info)
+                mDetails.ToggleMoreInfo();
+                mNeedRefresh = true;
+                return true;
+            }
+            return Widget::OnKeyEvent(event);
+        }
+        if (const auto member = PartyMemberKey(c))
+        {
+            if (member->first < mGameState.GetParty().GetNumCharacters())
+            {
+                const auto index = BAK::ActiveCharIndex{member->first};
+                if (member->second) mGuiManager.ShowCharacterPortrait(index);
+                else if (!mItemSelectionMode) SetSelectedCharacter(index);
+            }
+            return true;
+        }
+        if (c == 'd' || c == 'D')
+        {
+            // D: the party's keys (or the chest or shop being looked at)
+            ShowContainer();
+            RefreshGui();
+            return true;
+        }
+    }
     return Widget::OnKeyEvent(event);
 }
 

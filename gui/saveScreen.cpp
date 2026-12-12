@@ -270,6 +270,20 @@ const BAK::SaveFile& SaveScreen::SaveBookmark()
     return mSaveManager.MakeSave(dirName, "Bookmark", true);
 }
 
+std::optional<std::string> SaveScreen::GetBookmarkPath()
+{
+    if (!mSelectedDirectory) return std::nullopt;
+    mSaveManager.RefreshSaves();
+    const auto& saves = mSaveManager.GetSaves();
+    if (*mSelectedDirectory >= saves.size()) return std::nullopt;
+    for (const auto& save : saves.at(*mSelectedDirectory).mSaves)
+    {
+        if (save.mName == "Bookmark")
+            return save.mPath;
+    }
+    return std::nullopt;
+}
+
 void SaveScreen::RestoreGame()
 {
     if (!mSelectedDirectory || !mSelectedSave) return;

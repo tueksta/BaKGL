@@ -54,6 +54,8 @@ public:
     const BAK::SaveDirectory* GetSelectedDirectory() const;
     bool CanSaveBookmark() const;
     const BAK::SaveFile& SaveBookmark();
+    // The bookmark of the current save folder, if there is one
+    std::optional<std::string> GetBookmarkPath();
 private:
     void RemoveDirectory();
     void RemoveFile();

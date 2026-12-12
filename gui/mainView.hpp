@@ -63,6 +63,8 @@ public:
     NavigationButton GetHeldNavigationButton() const override;
     void ClearHeldNavigationButton() override;
     [[nodiscard]] bool OnMouseEvent(const MouseEvent& event) override;
+    // Hotkeys of the original game (Quick Reference card) and F5/F9
+    [[nodiscard]] bool OnKeyEvent(const KeyEvent& event) override;
 private:
     void AddChildren();
 
@@ -87,6 +89,7 @@ private:
     std::vector<ClickButtonImage> mButtons;
     std::vector<ClickButtonImage> mMapButtons;
     std::vector<ClickButtonImage> mCharacters;
+    std::vector<BAK::ActiveCharIndex> mCharacterIndices;
     unsigned mFollowRoadOffImage;
     unsigned mFollowRoadOnImage;
 
@@ -99,6 +102,9 @@ private:
     bool mIsInMapView{false};
     NavigationButton mHeldNavigation{NavigationButton::None};
     ClickButton mBookmarkPopup;
+    // Confirmation before loading the bookmark (F9)
+    ClickButton mLoadBookmarkPopup;
+    bool mShowingLoadBookmarkDialog{false};
 
     const Logging::Logger& mLogger;
 };

@@ -71,6 +71,7 @@ public:
     void LoadGame(std::string save, std::optional<BAK::Chapter> chapter) override;
     void SaveGame(const BAK::SaveFile& saveFile) override;
     void SaveBookmark() override;
+    bool LoadBookmark() override;
 
     void SetZoneLoader(BAK::IZoneLoader* zoneLoader);
     void SetDebugDisableFades(bool disable);

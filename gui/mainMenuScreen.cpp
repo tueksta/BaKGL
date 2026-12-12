@@ -251,6 +251,11 @@ bool MainMenuScreen::CanSaveBookmark() const
     return mSaveScreen.CanSaveBookmark();
 }
 
+std::optional<std::string> MainMenuScreen::GetBookmarkPath()
+{
+    return mSaveScreen.GetBookmarkPath();
+}
+
 const BAK::SaveFile& MainMenuScreen::SaveBookmark()
 {
     return mSaveScreen.SaveBookmark();

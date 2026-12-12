@@ -186,6 +186,14 @@ bool Details::HasMoreInfo(const BAK::InventoryItem& item)
         || isQuarrel;
 }
 
+void Details::ToggleMoreInfo()
+{
+    if (mHasMoreInfo)
+    {
+        ShowMoreInfo();
+    }
+}
+
 void Details::ShowMoreInfo()
 {
     if (mShowingMoreInfo)

@@ -202,6 +202,15 @@ void GuiManager::SaveGame(const BAK::SaveFile& saveFile)
     EnterMainView();
 }
 
+bool GuiManager::LoadBookmark()
+{
+    const auto path = mMainMenu.GetBookmarkPath();
+    if (!path) return false;
+    LoadGame(*path, std::nullopt);
+    ShowGameStartMap();
+    return true;
+}
+
 void GuiManager::SaveBookmark()
 {
     mGameState.Save(mMainMenu.SaveBookmark());

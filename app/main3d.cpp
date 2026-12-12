@@ -468,6 +468,12 @@ int main(int argc, char** argv)
     // menu, like in the original game.
     static_assert(Gui::sKeyEscape == GLFW_KEY_ESCAPE);
     inputHandler.BindPressed(GLFW_KEY_ESCAPE, [&]{
+        // Ctrl+Esc: quit (the original's "quit to DOS")
+        if (inputHandler.GetPressedModifiers() & GLFW_MOD_CONTROL)
+        {
+            glfwSetWindowShouldClose(window.get(), GLFW_TRUE);
+            return;
+        }
         if (guiManager.InMainView())
         {
             if (!gameRunner.InputDisabled())
@@ -507,10 +513,18 @@ int main(int argc, char** argv)
         }
     });
     inputHandler.Bind(GLFW_KEY_H,     [&]{ if (guiManager.InMainView()) useLightCamera = true; });
-    inputHandler.Bind(GLFW_KEY_R,     [&]{
-        if (guiManager.InMainView())
-            UpdateLightCamera();
+    // Page Up / Page Down zoom the overhead map out / in (Quick Reference card)
+    inputHandler.BindPressed(GLFW_KEY_PAGE_UP, [&]{
+        if (guiManager.InMainView() && gameRunner.mGameState.GetOverheadView())
+            gameRunner.ZoomOut();
     });
+    inputHandler.BindPressed(GLFW_KEY_PAGE_DOWN, [&]{
+        if (guiManager.InMainView() && gameRunner.mGameState.GetOverheadView())
+            gameRunner.ZoomIn();
+    });
+    // F5 / F9: save / restore the bookmark (handled by the travel screen)
+    inputHandler.BindPressed(GLFW_KEY_F5, [&]{ (void) root.OnKeyEvent(Gui::KeyPress{GLFW_KEY_F5}); });
+    inputHandler.BindPressed(GLFW_KEY_F9, [&]{ (void) root.OnKeyEvent(Gui::KeyPress{GLFW_KEY_F9}); });
     inputHandler.Bind(GLFW_KEY_UP,   [&]{
         if (InputAllowed())
         {
@@ -537,7 +551,14 @@ int main(int argc, char** argv)
             gameRunner.GetMovementManager().MoveForward(strafe);
         }});
     inputHandler.Bind(GLFW_KEY_A, [&]{ if (InputAllowed()){gameRunner.GetMovementManager().MoveLeft();}});
-    inputHandler.Bind(GLFW_KEY_D, [&]{ if (InputAllowed()){gameRunner.GetMovementManager().MoveRight();}});
+    inputHandler.Bind(GLFW_KEY_D, [&]{
+        // Not while Cmd/Ctrl is held: Cmd+D toggles the debug windows
+        const auto modifierHeld =
+            glfwGetKey(window.get(), GLFW_KEY_LEFT_SUPER) == GLFW_PRESS
+            || glfwGetKey(window.get(), GLFW_KEY_RIGHT_SUPER) == GLFW_PRESS
+            || glfwGetKey(window.get(), GLFW_KEY_LEFT_CONTROL) == GLFW_PRESS
+            || glfwGetKey(window.get(), GLFW_KEY_RIGHT_CONTROL) == GLFW_PRESS;
+        if (InputAllowed() && !modifierHeld){gameRunner.GetMovementManager().MoveRight();}});
     inputHandler.Bind(GLFW_KEY_S, [&]{
         if (InputAllowed())
         {
@@ -561,7 +582,10 @@ int main(int argc, char** argv)
     inputHandler.Bind(GLFW_KEY_V, [&]{ if (InputAllowed()) cameraPtr->StrafeDown(); });
     inputHandler.Bind(GLFW_KEY_X, [&]{ if (InputAllowed()) cameraPtr->RotateVerticalUp(); });
     inputHandler.Bind(GLFW_KEY_Y, [&]{ if (InputAllowed()) cameraPtr->RotateVerticalDown(); });
-    inputHandler.BindPressed(GLFW_KEY_I, [&]{
+    // Cmd+D (Ctrl+D elsewhere): debug windows. Plain I opens the inventory.
+    inputHandler.BindPressed(GLFW_KEY_D, [&]{
+        if (!(inputHandler.GetPressedModifiers() & (GLFW_MOD_SUPER | GLFW_MOD_CONTROL)))
+            return;
         if (!imGuiInitialised)
         {
             ImguiWrapper::Initialise(window.get());
