@@ -50,6 +50,10 @@ struct Game
     bool mClipEnabled{false};
     bool mWallSlide{false};
     bool mNonRotatingMap{false};
+    // Field of view relative to the zone's own (scroll wheel), widest by default
+    double mFovZoom{1.8};
+    // Looking up (+) or down (-) in degrees
+    double mCameraPitch{4.0};
     double mMoveUnitsPerSecond{6400.0};
 };
 
@@ -67,5 +71,7 @@ Config LoadConfig(std::string path);
 // Write a single Game setting back into an existing config file, leaving
 // the rest of the file (including comments and layout) untouched
 void SaveNonRotatingMap(const std::string& path, bool nonRotatingMap);
+// Same for any Game setting with a number or true/false value
+void SaveGameSetting(const std::string& path, const std::string& key, const std::string& value);
 
 }

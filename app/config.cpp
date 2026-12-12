@@ -93,6 +93,8 @@ Game LoadGame(const nlohmann::json& config)
         game.mClipEnabled = c.value("ClipEnabled", false);
         game.mWallSlide = c.value("WallSlide", false);
         game.mNonRotatingMap = c.value("NonRotatingMap", false);
+        game.mFovZoom = c.value("FovZoom", 1.8);
+        game.mCameraPitch = c.value("CameraPitch", 4.0);
         game.mMoveUnitsPerSecond = c.value("MoveUnitsPerSecond", 6400.0);
     }
     return game;
@@ -126,14 +128,12 @@ Config LoadConfig(std::string path)
     return config;
 }
 
-void SaveNonRotatingMap(const std::string& path, bool nonRotatingMap)
+void SaveGameSetting(const std::string& path, const std::string& key, const std::string& value)
 {
-    const auto value = std::string{nonRotatingMap ? "true" : "false"};
-
     auto in = std::ifstream{path};
     if (!in)
     {
-        std::cerr << "Could not read config file " << path << " to save NonRotatingMap\n";
+        std::cerr << "Could not read config file " << path << " to save " << key << "\n";
         return;
     }
     auto buffer = std::stringstream{};
@@ -141,11 +141,11 @@ void SaveNonRotatingMap(const std::string& path, bool nonRotatingMap)
     auto text = buffer.str();
     in.close();
 
-    const auto existing = std::regex{R"(("NonRotatingMap"\s*:\s*)(true|false))"};
-    if (std::regex_search(text, existing))
+    const auto existing = std::regex{"(\"" + key + R"("\s*:\s*)(true|false|-?[0-9.eE+-]+))"};
+    // Replaced by hand: "$1" followed by a digit would read as group 11 etc.
+    if (auto match = std::smatch{}; std::regex_search(text, match, existing))
     {
-        text = std::regex_replace(
-            text, existing, "$1" + value, std::regex_constants::format_first_only);
+        text = match.prefix().str() + match[1].str() + value + match.suffix().str();
     }
     else
     {
@@ -153,12 +153,14 @@ void SaveNonRotatingMap(const std::string& path, bool nonRotatingMap)
         const auto gameSection = std::regex{R"(("Game"\s*:\s*\{))"};
         if (!std::regex_search(text, gameSection))
         {
-            std::cerr << "No \"Game\" section in " << path << ", not saving NonRotatingMap\n";
+            std::cerr << "No \"Game\" section in " << path << ", not saving " << key << "\n";
             return;
         }
-        text = std::regex_replace(
-            text, gameSection, "$1\n        \"NonRotatingMap\": " + value + ",",
-            std::regex_constants::format_first_only);
+        auto section = std::smatch{};
+        std::regex_search(text, section, gameSection);
+        text = section.prefix().str() + section[1].str()
+            + "\n        \"" + key + "\": " + value + ","
+            + section.suffix().str();
     }
 
     auto out = std::ofstream{path, std::ios::trunc};
@@ -168,6 +170,11 @@ void SaveNonRotatingMap(const std::string& path, bool nonRotatingMap)
         return;
     }
     out << text;
+}
+
+void SaveNonRotatingMap(const std::string& path, bool nonRotatingMap)
+{
+    SaveGameSetting(path, "NonRotatingMap", nonRotatingMap ? "true" : "false");
 }
 
 }

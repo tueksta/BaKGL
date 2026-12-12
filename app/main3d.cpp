@@ -49,6 +49,7 @@ extern "C" {
 #include <functional>
 #include <memory>
 #include <numbers>
+#include <iomanip>
 #include <sstream>
 
 #undef main
@@ -324,6 +325,13 @@ int main(int argc, char** argv)
         defaultFieldOfView,
         static_cast<float>(config.mGame.mMoveUnitsPerSecond),
         1.0f};
+
+    // Field of view and up/down tilt from config.json (saved on exit)
+    partyCamera.SetFovZoom(static_cast<float>(config.mGame.mFovZoom));
+    viewCamera.SetFovZoom(static_cast<float>(config.mGame.mFovZoom));
+    partyCamera.SetAngle(glm::vec2{
+        partyCamera.GetAngle().x,
+        glm::radians(static_cast<float>(config.mGame.mCameraPitch))});
     Camera* cameraPtr = &partyCamera;
 
     guiManager.GetMainView().SetHeading(partyCamera.GetHeading());
@@ -1107,6 +1115,20 @@ int main(int argc, char** argv)
         glfwSwapBuffers(window.get());
     }
     while (glfwWindowShouldClose(window.get()) == 0);
+
+    // Keep field of view and tilt for the next start
+    if (!gLoadedConfigPath.empty())
+    {
+        auto pitch = partyCamera.GetAngle().y;
+        if (pitch > glm::pi<float>()) pitch -= 2.0f * glm::pi<float>();
+        const auto Format = [](double v){
+            auto ss = std::ostringstream{};
+            ss << std::fixed << std::setprecision(3) << v;
+            return ss.str();
+        };
+        Config::SaveGameSetting(gLoadedConfigPath, "FovZoom", Format(partyCamera.GetFovZoom()));
+        Config::SaveGameSetting(gLoadedConfigPath, "CameraPitch", Format(glm::degrees(pitch)));
+    }
 
     if (showImgui)
     {
