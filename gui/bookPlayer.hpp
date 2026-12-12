@@ -39,6 +39,8 @@ private:
 
     Widget mBackground;
     TextBox mTextBox;
+    // Roman page number at the bottom left, like the original
+    TextBox mPageNumber;
     std::vector<Widget> mImages;
 
     std::optional<BAK::Book> mBook{};

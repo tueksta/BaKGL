@@ -8,9 +8,33 @@
 #include "gui/backgrounds.hpp"
 
 #include <algorithm>
+#include <string>
+#include <utility>
 #include <vector>
 
 namespace Gui {
+
+namespace {
+// Page numbers are stored as numbers; the original shows them in Roman
+// numerals (404 = CDIV)
+std::string ToRoman(unsigned n)
+{
+    static constexpr std::pair<unsigned, const char*> sNumerals[] = {
+        {1000, "M"}, {900, "CM"}, {500, "D"}, {400, "CD"},
+        {100, "C"}, {90, "XC"}, {50, "L"}, {40, "XL"},
+        {10, "X"}, {9, "IX"}, {5, "V"}, {4, "IV"}, {1, "I"}};
+    std::string result{};
+    for (const auto& [value, numeral] : sNumerals)
+    {
+        while (n >= value)
+        {
+            result += numeral;
+            n -= value;
+        }
+    }
+    return result;
+}
+}
 
 BookPlayer::BookPlayer(
     Graphics::SpriteManager& spriteManager,
@@ -30,6 +54,7 @@ BookPlayer::BookPlayer(
        {320, 200},
        true},
     mTextBox{{}, {}},
+    mPageNumber{{23, 185}, {80, 12}},
     mFinishedBook{std::move(finishedBook)}
 {
     auto bookTextures = Graphics::TextureStore{};
@@ -110,6 +135,7 @@ void BookPlayer::RenderPage(const BAK::Page& page)
         mBackground.AddChildBack(&w);
     }
 
+    mTextBox.SetJustify(true);
     mTextBox.SetPosition(mBook->mPages[mCurrentPage].mOffset / 2);
     mTextBox.SetDimensions(mBook->mPages[mCurrentPage].mDims / 2);
 
@@ -154,6 +180,12 @@ void BookPlayer::RenderPage(const BAK::Page& page)
     }
 
     mBackground.AddChildBack(&mTextBox);
+
+    if (page.mShowPageNumber != 0 && page.mDisplayNumber != 0)
+    {
+        mPageNumber.SetText(mFont, ToRoman(page.mDisplayNumber), false, false, false, 1.0, 2.0);
+        mBackground.AddChildBack(&mPageNumber);
+    }
 }
 
 Widget* BookPlayer::GetBackground()

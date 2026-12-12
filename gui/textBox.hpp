@@ -32,8 +32,13 @@ public:
     using LineIndent = std::function<float(float top, float bottom)>;
     void SetLineIndent(LineIndent indent) { mLineIndent = std::move(indent); }
 
+    // Justified text: lines broken by wrapping are spread to the full width
+    // (the last line of a paragraph stays left aligned). Used by books.
+    void SetJustify(bool justify) { mJustify = justify; }
+
 private:
     LineIndent mLineIndent{};
+    bool mJustify{false};
     std::vector<Widget> mText;
 };
 
