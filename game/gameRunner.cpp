@@ -1352,6 +1352,24 @@ void GameRunner::SetHoveredEntity(std::optional<BAK::EntityIndex> entityId)
     }
 }
 
+bool GameRunner::IsWithinReach(const ClickableEntity& clickable) const
+{
+    // You can only interact with things close to the party, not with
+    // anything you can see. Measured to the object's centre, with room for
+    // large objects such as buildings.
+    static constexpr auto sMaxReach = 2400.0f;
+    assert(clickable.mContainer);
+    const auto objectPos = glm::vec2{clickable.mContainer->GetHeader().GetPosition()};
+    const auto partyPos = glm::vec2{mPartyCamera.GetGameLocation().mPosition};
+    const auto distance = glm::distance(objectPos, partyPos);
+    if (distance > sMaxReach)
+    {
+        mLogger.Debug() << "Clicked object too far away: " << distance << "\n";
+        return false;
+    }
+    return true;
+}
+
 void GameRunner::CheckClickable(unsigned entityId)
 {
     assert(mSystems);
@@ -1374,6 +1392,7 @@ void GameRunner::CheckClickable(unsigned entityId)
         assert (it != mClickables.end());
         auto& clickable = mClickables[*bestId];
         assert(clickable.mContainer);
+        if (!IsWithinReach(clickable)) return;
         DoGenericContainer(clickable.mEntityType, *clickable.mContainer, *bestId);
     }
 }
@@ -1398,6 +1417,7 @@ void GameRunner::HandleRightClick(unsigned entityId)
         assert(it != mClickables.end());
         auto& clickable = mClickables[*bestId];
         assert(clickable.mContainer);
+        if (!IsWithinReach(clickable)) return;
 
         mCurrentInteractable = mInteractableFactory.MakeRightClickInteractable(
             clickable.mEntityType, *clickable.mContainer);
