@@ -21,7 +21,8 @@ uniform float brightness;   // matches the landscape's daylight, 0 to 1
 // (0 new, 0.5 full) and its look
 uniform vec3 moonDirection[3];
 uniform float moonPhase[3];
-const float moonRadius[3] = float[](0.0059, 0.0036, 0.0018); // radians: 1.3, 0.8 and 0.4 times our Moon
+// radians: 1.3, 0.8 and 0.4 times our Moon, shown 2.5x larger
+const float moonRadius[3] = float[](0.0148, 0.0091, 0.0045);
 const vec3 moonColor[3] = vec3[](
     vec3(0.92, 0.93, 0.96),   // Large Moon: silvery white
     vec3(0.95, 0.85, 0.62),   // Middle Moon: pale gold
@@ -96,7 +97,9 @@ void main()
         * smoothstep(0.0, 0.15, ray.y);
     if (starFade > 0.0)
     {
-        float ca = cos(-skyAngle), sa = sin(-skyAngle);
+        // Turn slower than the real sky: game time runs fast
+        float starAngle = -skyAngle * 0.25;
+        float ca = cos(starAngle), sa = sin(starAngle);
         vec3 starRay = vec3(ca * ray.x - sa * ray.y, sa * ray.x + ca * ray.y, ray.z);
         vec3 p = starRay * 300.0;
         vec3 cell = floor(p);
@@ -105,9 +108,9 @@ void main()
         {
             vec3 centre = cell + 0.5 + 0.3 * (fract(vec3(h * 13.1, h * 71.7, h * 37.3)) - 0.5);
             float d = length(p - centre);
-            float star = (1.0 - smoothstep(0.0, 0.35, d)) * (h - 0.985) / 0.015;
+            float star = (1.0 - smoothstep(0.0, 0.45, d)) * (h - 0.985) / 0.015;
             vec3 tint = mix(vec3(0.8, 0.85, 1.0), vec3(1.0, 0.9, 0.75), fract(h * 91.3));
-            sky += star * starFade * tint * 0.9;
+            sky += star * starFade * tint * 1.6;
         }
     }
 
