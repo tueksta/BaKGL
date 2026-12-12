@@ -143,8 +143,12 @@ void BookPlayer::RenderPage(const BAK::Page& page)
     // A little narrower than the page's text area: the original keeps a
     // wider right margin (its lines end left of where ours did)
     constexpr auto sRightMargin = 3.0f;
+    // The original writes further down the page than the page's text
+    // area says (about two more lines)
+    constexpr auto sExtraHeight = 18.0f;
     mTextBox.SetDimensions(
-        glm::vec2{mBook->mPages[mCurrentPage].mDims / 2} - glm::vec2{sRightMargin, 0});
+        glm::vec2{mBook->mPages[mCurrentPage].mDims / 2}
+        + glm::vec2{-sRightMargin, sExtraHeight});
 
     // Lines next to the big initial start right of it, so the text flows
     // around it like in the original.
@@ -192,7 +196,14 @@ void BookPlayer::RenderPage(const BAK::Page& page)
         // The text box stops at the first line that doesn't fit in full
         // height, so the box must be taller than the unscaled font
         mPageNumber.SetDimensions(glm::vec2{100, mFont.GetFont().GetHeight() + 2});
-        mPageNumber.SetText(mFont, ToRoman(number), false, false, false, 1.0, 2.0);
+        const auto [numberEnd, _] = mPageNumber.SetText(
+            mFont, ToRoman(number), false, false, false, 1.0, 2.0);
+        // Like a book: even pages numbered at the bottom left, odd pages at
+        // the bottom right (right aligned)
+        constexpr auto sLeftX = 23.0f;
+        constexpr auto sRightEdge = 294.0f;
+        const auto x = (number % 2 == 1) ? sRightEdge - numberEnd.x : sLeftX;
+        mPageNumber.SetPosition(glm::vec2{x, 183.0f});
         mBackground.AddChildBack(&mPageNumber);
     }
 }
