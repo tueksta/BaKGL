@@ -268,6 +268,10 @@ public:
         glm::vec3 mTint;            // zone's sky colour shift, 1 = none
         glm::vec3 mBetaRayleigh;    // the world's air
         glm::vec3 mBetaOzone;
+        glm::vec3 mBetaMie;
+        float mSunAirOffset;
+        glm::vec3 mDuskColor;
+        float mDuskStrength;
         float mSunRadius;
         glm::vec3 mSunColor;
         glm::vec3 mCoronaColor;
@@ -294,6 +298,10 @@ public:
         mSkyShader.SetUniform(U("brightness"), Float{sky.mBrightness});
         mSkyShader.SetUniform(U("betaRayleigh"), sky.mBetaRayleigh);
         mSkyShader.SetUniform(U("betaOzone"), sky.mBetaOzone);
+        mSkyShader.SetUniform(U("betaMie"), sky.mBetaMie);
+        mSkyShader.SetUniform(U("sunAirOffset"), Float{sky.mSunAirOffset});
+        mSkyShader.SetUniform(U("duskColor"), sky.mDuskColor);
+        mSkyShader.SetUniform(U("duskStrength"), Float{sky.mDuskStrength});
         mSkyShader.SetUniform(U("skyTint"), sky.mTint);
         mSkyShader.SetUniform(U("sunRadius"), Float{sky.mSunRadius});
         mSkyShader.SetUniform(U("sunColor"), sky.mSunColor);

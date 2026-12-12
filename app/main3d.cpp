@@ -821,6 +821,14 @@ int main(int argc, char** argv)
             // Harsher light under a hotter sun: cooler direct light, darker shade
             light.mDiffuseColor *= world.mDaylightTint * (2.0f - world.mAmbientScale);
             if (!isNight) light.mAmbientColor *= world.mAmbientScale;
+            if (!isNight && world.mDuskStrength > 0.0f)
+            {
+                // Blood red light on the land while the sun is low
+                const auto low = 1.0f - glm::smoothstep(0.0f, 0.4f, skySunDirection.y);
+                const auto red = glm::vec3{1.0f, 0.45f, 0.35f};
+                light.mDiffuseColor *= glm::mix(glm::vec3{1.0f}, red, low);
+                light.mAmbientColor *= glm::mix(glm::vec3{1.0f}, red, low * 0.7f);
+            }
             // Heat shimmer at midday
             light.mHeatShimmer = world.mHeatShimmer
                 * glm::smoothstep(0.3f, 0.7f, skySunDirection.y);
@@ -882,6 +890,10 @@ int main(int argc, char** argv)
                     .mTint = skyTint,
                     .mBetaRayleigh = world.mBetaRayleigh,
                     .mBetaOzone = world.mBetaOzone,
+                    .mBetaMie = world.mBetaMie,
+                    .mSunAirOffset = world.mSunAirOffset,
+                    .mDuskColor = world.mDuskColor,
+                    .mDuskStrength = world.mDuskStrength,
                     .mSunRadius = world.mSunRadius,
                     .mSunColor = world.mSunColor,
                     .mCoronaColor = world.mCoronaColor,

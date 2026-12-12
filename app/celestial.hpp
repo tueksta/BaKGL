@@ -35,6 +35,10 @@ struct World
 {
     glm::vec3 mBetaRayleigh;
     glm::vec3 mBetaOzone;
+    glm::vec3 mBetaMie;         // haze and dust
+    float mSunAirOffset;        // larger: less air along low sunlight
+    glm::vec3 mDuskColor;       // glow over the sky while the sun is low
+    float mDuskStrength;        // 0 = none
     float mSunRadius;
     glm::vec3 mSunColor;
     glm::vec3 mCoronaColor;
@@ -53,6 +57,10 @@ inline const World& Midkemia()
     static const World world{
         .mBetaRayleigh = {0.045f, 0.105f, 0.25f},
         .mBetaOzone = {0.035f, 0.07f, 0.003f},
+        .mBetaMie = {0.012f, 0.012f, 0.012f},
+        .mSunAirOffset = 0.035f,
+        .mDuskColor = {0.0f, 0.0f, 0.0f},
+        .mDuskStrength = 0.0f,
         .mSunRadius = 0.008f,
         .mSunColor = {1.0f, 1.0f, 1.0f},
         .mCoronaColor = {0.0f, 0.0f, 0.0f},
@@ -76,10 +84,15 @@ inline const World& Midkemia()
 inline const World& Timirianya()
 {
     static const World world{
-        // Air that scatters red and violet most: a mauve sky overhead, and
-        // since the sunlight loses its red, green-turquoise dusks
-        .mBetaRayleigh = {0.15f, 0.085f, 0.17f},
-        .mBetaOzone = {0.0f, 0.0f, 0.0f},
+        // Mauve sky by day. Red dust and a gas that absorbs green and blue
+        // turn the low sun blood red, and the whole sky glows crimson at
+        // dusk, like the chapter 8 painting
+        .mBetaRayleigh = {0.10f, 0.085f, 0.15f},
+        .mBetaOzone = {0.0f, 0.18f, 0.12f},
+        .mBetaMie = {0.08f, 0.03f, 0.01f},
+        .mSunAirOffset = 0.1f,
+        .mDuskColor = {0.9f, 0.12f, 0.03f},
+        .mDuskStrength = 0.45f,
         // Hotter, larger blue-white sun with a violet corona
         .mSunRadius = 0.016f,
         .mSunColor = {0.85f, 0.92f, 1.3f},
@@ -118,11 +131,11 @@ inline glm::vec3 HorizonColor(const World& world, glm::vec3 sun, float brightnes
     sun = glm::normalize(sun);
     const auto ray = glm::normalize(glm::vec3{-sun.z, 0.03f, sun.x + 0.0001f});
     const auto betaRayleigh = world.mBetaRayleigh;
-    const auto betaMie = glm::vec3{0.012f};
+    const auto betaMie = world.mBetaMie;
     const auto betaOzone = world.mBetaOzone;
     const auto airMass = [](float h){ return 1.0f / (std::max(h, 0.0f) + 0.035f); };
     const auto viewAir = 1.0f / (std::max(ray.y, 0.0f) + 0.08f);
-    const auto sunAir = airMass(sun.y);
+    const auto sunAir = 1.0f / (std::max(sun.y, 0.0f) + world.mSunAirOffset);
     const auto extinction = betaRayleigh + betaMie;
     const auto sunLight = glm::exp(-(extinction + betaOzone) * sunAir);
     const auto c = glm::dot(ray, sun);
@@ -137,6 +150,13 @@ inline glm::vec3 HorizonColor(const World& world, glm::vec3 sun, float brightnes
         * glm::exp(-betaOzone * sunAir * 0.5f);
     const auto day = std::clamp(sun.y * 6.0f + 0.4f, 0.0f, 1.0f);
     auto sky = (sunLight * inScatter + fill) * day * brightness;
+    if (world.mDuskStrength > 0.0f)
+    {
+        // Side on to the sun (as the ray above): the dusk glow's base level
+        const auto low = 1.0f - glm::smoothstep(0.0f, 0.4f, sun.y);
+        sky += world.mDuskColor * world.mDuskStrength * low
+            * std::clamp(sun.y * 10.0f + 1.0f, 0.0f, 1.0f) * 0.35f;
+    }
     // Exposure that keeps the colour (see ToneMap in the shader)
     const auto peak = std::max({sky.x, sky.y, sky.z}) + 1e-6f;
     sky = sky / peak * (1.0f - std::exp(-peak * 6.5f * 0.75f));

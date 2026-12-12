@@ -25,6 +25,12 @@ uniform float brightness;   // matches the landscape's daylight, 0 to 1
 uniform vec3 betaRayleigh;  // scattering per unit of air, red, green, blue
 uniform vec3 betaOzone;     // absorption per unit of air
 uniform vec3 skyTint;       // extra colour shift from the zone palette
+uniform vec3 betaMie;       // haze and dust, red, green, blue
+uniform float sunAirOffset; // larger: less air along low sunlight (0.035 Earth like)
+// Extra glow over the whole sky while the sun is low (Timirianya's
+// blood red dusk), strongest towards the sun
+uniform vec3 duskColor;
+uniform float duskStrength;
 
 // The sun
 uniform float sunRadius;    // radians
@@ -51,7 +57,6 @@ uniform float skyAngle;
 // Light from moons and planets on the sky, 0 to about 2
 uniform float moonLight;
 
-const vec3 betaMie   = vec3(0.012);
 const float exposure = 6.5;
 
 // Relative amount of air along a direction: 1 straight up, about 29 at the
@@ -129,7 +134,7 @@ void main()
     vec3 sun = normalize(sunDirection);
 
     float viewAir = ViewAirMass(ray.y);
-    float sunAir = AirMass(sun.y);
+    float sunAir = 1.0 / (max(sun.y, 0.0) + sunAirOffset);
     vec3 extinction = betaRayleigh + betaMie;
 
     // Colour of the sunlight after its way through the air
@@ -157,6 +162,17 @@ void main()
     vec3 sky = (sunLight * inScatter + fill) * day * skyTint;
     // Same light level as the landscape, so the sky darkens with it at dusk
     sky *= brightness;
+
+    if (duskStrength > 0.0)
+    {
+        vec3 sunFlat = normalize(vec3(sun.x, 0.0, sun.z) + vec3(1e-5));
+        vec3 rayFlat = normalize(vec3(ray.x, 0.0, ray.z) + vec3(1e-5));
+        float facing = max(dot(rayFlat, sunFlat), 0.0);
+        float low = 1.0 - smoothstep(0.0, 0.4, sun.y);
+        float up = max(ray.y, 0.0);
+        sky += duskColor * duskStrength * low * clamp(sun.y * 10.0 + 1.0, 0.0, 1.0)
+            * (0.35 + 0.65 * pow(facing, 1.5)) * (1.0 - 0.6 * up);
+    }
 
     // The sun's disc, coloured by the air it shines through, and its corona
     float angleToSun = acos(clamp(cosAngle, -1.0, 1.0));
