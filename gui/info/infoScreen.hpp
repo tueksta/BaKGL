@@ -46,6 +46,7 @@ public:
         BAK::GameState& gameState);
     
     void SetSelectedCharacter(BAK::ActiveCharIndex character);
+    bool OnKeyEvent(const KeyEvent& event) override;
 
     void UpdateCharacter();
     void AdvanceCharacter();

@@ -471,4 +471,21 @@ void LockScreen::AddChildren()
     AddChildBack(&mContainerScreen);
 }
 
+bool LockScreen::OnKeyEvent(const KeyEvent& event)
+{
+    if (IsEscape(event))
+    {
+        if (mDisplayDetails)
+        {
+            ExitDetails();
+        }
+        else
+        {
+            mExit.Press();
+        }
+        return true;
+    }
+    return Widget::OnKeyEvent(event);
+}
+
 }

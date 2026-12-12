@@ -157,4 +157,18 @@ void SplitStackDialog::TransferItem(bool share)
     mTransfer(share, mAmount);
 }
 
+// Escape cancels: nothing is transferred
+bool SplitStackDialog::OnKeyEvent(const KeyEvent& event)
+{
+    if (IsEscape(event))
+    {
+        if (mCancel)
+        {
+            mCancel();
+        }
+        return true;
+    }
+    return Widget::OnKeyEvent(event);
+}
+
 }

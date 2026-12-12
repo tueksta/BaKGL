@@ -142,6 +142,9 @@ InventoryScreen::InventoryScreen(
     mLogger{Logging::LogState::GetLogger("Gui::InventoryScreen")}
 {
     mCharacters.reserve(3);
+    mSplitStackDialog.SetCancelCallback([this]{
+        mGuiManager.GetScreenStack().PopScreen();
+    });
     ClearContainer();
 }
 
@@ -1381,6 +1384,24 @@ std::optional<std::pair<BAK::ActiveCharIndex, BAK::InventoryIndex>> InventoryScr
     }
 
     return std::nullopt;
+}
+
+// Escape closes item details first, then the inventory or chest itself
+bool InventoryScreen::OnKeyEvent(const KeyEvent& event)
+{
+    if (IsEscape(event))
+    {
+        if (mDisplayDetails)
+        {
+            ExitDetails();
+        }
+        else
+        {
+            mExit.Press();
+        }
+        return true;
+    }
+    return Widget::OnKeyEvent(event);
 }
 
 }

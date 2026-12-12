@@ -73,6 +73,7 @@ public:
 
     /* Widget */
     bool OnMouseEvent(const MouseEvent& event) override;
+    bool OnKeyEvent(const KeyEvent& event) override;
     void PropagateUp(const DragEvent& event) override;
 private:
     void RefreshGui();

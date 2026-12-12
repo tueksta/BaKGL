@@ -22,6 +22,8 @@ public:
     bool OnMouseEvent(const MouseEvent& event) override;
     bool LeftMousePressed(glm::vec2 click);
     bool RightMousePressed(glm::vec2 click);
+    // Act as if the button was clicked (e.g. for keyboard shortcuts)
+    void Press();
 
 private:
     std::function<void()> mLeftPressedCallback;

@@ -327,4 +327,29 @@ void MainMenuScreen::AddSave()
     AddChildBack(&mSaveScreen);
 }
 
+// Escape goes back one level: from a sub screen to the options menu,
+// from the options menu back into the running game
+bool MainMenuScreen::OnKeyEvent(const KeyEvent& event)
+{
+    if (IsEscape(event))
+    {
+        switch (mState)
+        {
+        case State::MainMenu:
+            if (mGameRunning)
+            {
+                EnterMainView();
+            }
+            break;
+        case State::Preferences: [[fallthrough]];
+        case State::Save: [[fallthrough]];
+        case State::Contents:
+            BackToMainMenu();
+            break;
+        }
+        return true;
+    }
+    return Widget::OnKeyEvent(event);
+}
+
 }

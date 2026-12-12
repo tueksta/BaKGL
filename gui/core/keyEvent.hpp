@@ -21,6 +21,15 @@ using KeyEvent = std::variant<
     KeyPress,
     Character>;
 
+// Same value as GLFW_KEY_ESCAPE
+inline constexpr int sKeyEscape = 256;
+
+inline bool IsEscape(const KeyEvent& event)
+{
+    return std::holds_alternative<KeyPress>(event)
+        && std::get<KeyPress>(event).mValue == sKeyEscape;
+}
+
 std::ostream& operator<<(std::ostream& os, const KeyEvent&);
 
 }

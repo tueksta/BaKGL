@@ -46,6 +46,7 @@ public:
     void EnterMainMenu(bool gameRunning, std::optional<BAK::Chapter> currentChapter);
     void UpdateRestoreButton();
     [[nodiscard]] bool OnMouseEvent(const MouseEvent& event) override;
+    bool OnKeyEvent(const KeyEvent& event) override;
     bool CanSaveBookmark() const;
     const BAK::SaveFile& SaveBookmark();
 private:

@@ -46,6 +46,7 @@ public:
     bool IsUnlocked() const;
     BAK::IContainer* GetContainer() const;
     void SetContainer(BAK::IContainer* container);
+    bool OnKeyEvent(const KeyEvent& event) override;
 
 private:
     void RefreshGui();

@@ -47,6 +47,7 @@ public:
         BAK::GameState& gameState);
     
     [[nodiscard]] bool OnMouseEvent(const MouseEvent& event) override;
+    bool OnKeyEvent(const KeyEvent& event) override;
 
     void DisplayMapMode();
     void DisplayGameStartMode(BAK::Chapter chapter, BAK::MapLocation location, bool shortTransition);

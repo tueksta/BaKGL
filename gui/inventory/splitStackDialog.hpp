@@ -30,6 +30,11 @@ public:
         unsigned stackSize,
         bool allowShare);
 
+    bool OnKeyEvent(const KeyEvent& event) override;
+
+    // Called when the dialog is cancelled with Escape
+    void SetCancelCallback(std::function<void()>&& cancel) { mCancel = std::move(cancel); }
+
 private:
     void Increase();
     void Decrease();
@@ -53,6 +58,7 @@ private:
     ClickButton mShare;
     
     std::function<void(bool, unsigned)> mTransfer;
+    std::function<void()> mCancel;
 
     unsigned mAmount;
     unsigned mMaxAmount;

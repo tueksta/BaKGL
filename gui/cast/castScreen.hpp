@@ -62,6 +62,7 @@ public:
         BAK::GameState& gameState);
 
     bool OnMouseEvent(const MouseEvent& event) override;
+    bool OnKeyEvent(const KeyEvent& event) override;
     void BeginCast(bool inCombat);
 
 private:

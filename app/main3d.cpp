@@ -396,11 +396,21 @@ int main(int argc, char** argv)
 
     Graphics::InputHandler inputHandler{};
 
-    // Escape opens the options menu, like in the original game
+    // Escape closes the screen on top (inventory, chest, camp, ...) and
+    // goes back to where you were. In the main view it opens the options
+    // menu, like in the original game.
+    static_assert(Gui::sKeyEscape == GLFW_KEY_ESCAPE);
     inputHandler.BindPressed(GLFW_KEY_ESCAPE, [&]{
-        if (guiManager.InMainView() && !gameRunner.InputDisabled())
+        if (guiManager.InMainView())
         {
-            guiManager.EnterMainMenu(true);
+            if (!gameRunner.InputDisabled())
+            {
+                guiManager.EnterMainMenu(true);
+            }
+        }
+        else if (root.OnKeyEvent(Gui::KeyPress{GLFW_KEY_ESCAPE}))
+        {
+            ;
         }
     });
 

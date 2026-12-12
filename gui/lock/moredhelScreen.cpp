@@ -235,4 +235,14 @@ void MoredhelScreen::AddChildren()
         AddChildBack(&t);
 }
 
+bool MoredhelScreen::OnKeyEvent(const KeyEvent& event)
+{
+    if (IsEscape(event))
+    {
+        mExit.Press();
+        return true;
+    }
+    return Widget::OnKeyEvent(event);
+}
+
 }
