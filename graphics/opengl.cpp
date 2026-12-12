@@ -255,6 +255,24 @@ void TextureBuffer::MakeDepthBuffer(unsigned width, unsigned height)
     glTexParameteri(mTextureType, GL_TEXTURE_WRAP_T, GL_REPEAT);
 }
 
+void TextureBuffer::MakeShadowDepthBuffer(unsigned width, unsigned height)
+{
+    ASSERT(mTextureType == GL_TEXTURE_2D);
+    glActiveTexture(GL_TEXTURE0);
+    BindGL();
+    glTexImage2D(mTextureType, 0, GL_DEPTH_COMPONENT,
+        width, height, 0, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr);
+    glTexParameteri(mTextureType, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(mTextureType, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(mTextureType, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
+    glTexParameteri(mTextureType, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
+    // Beyond the shadow map nothing casts a shadow
+    glTexParameteri(mTextureType, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_BORDER);
+    glTexParameteri(mTextureType, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_BORDER);
+    const float border[] = {1.0f, 1.0f, 1.0f, 1.0f};
+    glTexParameterfv(mTextureType, GL_TEXTURE_BORDER_COLOR, border);
+}
+
 void TextureBuffer::MakePickBuffer(unsigned width, unsigned height)
 {
     ASSERT(mTextureType == GL_TEXTURE_2D);

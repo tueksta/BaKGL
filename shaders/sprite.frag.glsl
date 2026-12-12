@@ -25,25 +25,33 @@ uniform float fogStrength;
 uniform vec3 fogColor;
 uniform Light light;
 uniform sampler2DArray texture0;
-uniform sampler2D shadowMap;
+uniform sampler2DShadow shadowMap;
 uniform mat4 lightSpaceMatrix;
 uniform int useInstanceColor;
 uniform vec4 instanceColor;
 
 float ShadowCalculation(vec4 fragPosLightSpace)
 {
-    // perform perspective divide
+    // perform perspective divide and transform to [0,1] range
     vec3 projCoords = fragPosLightSpace.xyz / fragPosLightSpace.w;
-    // transform to [0,1] range
     projCoords = projCoords * 0.5 + 0.5;
-    // get closest depth value from light's perspective (using [0,1] range fragPosLight as coords)
-    float closestDepth = texture(shadowMap, projCoords.xy).r; 
-    // get depth of current fragment from light's perspective
-    float currentDepth = projCoords.z;
-    // check whether current frag pos is in shadow
-    float shadow = (currentDepth - .001) > closestDepth  ? 1.0 : 0.0;
 
-    return shadow;
+    // Outside the light's view: lit
+    if (projCoords.z > 1.0)
+        return 0.0;
+
+    // shadowMap is a depth texture with hardware comparison and linear
+    // filtering: each lookup compares and blends 2x2 texels at once.
+    // Four lookups one texel apart give a smooth 4x4 filtered edge.
+    const float bias = .001;
+    vec2 texel = 1.0 / vec2(textureSize(shadowMap, 0));
+    float lit = 0.0;
+    lit += texture(shadowMap, vec3(projCoords.xy + vec2(-1.0, -1.0) * texel, projCoords.z - bias));
+    lit += texture(shadowMap, vec3(projCoords.xy + vec2( 1.0, -1.0) * texel, projCoords.z - bias));
+    lit += texture(shadowMap, vec3(projCoords.xy + vec2(-1.0,  1.0) * texel, projCoords.z - bias));
+    lit += texture(shadowMap, vec3(projCoords.xy + vec2( 1.0,  1.0) * texel, projCoords.z - bias));
+
+    return 1.0 - lit * 0.25;
 }
 
 void main()

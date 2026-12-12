@@ -215,7 +215,7 @@ public:
 
         mHoverPBO.Allocate<glm::vec4>(GL_DYNAMIC_READ);
 
-        mDepthBuffer.MakeDepthBuffer(
+        mDepthBuffer.MakeShadowDepthBuffer(
             mDepthMapDims.x,
             mDepthMapDims.y);
         mDepthFB.AttachDepthTexture(mDepthBuffer, true);
