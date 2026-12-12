@@ -228,7 +228,8 @@ public:
             mSkyShader.GetUniformLocation("moonPhase[1]"),
             mSkyShader.GetUniformLocation("moonPhase[2]")},
         mSkyMoonLight{mSkyShader.GetUniformLocation("moonLight")},
-        mSkyAngle{mSkyShader.GetUniformLocation("skyAngle")}
+        mSkyAngle{mSkyShader.GetUniformLocation("skyAngle")},
+        mSkyTint{mSkyShader.GetUniformLocation("skyTint")}
     {
         glGenVertexArrays(1, &mSkyVAO);
 
@@ -257,6 +258,7 @@ public:
         std::array<float, 3> mMoonPhase;  // 0 new, 0.5 full
         float mMoonLight;           // moonlight level, 0 to about 1.6
         float mSkyAngle;            // how far the sky has turned, radians
+        glm::vec3 mTint;            // zone's sky colour shift, 1 = Krondor blue
     };
 
     // Sky gradient behind everything. Call after clearing, before the scene.
@@ -276,6 +278,7 @@ public:
         }
         mSkyShader.SetUniform(mSkyMoonLight, Float{sky.mMoonLight});
         mSkyShader.SetUniform(mSkyAngle, Float{sky.mSkyAngle});
+        mSkyShader.SetUniform(mSkyTint, sky.mTint);
 
         GLboolean depthTest = glIsEnabled(GL_DEPTH_TEST);
         glDisable(GL_DEPTH_TEST);
@@ -633,6 +636,7 @@ private:
     std::array<GLuint, 3> mSkyMoonPhase;
     GLuint mSkyMoonLight;
     GLuint mSkyAngle;
+    GLuint mSkyTint;
     GLuint mSkyVAO{0};
 };
 

@@ -31,6 +31,8 @@ const vec3 moonColor[3] = vec3[](
 uniform float skyAngle;
 // Moonlight on the sky, 0 to about 1.6 with all three full and up
 uniform float moonLight;
+// Zone's sky colour shift (1 = Krondor blue, Timirianya is mauve)
+uniform vec3 skyTint;
 
 const float sunRadius = 0.008; // radians, shown a little larger than real
 
@@ -77,7 +79,7 @@ void main()
 
     // Fade out as the sun goes below the horizon
     float day = clamp(sun.y * 6.0 + 0.4, 0.0, 1.0);
-    vec3 sky = (sunLight * inScatter + fill) * day;
+    vec3 sky = (sunLight * inScatter + fill) * day * skyTint;
     // Same light level as the landscape, so the sky darkens with it at dusk
     sky *= brightness;
 

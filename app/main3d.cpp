@@ -410,6 +410,24 @@ int main(int argc, char** argv)
 
     // Same scattering model as shaders/sky.frag.glsl, evaluated for a ray
     // just above the horizon at right angles to the sun
+    // Each zone's palette holds its sky colours at indices 232 to 238. Most
+    // zones share Krondor's blue; Timirianya (zone 9) has a mauve one. The
+    // sky is tinted by how the zone's sky hue differs from zone 1's.
+    const auto ZoneSkyTint = [](const BAK::Palette& palette) -> glm::vec3 {
+        // Average of indices 232 to 238 in Z01.PAL, as 8 bit colour
+        constexpr auto zone1Sky = glm::vec3{13.4f, 89.7f, 133.7f} / 255.0f;
+        auto zoneSky = glm::vec3{0};
+        for (unsigned i = 232; i <= 238; ++i)
+            zoneSky += glm::vec3{palette.GetColor(i)};
+        zoneSky /= 7.0f;
+        if (glm::length(zoneSky) < 0.01f) return glm::vec3{1};
+        const auto ratio = (zoneSky / glm::length(zoneSky))
+            / (zone1Sky / glm::length(zone1Sky));
+        // Keep the physical sky recognisable: limit and soften the shift
+        return glm::vec3{1} + 0.7f * (glm::clamp(ratio, glm::vec3{0.5f}, glm::vec3{2.0f}) - glm::vec3{1});
+    };
+    glm::vec3 skyTint{1};
+
     const auto SkyHorizonColor = [](glm::vec3 sun, float brightness) -> glm::vec3 {
         sun = glm::normalize(sun);
         const auto ray = glm::normalize(glm::vec3{-sun.z, 0.03f, sun.x + 0.0001f});
@@ -862,7 +880,12 @@ int main(int argc, char** argv)
             // Distance haze has the colour of the horizon (seen side on to
             // the sun), so far hills fade into the sky
             skyBrightness = std::sqrt(std::clamp(ambient, 0.0f, 1.0f));
-            light.mFogColor = SkyHorizonColor(skySunDirection, skyBrightness);
+            skyTint = gameRunner.mZoneData
+                ? ZoneSkyTint(gameRunner.mZoneData->mPalette)
+                : glm::vec3{1};
+            light.mFogColor = glm::min(
+                SkyHorizonColor(skySunDirection, skyBrightness) * skyTint,
+                glm::vec3{1});
 
             if (gameRunner.GetClipDisplayMode() != Game::ClipDisplayMode::OnlyClips)
             {
@@ -896,7 +919,7 @@ int main(int argc, char** argv)
             {
                 renderer.DrawSky(GetRenderCamera(), Graphics::Renderer::SkyState{
                     skySunDirection, skyBrightness,
-                    moonDirections, moonPhases, moonLight, skyAngle});
+                    moonDirections, moonPhases, moonLight, skyAngle, skyTint});
             }
 
             if (gameRunner.GetClipDisplayMode() != Game::ClipDisplayMode::OnlyClips)
