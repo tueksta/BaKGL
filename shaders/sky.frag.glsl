@@ -17,6 +17,22 @@ uniform vec3 cameraPosition;
 uniform vec3 sunDirection;  // pointing towards the sun, true elevation
 uniform float brightness;   // matches the landscape's daylight, 0 to 1
 
+// The three moons of Midkemia: direction towards each moon, its phase
+// (0 new, 0.5 full) and its look
+uniform vec3 moonDirection[3];
+uniform float moonPhase[3];
+const float moonRadius[3] = float[](0.0059, 0.0036, 0.0018); // radians: 1.3, 0.8 and 0.4 times our Moon
+const vec3 moonColor[3] = vec3[](
+    vec3(0.92, 0.93, 0.96),   // Large Moon: silvery white
+    vec3(0.95, 0.85, 0.62),   // Middle Moon: pale gold
+    vec3(0.70, 0.80, 1.00));  // Small Moon: pale blue
+// How far the sky has turned (radians), for the stars
+uniform float skyAngle;
+// Moonlight on the sky, 0 to about 1.6 with all three full and up
+uniform float moonLight;
+
+const float sunRadius = 0.008; // radians, shown a little larger than real
+
 // Scattering strength per unit of air, for red, green, blue
 const vec3 betaRayleigh = vec3(0.045, 0.105, 0.25);
 const vec3 betaMie      = vec3(0.02);
@@ -64,10 +80,61 @@ void main()
     // Same light level as the landscape, so the sky darkens with it at dusk
     sky *= brightness;
 
+    // The sun's disc, coloured by the air it shines through
+    float sunDisc = smoothstep(cos(sunRadius), cos(sunRadius * 0.8), cosAngle);
+    sky += sunDisc * sunLight * 8.0 * day;
+
     sky = 1.0 - exp(-sky * exposure);
 
-    // Night sky: very dark blue
-    sky = max(sky, vec3(0.01, 0.015, 0.035));
+    // Night sky: very dark blue, a little lighter in moonlight
+    float night = 1.0 - smoothstep(-0.12, 0.08, sun.y);
+    sky = max(sky, vec3(0.01, 0.015, 0.035) + night * moonLight * vec3(0.015, 0.025, 0.05));
+
+    // Stars: turn with the sky, fade in at dusk, fainter in moonlight and
+    // near the horizon
+    float starFade = night * (1.0 - 0.5 * clamp(moonLight, 0.0, 1.0))
+        * smoothstep(0.0, 0.15, ray.y);
+    if (starFade > 0.0)
+    {
+        float ca = cos(-skyAngle), sa = sin(-skyAngle);
+        vec3 starRay = vec3(ca * ray.x - sa * ray.y, sa * ray.x + ca * ray.y, ray.z);
+        vec3 p = starRay * 300.0;
+        vec3 cell = floor(p);
+        float h = fract(sin(dot(cell, vec3(127.1, 311.7, 74.7))) * 43758.5453);
+        if (h > 0.985)
+        {
+            vec3 centre = cell + 0.5 + 0.3 * (fract(vec3(h * 13.1, h * 71.7, h * 37.3)) - 0.5);
+            float d = length(p - centre);
+            float star = (1.0 - smoothstep(0.0, 0.35, d)) * (h - 0.985) / 0.015;
+            vec3 tint = mix(vec3(0.8, 0.85, 1.0), vec3(1.0, 0.9, 0.75), fract(h * 91.3));
+            sky += star * starFade * tint * 0.9;
+        }
+    }
+
+    // Moons, over the sky (also faintly visible by day)
+    for (int i = 0; i < 3; ++i)
+    {
+        vec3 m = normalize(moonDirection[i]);
+        float cosM = dot(ray, m);
+        float r = moonRadius[i];
+        if (cosM < cos(r * 1.2)) continue;
+
+        // Position on the disc: x right, y up, z towards the viewer
+        vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), m) + vec3(1e-5));
+        vec3 upv = cross(m, right);
+        vec2 uv = vec2(dot(ray - m, right), dot(ray - m, upv)) / r;
+        float dist = length(uv);
+        float disc = 1.0 - smoothstep(0.92, 1.0, dist);
+        vec3 n = vec3(uv, sqrt(max(1.0 - dot(uv, uv), 0.0)));
+        // Direction of the sunlight on the moon for its phase
+        float a = moonPhase[i] * 6.2831853;
+        vec3 l = vec3(sin(a), 0.0, -cos(a));
+        float lit = smoothstep(-0.05, 0.1, dot(n, l));
+        // Darker by day, when the sky outshines it
+        float visibility = mix(1.0, 0.35, 1.0 - night) * smoothstep(-0.02, 0.03, m.y);
+        vec3 moon = moonColor[i] * (0.04 + 0.96 * lit);
+        sky = mix(sky, max(sky, moon), disc * visibility);
+    }
 
     color = vec4(sky, 1.0);
 }

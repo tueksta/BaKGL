@@ -389,6 +389,24 @@ int main(int argc, char** argv)
 
     glm::vec3 skySunDirection{0, 1, 0};
     float skyBrightness = 1.0f;
+    std::array<glm::vec3, 3> moonDirections{};
+    std::array<float, 3> moonPhases{};
+    float moonLight = 0.0f;
+    float skyAngle = 0.0f;
+
+    // The three moons of Midkemia: Large, Middle and Small Moon
+    struct MoonInfo
+    {
+        double mPeriodDays;  // new moon to new moon
+        double mPhaseOffset; // phase on day 0
+        double mMaxElevation;
+        double mTilt;        // north/south offset of its path
+        float mBrightness;   // light when full
+    };
+    static constexpr auto sMoons = std::array<MoonInfo, 3>{
+        MoonInfo{28.0, 0.35, glm::radians(55.0), 0.15, 1.0f},
+        MoonInfo{19.0, 0.70, glm::radians(65.0), -0.25, 0.5f},
+        MoonInfo{11.0, 0.10, glm::radians(45.0), 0.35, 0.15f}};
 
     // Same scattering model as shaders/sky.frag.glsl, evaluated for a ray
     // just above the horizon at right angles to the sun
@@ -784,12 +802,50 @@ int main(int argc, char** argv)
             float ambient = isNight
                 ? .05
                 : std::sin(beginDay * (twoPi / 57600));
+
+            // How far the sky has turned: 0 at sunrise, pi at sunset, 2 pi
+            // at the next sunrise (the night is shorter than the day)
+            skyAngle = static_cast<float>(isNight
+                ? std::numbers::pi + std::numbers::pi
+                    * std::fmod(bakTimeOfDay - 36000.0 + 43200.0, 43200.0) / 14400.0
+                : std::numbers::pi * beginDay / 28800.0);
+
+            // Moons: each has its phase from the game date. Like our Moon it
+            // trails the sun by its phase: new moon next to the sun, full
+            // moon opposite it, rising at sunset.
+            const double days = gameState.GetWorldTime().GetTime().mTime / 43200.0;
+            moonLight = 0.0f;
+            for (unsigned i = 0; i < 3; ++i)
+            {
+                const auto& moon = sMoons[i];
+                double phase = std::fmod(days / moon.mPeriodDays + moon.mPhaseOffset, 1.0);
+                const double angle = skyAngle - twoPi * phase;
+                const double el = std::sin(angle) * moon.mMaxElevation;
+                moonDirections[i] = glm::normalize(glm::vec3{
+                    std::cos(angle) * std::cos(el),
+                    std::sin(el),
+                    moon.mTilt * std::cos(el)});
+                moonPhases[i] = static_cast<float>(phase);
+                const auto illuminated = 0.5f * (1.0f - std::cos(static_cast<float>(twoPi * phase)));
+                const auto aboveHorizon = glm::smoothstep(-0.05f, 0.1f, moonDirections[i].y);
+                moonLight += moon.mBrightness * illuminated * aboveHorizon;
+            }
+
             light.mAmbientColor = glm::vec3{ambient};
+            if (isNight)
+            {
+                // Moonlight: cool and blue, no shadows at night
+                const auto moonAmbient = 0.04f + 0.14f * moonLight;
+                light.mAmbientColor = glm::max(
+                    light.mAmbientColor,
+                    moonAmbient * glm::vec3{0.75f, 0.85f, 1.15f});
+            }
             light.mDiffuseColor = ambient * glm::vec3{
                 1.,
                 std::sin(beginDay * (twoPi / (57600 * 2))),
                 std::sin(beginDay * (twoPi / (57600 * 2)))
             };
+            if (isNight) light.mDiffuseColor = glm::vec3{0};
 
             light.mSpecularColor = isNight ? glm::vec3{0} : ambient * glm::vec3{
                 1.,
@@ -838,7 +894,9 @@ int main(int argc, char** argv)
             glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
             if (!gameRunner.mGameState.IsUnderground())
             {
-                renderer.DrawSky(GetRenderCamera(), skySunDirection, skyBrightness);
+                renderer.DrawSky(GetRenderCamera(), Graphics::Renderer::SkyState{
+                    skySunDirection, skyBrightness,
+                    moonDirections, moonPhases, moonLight, skyAngle});
             }
 
             if (gameRunner.GetClipDisplayMode() != Game::ClipDisplayMode::OnlyClips)

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <array>
+
 #include "graphics/meshObject.hpp"
 #include "graphics/opengl.hpp"
 #include "graphics/framebuffer.hpp"
@@ -216,7 +218,17 @@ public:
         mSkyInvViewProjection{mSkyShader.GetUniformLocation("invViewProjection")},
         mSkyCameraPosition{mSkyShader.GetUniformLocation("cameraPosition")},
         mSkySunDirection{mSkyShader.GetUniformLocation("sunDirection")},
-        mSkyBrightness{mSkyShader.GetUniformLocation("brightness")}
+        mSkyBrightness{mSkyShader.GetUniformLocation("brightness")},
+        mSkyMoonDirection{
+            mSkyShader.GetUniformLocation("moonDirection[0]"),
+            mSkyShader.GetUniformLocation("moonDirection[1]"),
+            mSkyShader.GetUniformLocation("moonDirection[2]")},
+        mSkyMoonPhase{
+            mSkyShader.GetUniformLocation("moonPhase[0]"),
+            mSkyShader.GetUniformLocation("moonPhase[1]"),
+            mSkyShader.GetUniformLocation("moonPhase[2]")},
+        mSkyMoonLight{mSkyShader.GetUniformLocation("moonLight")},
+        mSkyAngle{mSkyShader.GetUniformLocation("skyAngle")}
     {
         glGenVertexArrays(1, &mSkyVAO);
 
@@ -237,16 +249,33 @@ public:
         glCullFace(GL_FRONT);
     }
 
+    struct SkyState
+    {
+        glm::vec3 mSunDirection;    // towards the sun, may be below the horizon
+        float mBrightness;          // landscape daylight, 0 to 1
+        std::array<glm::vec3, 3> mMoonDirection;
+        std::array<float, 3> mMoonPhase;  // 0 new, 0.5 full
+        float mMoonLight;           // moonlight level, 0 to about 1.6
+        float mSkyAngle;            // how far the sky has turned, radians
+    };
+
     // Sky gradient behind everything. Call after clearing, before the scene.
     template <typename Camera>
-    void DrawSky(const Camera& camera, const glm::vec3& sunDirection, float brightness)
+    void DrawSky(const Camera& camera, const SkyState& sky)
     {
         mSkyShader.UseProgramGL();
         const auto viewProjection = camera.GetProjectionMatrix() * camera.GetViewMatrix();
         mSkyShader.SetUniform(mSkyInvViewProjection, glm::inverse(viewProjection));
         mSkyShader.SetUniform(mSkyCameraPosition, camera.GetNormalisedPosition());
-        mSkyShader.SetUniform(mSkySunDirection, sunDirection);
-        mSkyShader.SetUniform(mSkyBrightness, Float{brightness});
+        mSkyShader.SetUniform(mSkySunDirection, sky.mSunDirection);
+        mSkyShader.SetUniform(mSkyBrightness, Float{sky.mBrightness});
+        for (unsigned i = 0; i < 3; ++i)
+        {
+            mSkyShader.SetUniform(mSkyMoonDirection[i], sky.mMoonDirection[i]);
+            mSkyShader.SetUniform(mSkyMoonPhase[i], Float{sky.mMoonPhase[i]});
+        }
+        mSkyShader.SetUniform(mSkyMoonLight, Float{sky.mMoonLight});
+        mSkyShader.SetUniform(mSkyAngle, Float{sky.mSkyAngle});
 
         GLboolean depthTest = glIsEnabled(GL_DEPTH_TEST);
         glDisable(GL_DEPTH_TEST);
@@ -600,6 +629,10 @@ private:
     GLuint mSkyCameraPosition;
     GLuint mSkySunDirection;
     GLuint mSkyBrightness;
+    std::array<GLuint, 3> mSkyMoonDirection;
+    std::array<GLuint, 3> mSkyMoonPhase;
+    GLuint mSkyMoonLight;
+    GLuint mSkyAngle;
     GLuint mSkyVAO{0};
 };
 
