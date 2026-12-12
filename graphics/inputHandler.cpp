@@ -6,6 +6,40 @@
 
 namespace Graphics {
 
+namespace {
+// Key bindings name letters (GLFW_KEY_Y means "the Y key"), but GLFW key
+// codes are positions on a US keyboard. On a German keyboard the key
+// labelled Y sits where the US Z is. These two helpers translate between
+// the letter a binding means and the key that carries it on the current
+// keyboard layout. Other keys are left as they are.
+
+// The letter on a physical key, as a GLFW letter key code, or the key unchanged
+int LetterOnKey(int key, int scancode)
+{
+    const char* name = glfwGetKeyName(key, scancode);
+    if (name && name[0] != '\0' && name[1] == '\0')
+    {
+        const char c = name[0];
+        if (c >= 'a' && c <= 'z') return GLFW_KEY_A + (c - 'a');
+        if (c >= 'A' && c <= 'Z') return GLFW_KEY_A + (c - 'A');
+    }
+    return key;
+}
+
+// The physical key that carries a letter, or the key unchanged
+int KeyForLetter(int letterKey)
+{
+    if (letterKey < GLFW_KEY_A || letterKey > GLFW_KEY_Z)
+        return letterKey;
+    for (int key = GLFW_KEY_A; key <= GLFW_KEY_Z; ++key)
+    {
+        if (LetterOnKey(key, 0) == letterKey)
+            return key;
+    }
+    return letterKey;
+}
+}
+
 InputHandler::InputHandler() noexcept
 :
     mHandleInput{true},
@@ -71,7 +105,7 @@ void InputHandler::HandleInput(GLFWwindow* window)
     {
         for (const auto& keyVal : mKeyBindings)
         {
-            if (glfwGetKey(window, keyVal.first) == GLFW_PRESS)
+            if (glfwGetKey(window, KeyForLetter(keyVal.first)) == GLFW_PRESS)
             {
                 std::invoke(keyVal.second);
             }
@@ -123,7 +157,7 @@ void InputHandler::HandleKeyboardCallback(GLFWwindow* window, int key, int scanc
     if (mHandleInput && action == GLFW_PRESS)
     {
         mPressedModifiers = mods;
-        if (const auto it = mPressedKeyBindings.find(key); it != mPressedKeyBindings.end())
+        if (const auto it = mPressedKeyBindings.find(LetterOnKey(key, scancode)); it != mPressedKeyBindings.end())
         {
             std::invoke(it->second);
         }
