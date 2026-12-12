@@ -57,7 +57,11 @@ float ShadowCalculation(vec4 fragPosLightSpace, float cosTheta)
     float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
     float a = noise * 6.2831853;
     mat2 rot = mat2(cos(a), sin(a), -sin(a), cos(a));
-    vec2 radius = 2.5 / vec2(textureSize(shadowMap, 0));
+    // On a surface the light hits at a flat angle one shadow texel is
+    // stretched into a long strip (the teeth). Widen the soft edge by the
+    // same stretch, so it covers a tooth instead of a single texel.
+    float stretch = clamp(1.0 / max(cosTheta, 0.01), 1.0, 8.0);
+    vec2 radius = 2.5 * stretch / vec2(textureSize(shadowMap, 0));
     float lit = 0.0;
     for (int i = 0; i < 12; ++i)
         lit += texture(shadowMap, vec3(projCoords.xy + rot * disk[i] * radius, projCoords.z - bias));
@@ -120,7 +124,7 @@ void main()
     // Surfaces turned (almost) away from the light are already dark from
     // their lighting. The shadow map is least precise there, so fade it out
     // and let the lighting do the work: no jagged edge along the terminator.
-    shadow *= smoothstep(0.0, 0.2, lightAngle);
+    shadow *= smoothstep(0.05, 0.4, lightAngle);
 
     vec3 litColor
         = materialAmbientColor * light.mAmbientColor
