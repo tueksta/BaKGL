@@ -395,6 +395,28 @@ int main(int argc, char** argv)
     };
 
     Graphics::InputHandler inputHandler{};
+
+    // Escape opens the options menu, like in the original game
+    inputHandler.BindPressed(GLFW_KEY_ESCAPE, [&]{
+        if (guiManager.InMainView() && !gameRunner.InputDisabled())
+        {
+            guiManager.EnterMainMenu(true);
+        }
+    });
+
+    // Cmd+Q (Ctrl+Q elsewhere) quits
+    inputHandler.BindPressed(GLFW_KEY_Q, [&]{
+        const auto held = [&](int key){ return glfwGetKey(window.get(), key) == GLFW_PRESS; };
+#if defined(__APPLE__)
+        const bool quitModifier = held(GLFW_KEY_LEFT_SUPER) || held(GLFW_KEY_RIGHT_SUPER);
+#else
+        const bool quitModifier = held(GLFW_KEY_LEFT_CONTROL) || held(GLFW_KEY_RIGHT_CONTROL);
+#endif
+        if (quitModifier)
+        {
+            glfwSetWindowShouldClose(window.get(), GLFW_TRUE);
+        }
+    });
     inputHandler.BindPressed(GLFW_KEY_G, [&]{
         if (glfwGetKey(window.get(), GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS
             || glfwGetKey(window.get(), GLFW_KEY_RIGHT_SHIFT) == GLFW_PRESS)
@@ -898,8 +920,7 @@ int main(int argc, char** argv)
      
         glfwSwapBuffers(window.get());
     }
-    while (glfwGetKey(window.get(), GLFW_KEY_ESCAPE) != GLFW_PRESS 
-        && glfwWindowShouldClose(window.get()) == 0);
+    while (glfwWindowShouldClose(window.get()) == 0);
 
     if (showImgui)
     {
