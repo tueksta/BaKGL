@@ -15,6 +15,7 @@ out vec4 color;
 uniform mat4 invViewProjection;
 uniform vec3 cameraPosition;
 uniform vec3 sunDirection;  // pointing towards the sun, true elevation
+uniform float brightness;   // matches the landscape's daylight, 0 to 1
 
 // Scattering strength per unit of air, for red, green, blue
 const vec3 betaRayleigh = vec3(0.045, 0.105, 0.25);
@@ -60,8 +61,8 @@ void main()
     // Fade out as the sun goes below the horizon
     float day = clamp(sun.y * 6.0 + 0.4, 0.0, 1.0);
     vec3 sky = (sunLight * inScatter + fill) * day;
-    // Our eyes adapt to dimmer light at dusk
-    sky *= 1.0 + 1.0 * (1.0 - smoothstep(0.0, 0.3, sun.y));
+    // Same light level as the landscape, so the sky darkens with it at dusk
+    sky *= brightness;
 
     sky = 1.0 - exp(-sky * exposure);
 

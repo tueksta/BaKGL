@@ -388,10 +388,11 @@ int main(int argc, char** argv)
     };
 
     glm::vec3 skySunDirection{0, 1, 0};
+    float skyBrightness = 1.0f;
 
     // Same scattering model as shaders/sky.frag.glsl, evaluated for a ray
     // just above the horizon at right angles to the sun
-    const auto SkyHorizonColor = [](glm::vec3 sun) -> glm::vec3 {
+    const auto SkyHorizonColor = [](glm::vec3 sun, float brightness) -> glm::vec3 {
         sun = glm::normalize(sun);
         const auto ray = glm::normalize(glm::vec3{-sun.z, 0.03f, sun.x + 0.0001f});
         const auto betaRayleigh = glm::vec3{0.045f, 0.105f, 0.25f};
@@ -413,7 +414,7 @@ int main(int argc, char** argv)
             * glm::exp(-betaOzone * sunAir * 0.5f);
         const auto day = std::clamp(sun.y * 6.0f + 0.4f, 0.0f, 1.0f);
         auto sky = (sunLight * inScatter + fill) * day;
-        sky *= 1.0f + 1.0f * (1.0f - glm::smoothstep(0.0f, 0.3f, sun.y));
+        sky *= brightness;
         sky = glm::vec3{1.0f} - glm::exp(-sky * 6.5f);
         return glm::max(sky, glm::vec3{0.01f, 0.015f, 0.035f});
     };
@@ -804,7 +805,8 @@ int main(int argc, char** argv)
                 0};
             // Distance haze has the colour of the horizon (seen side on to
             // the sun), so far hills fade into the sky
-            light.mFogColor = SkyHorizonColor(skySunDirection);
+            skyBrightness = std::sqrt(std::clamp(ambient, 0.0f, 1.0f));
+            light.mFogColor = SkyHorizonColor(skySunDirection, skyBrightness);
 
             if (gameRunner.GetClipDisplayMode() != Game::ClipDisplayMode::OnlyClips)
             {
@@ -836,7 +838,7 @@ int main(int argc, char** argv)
             glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
             if (!gameRunner.mGameState.IsUnderground())
             {
-                renderer.DrawSky(GetRenderCamera(), skySunDirection);
+                renderer.DrawSky(GetRenderCamera(), skySunDirection, skyBrightness);
             }
 
             if (gameRunner.GetClipDisplayMode() != Game::ClipDisplayMode::OnlyClips)

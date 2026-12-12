@@ -215,7 +215,8 @@ public:
         })},
         mSkyInvViewProjection{mSkyShader.GetUniformLocation("invViewProjection")},
         mSkyCameraPosition{mSkyShader.GetUniformLocation("cameraPosition")},
-        mSkySunDirection{mSkyShader.GetUniformLocation("sunDirection")}
+        mSkySunDirection{mSkyShader.GetUniformLocation("sunDirection")},
+        mSkyBrightness{mSkyShader.GetUniformLocation("brightness")}
     {
         glGenVertexArrays(1, &mSkyVAO);
 
@@ -238,13 +239,14 @@ public:
 
     // Sky gradient behind everything. Call after clearing, before the scene.
     template <typename Camera>
-    void DrawSky(const Camera& camera, const glm::vec3& sunDirection)
+    void DrawSky(const Camera& camera, const glm::vec3& sunDirection, float brightness)
     {
         mSkyShader.UseProgramGL();
         const auto viewProjection = camera.GetProjectionMatrix() * camera.GetViewMatrix();
         mSkyShader.SetUniform(mSkyInvViewProjection, glm::inverse(viewProjection));
         mSkyShader.SetUniform(mSkyCameraPosition, camera.GetNormalisedPosition());
         mSkyShader.SetUniform(mSkySunDirection, sunDirection);
+        mSkyShader.SetUniform(mSkyBrightness, Float{brightness});
 
         GLboolean depthTest = glIsEnabled(GL_DEPTH_TEST);
         glDisable(GL_DEPTH_TEST);
@@ -597,6 +599,7 @@ private:
     GLuint mSkyInvViewProjection;
     GLuint mSkyCameraPosition;
     GLuint mSkySunDirection;
+    GLuint mSkyBrightness;
     GLuint mSkyVAO{0};
 };
 
