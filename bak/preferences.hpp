@@ -36,10 +36,11 @@ enum class TextSpeed : std::uint8_t
 
 struct Preferences
 {
-    StepTurnSize mStepSize{StepTurnSize::Small};
-    StepTurnSize mTurnSize{StepTurnSize::Small};
-    Detail mDetail{Detail::Maximum};
-    TextSpeed mTextSpeed{TextSpeed::Wait};
+    // Defaults of the original game (xBaK used Small/Small/Maximum/Wait)
+    StepTurnSize mStepSize{StepTurnSize::Medium};
+    StepTurnSize mTurnSize{StepTurnSize::Medium};
+    Detail mDetail{Detail::High};
+    TextSpeed mTextSpeed{TextSpeed::Medium};
     bool mSound{true};
     bool mMusic{true};
     bool mCombatMusic{true};
