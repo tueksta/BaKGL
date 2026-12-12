@@ -387,6 +387,37 @@ int main(int argc, char** argv)
         return partyCamera;
     };
 
+    glm::vec3 skySunDirection{0, 1, 0};
+
+    // Same scattering model as shaders/sky.frag.glsl, evaluated for a ray
+    // just above the horizon at right angles to the sun
+    const auto SkyHorizonColor = [](glm::vec3 sun) -> glm::vec3 {
+        sun = glm::normalize(sun);
+        const auto ray = glm::normalize(glm::vec3{-sun.z, 0.03f, sun.x + 0.0001f});
+        const auto betaRayleigh = glm::vec3{0.045f, 0.105f, 0.25f};
+        const auto betaMie = glm::vec3{0.02f};
+        const auto betaOzone = glm::vec3{0.035f, 0.07f, 0.003f};
+        const auto airMass = [](float h){ return 1.0f / (std::max(h, 0.0f) + 0.035f); };
+        const auto viewAir = airMass(ray.y);
+        const auto sunAir = airMass(sun.y);
+        const auto extinction = betaRayleigh + betaMie;
+        const auto sunLight = glm::exp(-(extinction + betaOzone) * sunAir);
+        const auto c = glm::dot(ray, sun);
+        const auto phaseRayleigh = 0.75f * (1.0f + c * c);
+        constexpr auto g = 0.75f;
+        const auto phaseMie = 0.25f * (1.0f - g * g) / std::pow(1.0f + g * g - 2.0f * g * c, 1.5f);
+        const auto viewScatter = glm::vec3{1.0f} - glm::exp(-extinction * viewAir);
+        const auto inScatter = (betaRayleigh * phaseRayleigh + betaMie * phaseMie) / extinction * viewScatter;
+        const auto fill = 0.05f * glm::vec3{0.25f, 0.45f, 1.0f} * viewScatter / extinction
+            * ((extinction.x + extinction.y + extinction.z) / 3.0f)
+            * glm::exp(-betaOzone * sunAir * 0.5f);
+        const auto day = std::clamp(sun.y * 6.0f + 0.4f, 0.0f, 1.0f);
+        auto sky = (sunLight * inScatter + fill) * day;
+        sky *= 1.0f + 1.0f * (1.0f - glm::smoothstep(0.0f, 0.3f, sun.y));
+        sky = glm::vec3{1.0f} - glm::exp(-sky * 6.5f);
+        return glm::max(sky, glm::vec3{0.01f, 0.015f, 0.035f});
+    };
+
     const auto UpdateLightCamera = [&]{
         // Centre the shadow map ahead of the camera instead of on it, so its
         // resolution goes to what is in view rather than what is behind.
@@ -753,8 +784,16 @@ int main(int argc, char** argv)
                 std::sin(beginDay * (twoPi / (57600 * 2))),
                 std::sin(beginDay * (twoPi / (57600 * 2)))
             };
-            // Distance haze has the colour of the horizon, so far hills fade into the sky
-            light.mFogColor = ambient * glm::vec3{.68, .80, .90};
+            // Sun position for the sky, with its true height (it may be below
+            // the horizon), pointing towards the sun. Rises in the east (+x).
+            const auto skyElevation = std::sin(sunArc) * glm::radians(60.0);
+            skySunDirection = glm::vec3{
+                std::cos(sunArc) * std::cos(skyElevation),
+                std::sin(skyElevation),
+                0};
+            // Distance haze has the colour of the horizon (seen side on to
+            // the sun), so far hills fade into the sky
+            light.mFogColor = SkyHorizonColor(skySunDirection);
 
             if (gameRunner.GetClipDisplayMode() != Game::ClipDisplayMode::OnlyClips)
             {
@@ -786,7 +825,7 @@ int main(int argc, char** argv)
             glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
             if (!gameRunner.mGameState.IsUnderground())
             {
-                renderer.DrawSky(GetRenderCamera(), light, ambient);
+                renderer.DrawSky(GetRenderCamera(), skySunDirection);
             }
 
             if (gameRunner.GetClipDisplayMode() != Game::ClipDisplayMode::OnlyClips)

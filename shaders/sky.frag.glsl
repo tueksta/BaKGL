@@ -1,50 +1,72 @@
 #version 330 core
 
-// Natural sky: deep blue above, fading to a pale haze at the horizon. The horizon is brighter (and warmer at sunrise and
-// sunset) towards the sun.
+// Sky colour from a simple model of light scattering in the air.
+//
+// Air scatters blue light much more than red (Rayleigh scattering). Looking
+// up through little air, you see the scattered blue. The sunlight itself
+// loses its blue on the way through the air: at noon it passes through
+// little air and stays white, near sunrise and sunset it passes through
+// many times more and turns orange and red. Haze (Mie scattering) adds the
+// bright glow around the sun, and ozone keeps the sky overhead blue at dusk.
 
 in vec2 ndc;
 out vec4 color;
 
 uniform mat4 invViewProjection;
 uniform vec3 cameraPosition;
-uniform vec3 sunDirection;  // pointing towards the sun
-uniform float brightness;   // daylight, 0 at night to 1 at noon
+uniform vec3 sunDirection;  // pointing towards the sun, true elevation
 
-// Natural daylight sky: deep blue overhead, pale hazy blue at the horizon
-const vec3 zenithColor  = vec3(0.24, 0.45, 0.78);
-const vec3 horizonColor = vec3(0.68, 0.80, 0.90);
-const vec3 sunsetColor  = vec3(1.00, 0.58, 0.32);
+// Scattering strength per unit of air, for red, green, blue
+const vec3 betaRayleigh = vec3(0.045, 0.105, 0.25);
+const vec3 betaMie      = vec3(0.02);
+const vec3 betaOzone    = vec3(0.035, 0.07, 0.003);
+const float exposure    = 6.5;
+
+// Relative amount of air along a direction: 1 straight up, about 29 at the
+// horizon
+float AirMass(float height)
+{
+    return 1.0 / (max(height, 0.0) + 0.035);
+}
 
 void main()
 {
     vec4 farPoint = invViewProjection * vec4(ndc, 1.0, 1.0);
     vec3 ray = normalize(farPoint.xyz / farPoint.w - cameraPosition);
+    vec3 sun = normalize(sunDirection);
 
-    // Height above the horizon: 0 at the horizon, 1 straight up
-    float up = clamp(ray.y, 0.0, 1.0);
-    // Gradual fade from the horizon haze to the deep blue overhead
-    float band = pow(1.0 - up, 3.0);
-    vec3 sky = mix(zenithColor, horizonColor, band);
+    float viewAir = AirMass(ray.y);
+    float sunAir = AirMass(sun.y);
+    vec3 extinction = betaRayleigh + betaMie;
 
-    // Only while the sun is above the horizon
-    float sunUp = smoothstep(-0.05, 0.05, sunDirection.y);
+    // Colour of the sunlight after its way through the air
+    vec3 sunLight = exp(-(extinction + betaOzone) * sunAir);
 
-    // Towards the sun the sky is brighter, mostly along the horizon
-    vec3 sunHoriz = normalize(vec3(sunDirection.x, 0.0, sunDirection.z) + vec3(1e-5));
-    vec3 rayHoriz = normalize(vec3(ray.x, 0.0, ray.z) + vec3(1e-5));
-    float facing = max(dot(rayHoriz, sunHoriz), 0.0);
-    float glow = sunUp * pow(facing, 2.0) * (0.25 + 0.45 * band);
-    // Plus a soft halo around the sun itself
-    float halo = sunUp * pow(max(dot(ray, sunDirection), 0.0), 16.0) * 0.5;
+    // How much light the air along the view ray scatters towards the eye,
+    // and in which colour, depending on the angle to the sun
+    float cosAngle = dot(ray, sun);
+    float phaseRayleigh = 0.75 * (1.0 + cosAngle * cosAngle);
+    const float g = 0.75;
+    float phaseMie = 0.25 * (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * cosAngle, 1.5);
+    vec3 inScatter = (betaRayleigh * phaseRayleigh + betaMie * phaseMie)
+        / extinction * (1.0 - exp(-extinction * viewAir));
 
-    // Low sun: the glow turns warm
-    float lowSun = 1.0 - smoothstep(0.05, 0.4, sunDirection.y);
-    vec3 glowColor = mix(vec3(1.0), sunsetColor, lowSun);
+    // Light scattered more than once: a soft blue fill so the sky away
+    // from the sun does not go muddy at dusk
+    vec3 fill = 0.05 * vec3(0.25, 0.45, 1.0)
+        * (1.0 - exp(-extinction * viewAir)) / extinction * (dot(extinction, vec3(1.0)) / 3.0)
+        * exp(-betaOzone * sunAir * 0.5);
 
-    sky = sky * (1.0 + glow) + glowColor * (glow + halo) * 0.35;
-    // Away from the sun the horizon is a little dimmer
-    sky *= mix(1.0, 0.8, sunUp * band * (1.0 - facing));
+    // Fade out as the sun goes below the horizon
+    float day = clamp(sun.y * 6.0 + 0.4, 0.0, 1.0);
+    vec3 sky = (sunLight * inScatter + fill) * day;
+    // Our eyes adapt to dimmer light at dusk
+    sky *= 1.0 + 1.0 * (1.0 - smoothstep(0.0, 0.3, sun.y));
 
-    color = vec4(sky * brightness, 1.0);
+    sky = 1.0 - exp(-sky * exposure);
+
+    // Night sky: very dark blue
+    sky = max(sky, vec3(0.01, 0.015, 0.035));
+
+    color = vec4(sky, 1.0);
 }
