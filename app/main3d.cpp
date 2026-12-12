@@ -388,14 +388,33 @@ int main(int argc, char** argv)
     };
 
     const auto UpdateLightCamera = [&]{
-        const auto lightPos = GetRenderCamera().GetNormalisedPosition() - 100.0f * glm::normalize(light.mDirection);
-        const auto diff = lightCamera.GetNormalisedPosition() - GetRenderCamera().GetNormalisedPosition();
+        // Centre the shadow map ahead of the camera instead of on it, so its
+        // resolution goes to what is in view rather than what is behind.
+        constexpr auto sShadowAhead = 100.0f;
+        const auto& camera = GetRenderCamera();
+        auto forward = camera.GetDirection();
+        forward.y = 0;
+        if (glm::length(forward) > 0.0001f) forward = glm::normalize(forward);
+        auto centre = camera.GetNormalisedPosition() + sShadowAhead * forward;
+
+        const auto lightDir = glm::normalize(light.mDirection);
+        const auto diff = -lightDir;
         const auto horizDistance = glm::sqrt((diff.x * diff.x) + (diff.z * diff.z));
         const auto yAngle = -glm::atan(diff.y / horizDistance);
         const auto xAngle = glm::atan(diff.x, diff.z) - ((180.0f / 360.0f) * (2 * 3.141592)) ;
-
         lightCamera.SetAngle(glm::vec2{xAngle, yAngle});
-        lightCamera.SetPosition(lightPos * BAK::gWorldScale);
+
+        // Snap the centre to whole shadow map texels, so shadow edges stay
+        // put instead of crawling while the camera moves
+        constexpr auto texelSize = 400.0f / static_cast<float>(sShadowDim);
+        const auto right = glm::normalize(lightCamera.GetRight());
+        const auto up = glm::normalize(lightCamera.GetUp());
+        const auto r = glm::dot(centre, right);
+        const auto u = glm::dot(centre, up);
+        centre += right * (std::floor(r / texelSize) * texelSize - r);
+        centre += up * (std::floor(u / texelSize) * texelSize - u);
+
+        lightCamera.SetPosition((centre - 100.0f * lightDir) * BAK::gWorldScale);
     };
 
     auto InputAllowed = [&]{

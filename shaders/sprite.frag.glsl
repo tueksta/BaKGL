@@ -40,18 +40,26 @@ float ShadowCalculation(vec4 fragPosLightSpace)
     if (projCoords.z > 1.0)
         return 0.0;
 
-    // shadowMap is a depth texture with hardware comparison and linear
-    // filtering: each lookup compares and blends 2x2 texels at once.
-    // Four lookups one texel apart give a smooth 4x4 filtered edge.
     const float bias = .001;
-    vec2 texel = 1.0 / vec2(textureSize(shadowMap, 0));
+    // Soft edge: 12 lookups in a Poisson disk, rotated differently for every
+    // pixel. Each lookup already blends 2x2 texels (hardware comparison with
+    // linear filtering), and the per-pixel rotation turns the remaining
+    // texel stair steps into fine grain that reads as a soft edge.
+    const vec2 disk[12] = vec2[](
+        vec2(-0.326, -0.406), vec2(-0.840, -0.074), vec2(-0.696,  0.457),
+        vec2(-0.203,  0.621), vec2( 0.962, -0.195), vec2( 0.473, -0.480),
+        vec2( 0.519,  0.767), vec2( 0.185, -0.893), vec2( 0.507,  0.064),
+        vec2( 0.896,  0.412), vec2(-0.322, -0.933), vec2(-0.792, -0.598));
+    // Interleaved gradient noise: a cheap, well spread random angle per pixel
+    float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    float a = noise * 6.2831853;
+    mat2 rot = mat2(cos(a), sin(a), -sin(a), cos(a));
+    vec2 radius = 2.5 / vec2(textureSize(shadowMap, 0));
     float lit = 0.0;
-    lit += texture(shadowMap, vec3(projCoords.xy + vec2(-1.0, -1.0) * texel, projCoords.z - bias));
-    lit += texture(shadowMap, vec3(projCoords.xy + vec2( 1.0, -1.0) * texel, projCoords.z - bias));
-    lit += texture(shadowMap, vec3(projCoords.xy + vec2(-1.0,  1.0) * texel, projCoords.z - bias));
-    lit += texture(shadowMap, vec3(projCoords.xy + vec2( 1.0,  1.0) * texel, projCoords.z - bias));
+    for (int i = 0; i < 12; ++i)
+        lit += texture(shadowMap, vec3(projCoords.xy + rot * disk[i] * radius, projCoords.z - bias));
 
-    return 1.0 - lit * 0.25;
+    return 1.0 - lit / 12.0;
 }
 
 void main()
