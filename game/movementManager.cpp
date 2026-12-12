@@ -395,11 +395,11 @@ bool MovementManager::IsPathFree(
 std::optional<BAK::GameHeading> MovementManager::GetOpenDirection(
     BAK::GamePositionAndHeading playerLocation, float distance, bool followRoad) const
 {
-    mLogger.Debug() << __FUNCTION__ << " Input: " << playerLocation << " distance: " << distance << " followRoad: " << followRoad << "\n";
+    mLogger.Spam() << __FUNCTION__ << " Input: " << playerLocation << " distance: " << distance << " followRoad: " << followRoad << "\n";
 
     if (!mSystems)
     {
-        mLogger.Debug() << __FUNCTION__ << " No systems, returning nullopt\n";
+        mLogger.Spam() << __FUNCTION__ << " No systems, returning nullopt\n";
         return std::nullopt;
     }
 
@@ -419,7 +419,7 @@ std::optional<BAK::GameHeading> MovementManager::GetOpenDirection(
     auto maxSearchAngleLeft  = BAK::RotateHeading(currentHeading, negativeNinetyDegrees);
     auto maxSearchAngleRight = BAK::RotateHeading(currentHeading, BAK::gBakNinetyDegrees);
 
-    mLogger.Debug() << __FUNCTION__ << " currentHeading: " << currentHeading
+    mLogger.Spam() << __FUNCTION__ << " currentHeading: " << currentHeading
         << " (" << BAK::ToString(BAK::HeadingToDirection(currentHeading)) << ")"
         << " leftStep: " << leftStep
         << " rightStep: " << rightStep
@@ -439,7 +439,7 @@ std::optional<BAK::GameHeading> MovementManager::GetOpenDirection(
     unsigned iteration = 0;
     while (currentSearchLeft != maxSearchAngleLeft)
     {
-        mLogger.Debug() << __FUNCTION__ << " [" << iteration << "]"
+        mLogger.Spam() << __FUNCTION__ << " [" << iteration << "]"
             << " currentSearchLeft: " << currentSearchLeft
             << " (" << BAK::ToString(BAK::HeadingToDirection(currentSearchLeft)) << ")"
             << " currentSearchRight: " << currentSearchRight
@@ -451,7 +451,7 @@ std::optional<BAK::GameHeading> MovementManager::GetOpenDirection(
         auto positionToCheck = BAK::MoveForward(headingToCheck, distance);
         const bool leftFree = IsPathFree(headingToCheck, distance);
 
-        mLogger.Debug() << __FUNCTION__ << " [" << iteration << "]"
+        mLogger.Spam() << __FUNCTION__ << " [" << iteration << "]"
             << " Left check: heading=" << currentSearchLeft
             << " (" << BAK::ToString(BAK::HeadingToDirection(currentSearchLeft)) << ")"
             << " posToCheck=" << positionToCheck
@@ -461,7 +461,7 @@ std::optional<BAK::GameHeading> MovementManager::GetOpenDirection(
         if (leftFree)
         {
             openLeft = currentSearchLeft;
-            mLogger.Debug() << __FUNCTION__ << " [" << iteration << "]"
+            mLogger.Spam() << __FUNCTION__ << " [" << iteration << "]"
                 << " Left OPEN at heading " << *openLeft
                 << " (" << BAK::ToString(BAK::HeadingToDirection(*openLeft)) << ")"
                 << "\n";
@@ -472,7 +472,7 @@ std::optional<BAK::GameHeading> MovementManager::GetOpenDirection(
         positionToCheck = BAK::MoveForward(headingToCheck, distance);
         const bool rightFree = IsPathFree(headingToCheck, distance);
 
-        mLogger.Debug() << __FUNCTION__ << " [" << iteration << "]"
+        mLogger.Spam() << __FUNCTION__ << " [" << iteration << "]"
             << " Right check: heading=" << currentSearchRight
             << " (" << BAK::ToString(BAK::HeadingToDirection(currentSearchRight)) << ")"
             << " posToCheck=" << positionToCheck
@@ -482,7 +482,7 @@ std::optional<BAK::GameHeading> MovementManager::GetOpenDirection(
         if (rightFree)
         {
             openRight = currentSearchRight;
-            mLogger.Debug() << __FUNCTION__ << " [" << iteration << "]"
+            mLogger.Spam() << __FUNCTION__ << " [" << iteration << "]"
                 << " Right OPEN at heading " << *openRight
                 << " (" << BAK::ToString(BAK::HeadingToDirection(*openRight)) << ")"
                 << "\n";
@@ -490,7 +490,7 @@ std::optional<BAK::GameHeading> MovementManager::GetOpenDirection(
 
         if (openLeft || openRight)
         {
-            mLogger.Debug() << __FUNCTION__ << " [" << iteration << "]"
+            mLogger.Spam() << __FUNCTION__ << " [" << iteration << "]"
                 << " Found open direction, breaking"
                 << " openLeft=" << (openLeft ? std::to_string(*openLeft) : "nullopt")
                 << " openRight=" << (openRight ? std::to_string(*openRight) : "nullopt")
@@ -503,24 +503,24 @@ std::optional<BAK::GameHeading> MovementManager::GetOpenDirection(
 
     if (openLeft && openRight)
     {
-        mLogger.Debug() << __FUNCTION__ << " Both directions open (left=" << *openLeft
+        mLogger.Spam() << __FUNCTION__ << " Both directions open (left=" << *openLeft
             << " right=" << *openRight << "), returning nullopt\n";
         return std::nullopt;
     }
     else if (openLeft)
     {
-        mLogger.Debug() << __FUNCTION__ << " Returning left heading " << *openLeft
+        mLogger.Spam() << __FUNCTION__ << " Returning left heading " << *openLeft
             << " (" << BAK::ToString(BAK::HeadingToDirection(*openLeft)) << ")\n";
         return *openLeft;
     }
     else if (openRight)
     {
-        mLogger.Debug() << __FUNCTION__ << " Returning right heading " << *openRight
+        mLogger.Spam() << __FUNCTION__ << " Returning right heading " << *openRight
             << " (" << BAK::ToString(BAK::HeadingToDirection(*openRight)) << ")\n";
         return *openRight;
     }
 
-    mLogger.Debug() << __FUNCTION__ << " No open direction found after " << iteration
+    mLogger.Spam() << __FUNCTION__ << " No open direction found after " << iteration
         << " iterations, returning nullopt\n";
     return std::nullopt;
 }
@@ -539,7 +539,7 @@ std::optional<BAK::GameHeading> MovementManager::GetOpenDirectionFollowRoad(
     const auto distToNext = gDirectionStep - distToBase;
     const auto nearest = distToBase <= distToNext ? base : next;
 
-    mLogger.Debug() << __FUNCTION__ << " current heading=" << currentHeading
+    mLogger.Spam() << __FUNCTION__ << " current heading=" << currentHeading
         << " (" << BAK::ToString(BAK::HeadingToDirection(currentHeading)) << ")"
         << " nearest cardinal=" << nearest
         << " (" << BAK::ToString(BAK::HeadingToDirection(nearest)) << ")"
@@ -554,7 +554,7 @@ std::optional<BAK::GameHeading> MovementManager::GetOpenDirectionFollowRoad(
         pos.mPosition = BAK::SnapPositionToCellCenter(pos.mPosition);
         const bool canMove = IsOnRoad(pos.mPosition);
 
-        mLogger.Debug() << __FUNCTION__ << " checkDirectionOpen: heading=" << candidate
+        mLogger.Spam() << __FUNCTION__ << " checkDirectionOpen: heading=" << candidate
             << " (" << BAK::ToString(BAK::HeadingToDirection(candidate)) << ")"
             << " posToCheck=" << pos
             << " canMove=" << canMove
@@ -857,7 +857,7 @@ bool MovementManager::Update()
     }
     else
     {
-        mLogger.Debug() << "Could move in either direction or not at all\n";
+        mLogger.Spam() << "Could move in either direction or not at all\n";
     }
 
     mCamera.RejectPendingMove();
