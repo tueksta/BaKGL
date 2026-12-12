@@ -131,6 +131,8 @@ void AudioManager::AudioLoop()
             [this](CommandStopTrack){ DoStopTrack(); },
             [this](CommandSwitchPlayer c){ DoSwitchPlayer(c.player); },
             [this](CommandSoundFinished c){ DoSoundFinished(c.music); },
+            [this](CommandSetSoundEnabled c){ DoSetSoundEnabled(c.enabled); },
+            [this](CommandSetMusicEnabled c){ DoSetMusicEnabled(c.enabled); },
             [](CommandShutdown){}},
             cmd);
     }
@@ -181,7 +183,10 @@ void AudioManager::DoChangeTrack(MusicIndex musicI)
     mLogger.Debug() << "Changing track to: " << musicI
         << " stack size: " << mMusicStack.size() << "\n";
 
-    PlayTrack(music);
+    if (mMusicEnabled)
+    {
+        PlayTrack(music);
+    }
 }
 
 void AudioManager::PopTrack()
@@ -203,13 +208,19 @@ void AudioManager::DoPopTrack()
         auto* music = mMusicStack.top();
         mMusicStack.pop();
         mCurrentMusicTrack = nullptr;
-        Mix_FadeOutMusicStream(music, sFadeOutTime);
+        if (mMusicEnabled)
+        {
+            Mix_FadeOutMusicStream(music, sFadeOutTime);
+        }
     }
     else
     {
         mLogger.Debug() << "Popping music track, stack size: " << mMusicStack.size() << "\n";
         mMusicStack.pop();
-        PlayTrack(mMusicStack.top());
+        if (mMusicEnabled)
+        {
+            PlayTrack(mMusicStack.top());
+        }
     }
 }
 
@@ -221,6 +232,11 @@ void AudioManager::PlaySound(SoundIndex sound)
 
 void AudioManager::DoPlaySound(SoundIndex sound)
 {
+    if (!mSoundEnabled)
+    {
+        return;
+    }
+
     if (mSoundPlaying)
     {
         mPendingSounds.emplace(sound);
@@ -407,6 +423,59 @@ AudioManager::Sound AudioManager::GetSound(SoundIndex sound)
     }
 
     return mSoundData[sound];
+}
+
+void AudioManager::SetSoundEnabled(bool enabled)
+{
+    EnqueueCommand(CommandSetSoundEnabled{enabled});
+}
+
+void AudioManager::SetMusicEnabled(bool enabled)
+{
+    EnqueueCommand(CommandSetMusicEnabled{enabled});
+}
+
+void AudioManager::DoSetSoundEnabled(bool enabled)
+{
+    mLogger.Debug() << "Sound " << (enabled ? "enabled" : "disabled") << "\n";
+    mSoundEnabled = enabled;
+    if (!enabled)
+    {
+        // Drop queued sounds and stop the one playing
+        mPendingSounds = {};
+        if (mCurrentSound)
+        {
+            Mix_HaltMusicStream(mCurrentSound);
+        }
+        // Don't rely on the finished hook firing after a halt, otherwise
+        // later sounds could stay queued behind this one forever
+        mSoundPlaying = false;
+        mCurrentSound = nullptr;
+    }
+}
+
+void AudioManager::DoSetMusicEnabled(bool enabled)
+{
+    if (enabled == mMusicEnabled)
+    {
+        return;
+    }
+
+    mLogger.Debug() << "Music " << (enabled ? "enabled" : "disabled") << "\n";
+    mMusicEnabled = enabled;
+    if (enabled)
+    {
+        // Resume whatever should be playing right now
+        if (!mMusicStack.empty())
+        {
+            PlayTrack(mMusicStack.top());
+        }
+    }
+    else if (mCurrentMusicTrack)
+    {
+        Mix_FadeOutMusicStream(mCurrentMusicTrack, sFadeOutTime);
+        mCurrentMusicTrack = nullptr;
+    }
 }
 
 void AudioManager::SwitchMidiPlayer(MidiPlayer midiPlayer)

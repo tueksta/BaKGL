@@ -50,6 +50,9 @@ public:
     virtual void StopMusicTrack() = 0;
     virtual void PlaySound(SoundIndex) = 0;
     virtual void SwitchMidiPlayer(MidiPlayer) = 0;
+    // Player preferences; take effect immediately
+    virtual void SetSoundEnabled(bool) = 0;
+    virtual void SetMusicEnabled(bool) = 0;
 
     virtual ~IAudioManager() {}
 };
@@ -64,6 +67,8 @@ public:
     void StopMusicTrack() override {}
     void PlaySound(SoundIndex) override {}
     void SwitchMidiPlayer(MidiPlayer) override {}
+    void SetSoundEnabled(bool) override {}
+    void SetMusicEnabled(bool) override {}
 };
 
 class AudioManagerProvider
@@ -105,6 +110,16 @@ struct CommandSoundFinished
 
 struct CommandShutdown {};
 
+struct CommandSetSoundEnabled
+{
+    bool enabled;
+};
+
+struct CommandSetMusicEnabled
+{
+    bool enabled;
+};
+
 using Command = std::variant<
     CommandPlaySound,
     CommandChangeTrack,
@@ -112,7 +127,9 @@ using Command = std::variant<
     CommandStopTrack,
     CommandSwitchPlayer,
     CommandSoundFinished,
-    CommandShutdown>;
+    CommandShutdown,
+    CommandSetSoundEnabled,
+    CommandSetMusicEnabled>;
 
 class AudioManager : public IAudioManager
 {
@@ -141,6 +158,9 @@ public:
 
     void SwitchMidiPlayer(MidiPlayer) override;
 
+    void SetSoundEnabled(bool) override;
+    void SetMusicEnabled(bool) override;
+
     ~AudioManager();
 private:
     void EnqueueCommand(Command cmd);
@@ -154,6 +174,8 @@ private:
     void DoSwitchPlayer(MidiPlayer);
     void DoSoundFinished(Mix_Music*);
     void DoShutdown();
+    void DoSetSoundEnabled(bool);
+    void DoSetMusicEnabled(bool);
 
     void PlayTrack(Mix_Music* music);
     void PlaySoundImpl(SoundIndex);
@@ -171,6 +193,12 @@ private:
     std::queue<SoundIndex> mPendingSounds{};
     bool mSoundPlaying{};
     Mix_Music* mCurrentSound{nullptr};
+
+    // Only touched on the audio thread. While music is disabled the
+    // track stack is still kept up to date, so the right track starts
+    // again when music is enabled.
+    bool mSoundEnabled{true};
+    bool mMusicEnabled{true};
 
     std::unordered_map<SoundIndex, Sound> mSoundData{};
     std::unordered_map<MusicIndex, Mix_Music*> mMusicData{};

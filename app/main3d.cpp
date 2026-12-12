@@ -1,5 +1,6 @@
 #include "app/config.hpp"
 
+#include "bak/preferences.hpp"
 #include "bak/backgroundSounds.hpp"
 #include "bak/camera.hpp"
 #include "bak/collision.hpp"
@@ -237,6 +238,14 @@ int main(int argc, char** argv)
         auto& provider = AudioA::AudioManagerProvider::Get();
         auto audioManager = std::make_unique<AudioA::NullAudioManager>();
         provider.SetAudioManager(std::move(audioManager));
+    }
+
+    // Apply the player's sound and music preferences (KRONDOR.CFG)
+    {
+        const auto& prefs = BAK::GetPreferences();
+        auto& audioManager = AudioA::GetAudioManager();
+        audioManager.SetSoundEnabled(prefs.mSound);
+        audioManager.SetMusicEnabled(prefs.mMusic);
     }
 
     bool showImgui = config.mGraphics.mEnableImGui;
