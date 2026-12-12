@@ -206,8 +206,20 @@ public:
         mDepthFB{},
         mDepthBuffer{GL_TEXTURE_2D},
         mScreenDims{screenWidth, screenHeight},
-        mZoneViewport{zoneViewport}
+        mZoneViewport{zoneViewport},
+        mSkyShader{std::invoke([]{
+            auto shader = ShaderProgram{
+                "sky.vert.glsl",
+                "sky.frag.glsl"};
+            return shader.Compile();
+        })},
+        mSkyInvViewProjection{mSkyShader.GetUniformLocation("invViewProjection")},
+        mSkyCameraPosition{mSkyShader.GetUniformLocation("cameraPosition")},
+        mSkySunDirection{mSkyShader.GetUniformLocation("sunDirection")},
+        mSkyBrightness{mSkyShader.GetUniformLocation("brightness")}
     {
+        glGenVertexArrays(1, &mSkyVAO);
+
         mPickTexture.MakePickBuffer(screenWidth, screenHeight);
         mPickDepth.MakeDepthBuffer(screenWidth, screenHeight);
         mPickFB.AttachTexture(mPickTexture);
@@ -223,6 +235,28 @@ public:
         // The geometry in BaK is opposite to what GL expects,
         // so cull front is actually culling the back.
         glCullFace(GL_FRONT);
+    }
+
+    // Sky gradient behind everything. Call after clearing, before the scene.
+    template <typename Camera>
+    void DrawSky(const Camera& camera, const Light& light, float brightness)
+    {
+        mSkyShader.UseProgramGL();
+        const auto viewProjection = camera.GetProjectionMatrix() * camera.GetViewMatrix();
+        mSkyShader.SetUniform(mSkyInvViewProjection, glm::inverse(viewProjection));
+        mSkyShader.SetUniform(mSkyCameraPosition, camera.GetNormalisedPosition());
+        mSkyShader.SetUniform(mSkySunDirection, -glm::normalize(light.mDirection));
+        mSkyShader.SetUniform(mSkyBrightness, Float{brightness});
+
+        GLboolean depthTest = glIsEnabled(GL_DEPTH_TEST);
+        glDisable(GL_DEPTH_TEST);
+        glDisable(GL_CULL_FACE);
+        glDepthMask(GL_FALSE);
+        glBindVertexArray(mSkyVAO);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+        glBindVertexArray(0);
+        glDepthMask(GL_TRUE);
+        if (depthTest) glEnable(GL_DEPTH_TEST);
     }
 
     template <typename Renderables, typename DynamicRenderables, typename Camera>
@@ -561,6 +595,12 @@ private:
     TextureBuffer mDepthBuffer;
     glm::vec2 mScreenDims;
     glm::ivec4 mZoneViewport;
+    ShaderProgramHandle mSkyShader;
+    GLuint mSkyInvViewProjection;
+    GLuint mSkyCameraPosition;
+    GLuint mSkySunDirection;
+    GLuint mSkyBrightness;
+    GLuint mSkyVAO{0};
 };
 
 }

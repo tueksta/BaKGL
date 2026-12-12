@@ -19,6 +19,7 @@ list(APPEND SHADERS
     pick.sprite
     sprite
     shadowMap
+    sky
 )
 
 if(DEFINED ENV{DONT_COMPILE_SHADERS})

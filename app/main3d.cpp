@@ -781,6 +781,10 @@ int main(int argc, char** argv)
                 glClearColor(ambient * 0.15f, ambient * 0.31f, ambient * 0.36f, 0.0f);
             }
             glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+            if (!gameRunner.mGameState.IsUnderground())
+            {
+                renderer.DrawSky(GetRenderCamera(), light, ambient);
+            }
 
             if (gameRunner.GetClipDisplayMode() != Game::ClipDisplayMode::OnlyClips)
             {
