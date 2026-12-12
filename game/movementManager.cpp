@@ -373,6 +373,25 @@ float MovementManager::ComputeTerrainHeight(BAK::GamePosition playerPos) const
     return mDefaultHeight;
 }
 
+// A heading only counts as open if the whole way ahead is free, not just
+// the point at the end. Checking only the end point picks headings that
+// still clip a corner of the obstacle, so wall sliding got stuck at the
+// last rotation step until the party turned once more.
+bool MovementManager::IsPathFree(
+    BAK::GamePositionAndHeading location, float distance) const
+{
+    constexpr unsigned sSamples = 4;
+    for (unsigned i = 1; i <= sSamples; i++)
+    {
+        const auto position = BAK::MoveForward(location, distance * i / sSamples);
+        if (CannotMoveHere(position.mPosition))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
 std::optional<BAK::GameHeading> MovementManager::GetOpenDirection(
     BAK::GamePositionAndHeading playerLocation, float distance, bool followRoad) const
 {
@@ -430,6 +449,7 @@ std::optional<BAK::GameHeading> MovementManager::GetOpenDirection(
         currentSearchLeft = BAK::RotateHeading(currentSearchLeft, leftStep);
         headingToCheck.mHeading = currentSearchLeft;
         auto positionToCheck = BAK::MoveForward(headingToCheck, distance);
+        const bool leftFree = IsPathFree(headingToCheck, distance);
 
         mLogger.Debug() << __FUNCTION__ << " [" << iteration << "]"
             << " Left check: heading=" << currentSearchLeft
@@ -438,7 +458,7 @@ std::optional<BAK::GameHeading> MovementManager::GetOpenDirection(
             << " cannotMove=" << CannotMoveHere(positionToCheck.mPosition)
             << "\n";
 
-        if (!CannotMoveHere(positionToCheck.mPosition))
+        if (leftFree)
         {
             openLeft = currentSearchLeft;
             mLogger.Debug() << __FUNCTION__ << " [" << iteration << "]"
@@ -450,6 +470,7 @@ std::optional<BAK::GameHeading> MovementManager::GetOpenDirection(
         currentSearchRight = BAK::RotateHeading(currentSearchRight, rightStep);
         headingToCheck.mHeading = currentSearchRight;
         positionToCheck = BAK::MoveForward(headingToCheck, distance);
+        const bool rightFree = IsPathFree(headingToCheck, distance);
 
         mLogger.Debug() << __FUNCTION__ << " [" << iteration << "]"
             << " Right check: heading=" << currentSearchRight
@@ -458,7 +479,7 @@ std::optional<BAK::GameHeading> MovementManager::GetOpenDirection(
             << " cannotMove=" << CannotMoveHere(positionToCheck.mPosition)
             << "\n";
 
-        if (!CannotMoveHere(positionToCheck.mPosition))
+        if (rightFree)
         {
             openRight = currentSearchRight;
             mLogger.Debug() << __FUNCTION__ << " [" << iteration << "]"
