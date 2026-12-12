@@ -72,6 +72,10 @@ public:
 
     glm::vec2 GetViewportDimensions() const;
     void SetFieldOfView(float fieldOfView);
+    // Player zoom on top of the zone's field of view (1 = original).
+    // Re-applies the perspective unless the camera is in ortho mode.
+    void SetFovZoom(float zoom);
+    float GetFovZoom() const;
 
 private:
     float mMoveSpeed;
@@ -80,6 +84,8 @@ private:
     float mDeltaTime;
 
     float mOrthoZoom{1.0};
+    float mFovZoom{1.0};
+    bool mPerspective{false};
     glm::vec3 mPosition;
     glm::vec3 mLastPosition;
     glm::vec3 mPendingDelta{};

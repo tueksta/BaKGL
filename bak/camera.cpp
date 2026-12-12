@@ -8,6 +8,7 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <utility>
 
@@ -60,12 +61,28 @@ glm::mat4 Camera::CalculatePerspectiveMatrix(glm::vec2 viewportDimensions, float
 
 void Camera::UseOrthoMatrix(unsigned width, unsigned height)
 {
+    mPerspective = false;
     mProjectionMatrix = CalculateOrthoMatrix(width, height);
 }
 
 void Camera::UsePerspectiveMatrix()
 {
-    mProjectionMatrix = CalculatePerspectiveMatrix(mViewportDimensions, mFieldOfView);
+    mPerspective = true;
+    // Keep it below about 150 degrees, wider breaks the projection
+    const auto fov = std::min(mFieldOfView * mFovZoom, 2.6f);
+    mProjectionMatrix = CalculatePerspectiveMatrix(mViewportDimensions, fov);
+}
+
+void Camera::SetFovZoom(float zoom)
+{
+    mFovZoom = zoom;
+    if (mPerspective)
+        UsePerspectiveMatrix();
+}
+
+float Camera::GetFovZoom() const
+{
+    return mFovZoom;
 }
 
 void Camera::SetGameLocation(const BAK::GamePositionAndHeading& location)

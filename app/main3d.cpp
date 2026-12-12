@@ -636,6 +636,17 @@ int main(int argc, char** argv)
     inputHandler.BindMouseScroll(
         [&](auto pos)
         {
+            // Scroll wheel in the 3D view: wider or narrower field of view
+            if (guiManager.InMainView()
+                && !gameRunner.mGameState.GetOverheadView()
+                && pos.y != 0)
+            {
+                const auto zoom = std::clamp(
+                    partyCamera.GetFovZoom() * (1.0f - 0.05f * static_cast<float>(pos.y)),
+                    0.6f, 1.8f);
+                partyCamera.SetFovZoom(zoom);
+                viewCamera.SetFovZoom(zoom);
+            }
             root.OnMouseEvent(
                 Gui::MouseScroll{guiScaleInv * pos});
         }
