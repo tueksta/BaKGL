@@ -730,10 +730,12 @@ int main(int argc, char** argv)
             const auto elevation = std::max(
                 std::sin(sunArc) * glm::radians(60.0),
                 glm::radians(10.0));
+            // x points east. Morning light travels west (-x), so the sun
+            // rises in the east and sets in the west.
             light.mDirection = isNight
-                ? glm::vec3{std::cos(sunArc), .1, 0}
+                ? glm::vec3{-std::cos(sunArc), .1, 0}
                 : glm::vec3{
-                    std::cos(sunArc) * std::cos(elevation),
+                    -std::cos(sunArc) * std::cos(elevation),
                     -std::sin(elevation),
                     0};
             float ambient = isNight
