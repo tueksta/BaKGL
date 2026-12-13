@@ -1,6 +1,6 @@
 # BaKGL on macOS: status and decisions
 
-Last updated: 2026-12-12 (evening). Companion docs: `claude/bakgl-code-index-1-bak.md`, `claude/bakgl-code-index-2-game-gui.md` (class/method index of BaKGL), `claude/bak-manual.txt` (gameplay part of the original manual), xBaK source in `xbak-master/` (reference only).
+Last updated: 2026-12-13 (late afternoon). Companion docs: `claude/bakgl-code-index-1-bak.md`, `claude/bakgl-code-index-2-game-gui.md` (class/method index of BaKGL), `claude/bak-manual.txt` (gameplay part of the original manual), xBaK source in `xbak-master/` (reference only).
 
 ## Setup (Andreas' iMac, Intel, macOS 15)
 - Repo: `~/BaKGL` (git; changes come as `git format-patch` files, applied with `git -C ~/BaKGL am <patch>`; always use `-C ~/BaKGL`, a wrong cwd once applied a patch to the xBaK repo). Upstream base: BaKGL snapshot 2026-12-10.
@@ -8,8 +8,9 @@ Last updated: 2026-12-12 (evening). Companion docs: `claude/bakgl-code-index-1-b
 - Game data in `~/BaKGL/data` (krondor.rmf, krondor.001, startup.gam, frp.sx). BaKGL is started from that folder (`bakrun`), so `.` is the data folder.
 - Shell helpers in `~/.zshrc`: `bakbuild` (cmake --build in build/), `bakrun` (cd data && ../build/main3d).
 - Dependencies via MacPorts (Homebrew not usable): glew, glfw, libsdl2. CMake 4.x warning about old minimum version is harmless.
-- `config.json` must be in `~/BaKGL/data` (BaKGL reads config.json from the current folder, then `~/bak`; the repo root copy is NOT read).
-- Python tools use a venv: `~/.venvs/bakgl` (Pillow; optional xbrz from GitHub).
+- `config.json` must be in `~/BaKGL/data` (BaKGL reads config.json from the current folder, then `~/bak`; the repo root copy is NOT read). `GraphicsOverrides` = `/Users/andreasbeer/BaKGL/data/overrides`.
+- Python tools use a venv: `~/.venvs/bakgl` (Pillow, numpy, opencv-python; optional xbrz from GitHub).
+- Exported originals: `build/image_extractor -r data/krondor.001 -i data/krondor.rmf -o /tmp/bak-images` (all SCX/BMX as PNG).
 - xBaK also built (SDL 1.2 via MacPorts `libsdl12`; see earlier notes: CPPFLAGS/LDFLAGS to /opt/local/libexec/libsdl12, `--disable-sdltest`, no `--as-needed`, const comparison operators in Geometry.h, run from `xbak/krondor` with DYLD_LIBRARY_PATH).
 - Mac function keys: F5/F9 reach the game only with fn or "Use F1, F2 as standard function keys".
 
@@ -34,6 +35,12 @@ Last updated: 2026-12-12 (evening). Companion docs: `claude/bakgl-code-index-1-b
 18. Launch loads the most recent save (all folders, bookmark included); config `ResumeLastSave` (default true).
 19. Build: macOS link warnings silenced (no missing SDL-Mixer-X lib dir, -no_warn_duplicate_libraries), imgui_demo sprintf warning off.
 20. Tools: `scripts/show_zone_palettes.py` (zone palettes, compare zones).
+21. High resolution screens (overrides `<GraphicsOverrides>/<NAME>.PNG`, 2560x1600 = 8x, transparent outside the paper; derived from game data, not to be distributed): OPTIONS0, OPTIONS1, OPTIONS2, DIALOG, CREDITS, CONTENTS, CONT2 done. Recipe: reusable parchment texture (from OPTIONS2, `scripts/make_parchment.py`, default output `data/overrides/parchment/`; average paper tone = `Gui::Color::buttonBackground` (154,109,56); original grain smoothly upscaled) + each screen's own torn edge (smoothed, rough at 3 scales, antialiased, slightly darker rim, no foreign colours) + vine corners (Andreas' ChatGPT drawing, shortened, smooth, 4 orientations `vine_corner_{bl,br,tl,tr}.png`, 90 native rows tall; top right placed 3 px lower than bottom ones; transposed variants for long arm vertical) + titles in Black Chancery (blkchcry.ttf, Metamorphosis 1993, navy (24,32,52), fitted to the original, rendered at quarter size and upscaled blocky) + baked pixel text (copyright, credits) extracted from the originals and upscaled with the font `stairs` method. Decisions: no colour reduction, no blocky vines/paper; smooth = default.
+22. DIALOG_BG_MAIN (dialog frame around the 3D view when people talk in the main view): viewport cut-out scaled for high resolution overrides (was a small box bottom left).
+23. Save screen: no crash when deleting the last save (selection cleared/clamped). Deleting the last save of a folder still removes the folder (upstream behaviour).
+24. End of game: after chapter 9's closing scenes (epilogue C93) the credits screen (CREDITS.SCX, palette OPTIONS.PAL assumed) is shown; clicks accepted after 2 s, then fade to the start screen. Before: crash on missing CHAPTER10.ADS (and CHAP10.DAT, start location list has only 9 entries). Credits letters are transparent holes in the original; override uses black letters with the original dark brown shadow.
+25. Contents screen (CONTENTS = unlocked look, CONT2 = locked look; the game draws CONT2 and overlays each unlocked chapter's numeral cut from CONTENTS): chapter pictures cut at their own layout rows (`texY = height - (y + h)`, scaled to the image) instead of the old mirrored "+17" with reversed texture index; verified with original and high-res images. Override style: chapter titles Black Chancery throughout (all black, slightly smaller and thinned), Roman numerals drawn in code as enamel pillars (red in CONTENTS, blue in CONT2, gold on the V/X diagonals, X enamel bar as "/", neighbours share their capital bands like a ligature), even rows 21+16k, 15 px numerals + 1 px gap, text centred on the numeral; vines top left (transposed, long arm down) and bottom right (moved in from the edge). Builder script kept ad hoc (`make_contents_screens.py`).
+26. Texture loading: texture arrays reserve only as many layers as textures (was always 256 x maxDim^2), padding in one reused RGBA8 buffer, uploaded as bytes; vsync on (`glfwSwapInterval(1)`). Start screen went from ~20 GB RAM / 100% CPU to ~1.4 GB / ~12%. No extra FPS cap needed (vsync = display rate, 60 Hz on the iMac).
 
 ## Findings
 - Ration "types" are separate items (72 normal, 73 poisoned, 74 spoiled).
@@ -41,6 +48,7 @@ Last updated: 2026-12-12 (evening). Companion docs: `claude/bakgl-code-index-1-b
 - Debug console (Cmd+D): SET_CHAPTER n, NEXT_CHAPTER, SHOW_TELEPORTS, DO_TELEPORT, SAVE_GAME, HELP.
 - Midkemia lore: three moons (Large, Middle, Small); no canonical cycles or colours found. Sunset Islands lie west, so the sun sets in the west. Timirianya text only mentions a "strange sun", heat and sunburn.
 - xBaK vs BaKGL: keep BaKGL as base; xBaK and the original (DOSBox) as reference.
+- Screens: OPTIONS0/1/2 and CREDITS share the same paper; CREDITS = OPTIONS0 indices with another palette plus credit lines. BOOK is another parchment (640x350, generic pages); PARCH is a tileable parchment texture. Title font = Black Chancery (not a game font); copyright/credits lettering is baked pixel text, not GAME.FNT (GAME.FNT would be ~280 px wide for the copyright line instead of ~220). Contents chapter titles in the original: ornate Black-Chancery-like capitals with dark red edging plus thin hand-drawn lowercase (not BOOK.FNT, which is 2 px bold). INT_MENU.SCX (unused by BaKGL) is a contents list with a tenth entry "X Epilogue" (possible menu for a post-game chapter).
 
 ## Open
 - Text speed preference (auto-advancing dialogs); combat music; combat hotkeys; U (use item) needs item selection in inventory.
@@ -48,4 +56,6 @@ Last updated: 2026-12-12 (evening). Companion docs: `claude/bakgl-code-index-1-b
 - Escape in dialogs/cutscenes/combat/town scenes.
 - Book: chapter end ornament can overlap text on the last page if text is long; crash seen once when book text overflowed to a 4th page (cause unknown).
 - Shader check (`compileShader*` targets) runs on every build; could run only when shaders change.
-- Possibly: warm sunlight on the landscape from the scattering model; Detail setting for expensive effects; saves next to game data; SPELL.FNT overrides.
+- Possibly: warm sunlight on the landscape from the scattering model; Detail setting for expensive effects; saves next to game data; SPELL.FNT overrides; keep CPU textures as bytes instead of floats (more RAM savings); optional `MaxFps` for >60 Hz displays.
+- Screens: remaining SCX screens (INVENTOR, FRAME, ENCAMP, FULLMAP, CAST, CFRAME, PUZZLE, BOOK, ...); a screen-building script for titles/vines/text (steps currently ad hoc); retro look setting (idea: `overrides/retro/` searched first when on, blockier titles); credits letter colour (black chosen, cream possible).
+- TODO (big): "Chapter 10" post-game free exploration after the credits, for finding missed moredhel chests and trying spells: needs a chapter 10 setup (start location, CHAP10 data equivalent), the ending trigger disabled, dialogues that no longer make sense removed/changed, places reopened that should be open, a game-finished flag in saves.
