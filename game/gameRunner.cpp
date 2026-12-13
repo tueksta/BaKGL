@@ -1360,17 +1360,18 @@ bool GameRunner::IsWithinReach(BAK::EntityIndex entityId, const ClickableEntity&
     static constexpr auto sMaxReach = 4800.0f;
     assert(clickable.mContainer);
 
-    // World containers know where they are. Combatants (living or dead)
-    // are where their actor is (game x, y = GL x, -z).
+    // Combatants (living or dead) are where their actor is drawn (game
+    // x, y = GL x, -z). Their containers may have no position at all, or
+    // one relative to the tile. Other containers know where they are.
     auto objectPos = glm::vec2{};
     const auto& header = clickable.mContainer->GetHeader();
-    if (header.HasPosition())
-    {
-        objectPos = glm::vec2{header.GetPosition()};
-    }
-    else if (const auto* actor = mWorldActorStore.GetActor(entityId))
+    if (const auto* actor = mWorldActorStore.GetActor(entityId))
     {
         objectPos = glm::vec2{actor->mLocation.x, -actor->mLocation.z};
+    }
+    else if (header.HasPosition())
+    {
+        objectPos = glm::vec2{header.GetPosition()};
     }
     else
     {
@@ -1380,7 +1381,8 @@ bool GameRunner::IsWithinReach(BAK::EntityIndex entityId, const ClickableEntity&
     const auto distance = glm::distance(objectPos, partyPos);
     if (distance > sMaxReach)
     {
-        mLogger.Debug() << "Clicked object too far away: " << distance << "\n";
+        mLogger.Debug() << "Clicked object too far away: " << distance
+            << " object: " << objectPos << " party: " << partyPos << "\n";
         return false;
     }
     return true;
