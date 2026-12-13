@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""Build a high-resolution parchment from BaK's OPTIONS0 screen (8x).
+"""Build a high-resolution parchment from a BaK screen (8x).
 
-Usage: make_parchment.py OPTIONS0.PNG parchment_texture.png parchment_sheet.png
-  OPTIONS0.PNG          the original 320x200 screen (from image_extractor)
-  parchment_texture.png full-frame paper texture, no torn edge (reusable)
-  parchment_sheet.png   the OPTIONS0 paper with its rough torn edge on black
+Usage: make_parchment.py [SOURCE.PNG] [OUTPUT_DIR]
+  SOURCE.PNG  a 320x200 parchment screen from image_extractor
+              (default /tmp/bak-images/OPTIONS2.PNG: least text to fill in)
+  OUTPUT_DIR  default ~/BaKGL/data/overrides/parchment
+Writes OUTPUT_DIR/parchment_texture_8x.png (full-frame paper, no torn edge,
+reusable) and OUTPUT_DIR/parchment_<source>_8x.png (that screen's paper with
+its rough torn edge on black).
 Tone: average paper colour = Gui::Color::buttonBackground.
 Output is derived from game data: do not distribute it, only this script.
 Needs: numpy, opencv-python, Pillow.
@@ -13,7 +16,14 @@ import numpy as np, cv2
 from PIL import Image
 S=8
 import sys
-src,out_tex,out_sheet=sys.argv[1:4]
+import os
+src=sys.argv[1] if len(sys.argv)>1 else '/tmp/bak-images/OPTIONS2.PNG'
+outdir=os.path.expanduser(sys.argv[2] if len(sys.argv)>2 else '~/BaKGL/data/overrides/parchment')
+os.makedirs(outdir,exist_ok=True)
+stem=os.path.splitext(os.path.basename(src))[0].lower()
+out_tex=os.path.join(outdir,'parchment_texture_8x.png')
+out_sheet=os.path.join(outdir,f'parchment_{stem}_8x.png')
+print('writing',out_tex,'and',out_sheet)
 a=np.array(Image.open(src).convert('RGB'))
 H,W=a.shape[:2]
 ai=a.astype(np.int32)
