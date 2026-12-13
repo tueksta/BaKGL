@@ -7,7 +7,7 @@ Usage: make_parchment.py [SOURCE.PNG] [OUTPUT_DIR]
   OUTPUT_DIR  default ~/BaKGL/data/overrides/parchment
 Writes OUTPUT_DIR/parchment_texture_8x.png (full-frame paper, no torn edge,
 reusable) and OUTPUT_DIR/parchment_<source>_8x.png (that screen's paper with
-its rough torn edge on black).
+its rough torn edge, transparent outside).
 Tone: average paper colour = Gui::Color::buttonBackground.
 Output is derived from game data: do not distribute it, only this script.
 Needs: numpy, opencv-python, Pillow.
@@ -84,5 +84,5 @@ up*= (1-0.32*rim)[...,None]
 up[...,2]*= (1-0.15*rim)            # a touch less blue = more 'browned'
 tex=np.clip(up_norim,0,255).astype(np.uint8)
 Image.fromarray(tex).save(out_tex)
-img=np.clip(up*alpha[...,None],0,255).astype(np.uint8)
+img=np.dstack([np.clip(up,0,255),alpha*255]).astype(np.uint8)   # transparent outside, like the original
 Image.fromarray(img).save(out_sheet)
