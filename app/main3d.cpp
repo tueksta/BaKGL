@@ -51,6 +51,7 @@ extern "C" {
 #include <memory>
 #include <numbers>
 #include <iomanip>
+#include <limits>
 #include <span>
 #include <sstream>
 
@@ -904,9 +905,30 @@ int main(int argc, char** argv)
             // Their shadows fade out with the sun and are off at night and
             // underground.
             light.mCloudCover = Celestial::CloudCover(world, days);
-            light.mCloudOffset = -world.mWind * light.mTime;
-            light.mCloudScale = world.mCloudScale;
-            light.mCloudHeight = world.mCloudHeight;
+            if (gameRunner.mZoneData)
+            {
+                // The zone's extent from its tiles (64000 game units each,
+                // world x = game x / 100, world z = -game y / 100)
+                auto lo = glm::vec2{std::numeric_limits<float>::max()};
+                auto hi = glm::vec2{std::numeric_limits<float>::lowest()};
+                for (const auto& tile : gameRunner.mZoneData->mWorldTiles.GetTiles())
+                {
+                    const auto t = glm::vec2{tile.GetTile()} * (BAK::gTileSize / BAK::gWorldScale);
+                    const auto size = BAK::gTileSize / BAK::gWorldScale;
+                    lo = glm::min(lo, glm::vec2{t.x, -(t.y + size)});
+                    hi = glm::max(hi, glm::vec2{t.x + size, -t.y});
+                }
+                if (lo.x <= hi.x)
+                {
+                    const auto dome = Celestial::MakeCloudDome(lo, hi, world.mCloudSize);
+                    light.mDomeCentre = dome.mCentre;
+                    light.mDomeRadii = dome.mRadii;
+                    light.mCloudScale = dome.mCloudScale;
+                    // Wind in proportion to the cloud size, so the clouds
+                    // seem to move at the same speed on any dome
+                    light.mCloudOffset = -world.mWind * light.mTime * (dome.mCloudScale / 250.0f);
+                }
+            }
             light.mCloudShadow = gameRunner.mGameState.IsUnderground()
                 ? 0.0f
                 : glm::smoothstep(0.05f, 0.25f, sunY);
@@ -982,7 +1004,8 @@ int main(int argc, char** argv)
                     .mCloudCover = light.mCloudCover,
                     .mCloudOffset = light.mCloudOffset,
                     .mCloudScale = light.mCloudScale,
-                    .mCloudHeight = light.mCloudHeight});
+                    .mDomeCentre = light.mDomeCentre,
+                    .mDomeRadii = light.mDomeRadii});
             }
 
             if (gameRunner.GetClipDisplayMode() != Game::ClipDisplayMode::OnlyClips)

@@ -52,12 +52,11 @@ struct World
     float mHeatShimmer;         // at noon
     bool mUsePaletteTint;       // tint the sky by the zone palette
     // Clouds: average cover (0 clear, 1 nearly overcast), how much it changes
-    // from day to day, spacing and height of the cloud layer (world units)
-    // and the wind (world units per second, +x = east)
+    // from day to day, size (1 = normal) and the wind (+x = east; 1 = a
+    // gentle breeze)
     float mCloudCover{0.0f};
     float mCloudVariation{0.0f};
-    float mCloudScale{500.0f};
-    float mCloudHeight{220.0f};
+    float mCloudSize{1.0f};
     glm::vec2 mWind{0.0f};
 };
 
@@ -90,10 +89,9 @@ inline const World& Midkemia()
         .mUsePaletteTint = true,
         .mCloudCover = 0.4f,
         .mCloudVariation = 0.3f,
-        .mCloudScale = 500.0f,
-        .mCloudHeight = 350.0f,
+        .mCloudSize = 1.0f,
         // From the west, a little from the south
-        .mWind = {2.0f, -0.6f}};
+        .mWind = {1.0f, -0.3f}};
     return world;
 }
 
@@ -136,9 +134,8 @@ inline const World& Timirianya()
         // Fewer clouds under the hot sun (tune against the chapter 8 painting)
         .mCloudCover = 0.3f,
         .mCloudVariation = 0.2f,
-        .mCloudScale = 600.0f,
-        .mCloudHeight = 400.0f,
-        .mWind = {-1.5f, 1.0f}};
+        .mCloudSize = 1.2f,
+        .mWind = {-0.75f, 0.5f}};
     return world;
 }
 
@@ -158,6 +155,30 @@ inline float CloudCover(const World& world, double days)
     return std::clamp(
         world.mCloudCover + world.mCloudVariation * (noise * 2.0f - 1.0f),
         0.0f, 1.0f);
+}
+
+// The dome the clouds sit on, over a zone whose tiles span lo..hi (world
+// units, x and z): centred on the zone, its walls 2.5 times the zone's
+// half diagonal away (so even from the zone's edge they stay far), its top
+// at 0.6 times that. The clouds on top are spaced to look about as large as
+// real ones from the ground.
+struct CloudDome
+{
+    glm::vec3 mCentre;
+    glm::vec2 mRadii;
+    float mCloudScale;
+};
+
+inline CloudDome MakeCloudDome(glm::vec2 lo, glm::vec2 hi, float cloudSize)
+{
+    const auto centre = (lo + hi) * 0.5f;
+    const auto halfDiagonal = glm::length(hi - lo) * 0.5f;
+    const auto across = std::max(2.5f * halfDiagonal + 2000.0f, 6000.0f);
+    const auto up = 0.6f * across;
+    return CloudDome{
+        glm::vec3{centre.x, 0.0f, centre.y},
+        glm::vec2{across, up},
+        1.0f * up * cloudSize};
 }
 
 inline const World& ForZone(unsigned zoneNumber)

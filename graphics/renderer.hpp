@@ -45,8 +45,11 @@ struct Light
     // shadows dim the land, 0 = none
     float mCloudCover{0.0f};
     glm::vec2 mCloudOffset{0.0f};
-    float mCloudScale{500.0f};
-    float mCloudHeight{350.0f};
+    float mCloudScale{10000.0f};
+    // The dome the clouds sit on: centre at ground level and radii (across,
+    // up), world units; radii 0 = no clouds
+    glm::vec3 mDomeCentre{0.0f};
+    glm::vec2 mDomeRadii{0.0f};
     float mCloudShadow{0.0f};
 };
 
@@ -81,7 +84,8 @@ struct WorldShaderUniforms
     GLuint mCloudCover;
     GLuint mCloudOffset;
     GLuint mCloudScale;
-    GLuint mCloudHeight;
+    GLuint mDomeCentre;
+    GLuint mDomeRadii;
     GLuint mCloudShadow;
 };
 
@@ -217,7 +221,8 @@ public:
             mModelShader.GetUniformLocation("cloudCover"),
             mModelShader.GetUniformLocation("cloudOffset"),
             mModelShader.GetUniformLocation("cloudScale"),
-            mModelShader.GetUniformLocation("cloudHeight"),
+            mModelShader.GetUniformLocation("domeCentre"),
+            mModelShader.GetUniformLocation("domeRadii"),
             mModelShader.GetUniformLocation("cloudShadow")
         },
         mSpriteShader{std::invoke([]{
@@ -247,7 +252,8 @@ public:
             mSpriteShader.GetUniformLocation("cloudCover"),
             mSpriteShader.GetUniformLocation("cloudOffset"),
             mSpriteShader.GetUniformLocation("cloudScale"),
-            mSpriteShader.GetUniformLocation("cloudHeight"),
+            mSpriteShader.GetUniformLocation("domeCentre"),
+            mSpriteShader.GetUniformLocation("domeRadii"),
             mSpriteShader.GetUniformLocation("cloudShadow")
         },
         mPickShader{std::invoke([]{
@@ -380,8 +386,9 @@ public:
         glm::vec3 mCompanionColor;
         float mCloudCover{0.0f};
         glm::vec2 mCloudOffset{0.0f};
-        float mCloudScale{500.0f};
-        float mCloudHeight{350.0f};
+        float mCloudScale{10000.0f};
+        glm::vec3 mDomeCentre{0.0f};
+        glm::vec2 mDomeRadii{0.0f};
     };
 
     // Sky behind everything. Call after clearing, before the scene.
@@ -417,7 +424,8 @@ public:
         mSkyShader.SetUniform(U("cloudCover"), Float{sky.mCloudCover});
         mSkyShader.SetUniform(U("cloudOffset"), sky.mCloudOffset);
         mSkyShader.SetUniform(U("cloudScale"), Float{sky.mCloudScale});
-        mSkyShader.SetUniform(U("cloudHeight"), Float{sky.mCloudHeight});
+        mSkyShader.SetUniform(U("domeCentre"), sky.mDomeCentre);
+        mSkyShader.SetUniform(U("domeRadii"), sky.mDomeRadii);
         mSkyShader.SetUniform(U("moonLight"), Float{sky.mMoonLight});
         mSkyShader.SetUniform(U("skyAngle"), Float{sky.mSkyAngle});
         const auto count = std::min<std::size_t>(sky.mBodies.size(), 6);
@@ -595,7 +603,8 @@ public:
         shader.SetUniform(uniforms.mCloudCover, Float{light.mCloudCover});
         shader.SetUniform(uniforms.mCloudOffset, light.mCloudOffset);
         shader.SetUniform(uniforms.mCloudScale, Float{light.mCloudScale});
-        shader.SetUniform(uniforms.mCloudHeight, Float{light.mCloudHeight});
+        shader.SetUniform(uniforms.mDomeCentre, light.mDomeCentre);
+        shader.SetUniform(uniforms.mDomeRadii, light.mDomeRadii);
         shader.SetUniform(uniforms.mCloudShadow, Float{light.mCloudShadow});
 
         shader.SetUniform(uniforms.mLightDirection, light.mDirection);

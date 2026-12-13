@@ -32,13 +32,16 @@ uniform vec4 instanceColor;
 in vec3 WorldPosition;
 
 // ---- Clouds: the same field in sky.frag, directional.frag and sprite.frag
-// (keep the three copies the same). A layer of soft round blobs (several puffs
-// per cell of a grid, ragged at the edges by noise) at cloudHeight, drifting
+// (keep the three copies the same). The clouds sit on a large dome over the
+// zone (an ellipsoid centred on it, radii domeRadii: across, up), so they
+// shift as you walk. On the dome's top they are soft round blobs seen from
+// below (several puffs per grid cell, lumpy edges from noise), drifting
 // with the wind. cloudCover 0 = clear sky, 1 = nearly overcast.
 uniform float cloudCover;
 uniform vec2 cloudOffset;   // wind drift, world units
-uniform float cloudScale;   // spacing of the clouds, world units
-uniform float cloudHeight;  // world units
+uniform float cloudScale;   // spacing of the clouds on the dome's top, world units
+uniform vec3 domeCentre;    // world units, at ground level
+uniform vec2 domeRadii;     // across, up; 0 = no clouds
 
 float CloudHash(vec2 p)
 {
@@ -59,48 +62,75 @@ float CloudValueNoise(vec2 p)
                mix(CloudHash(i + vec2(0, 1)), CloudHash(i + vec2(1, 1)), f.x), f.y);
 }
 
-// 0 = no cloud, 1 = thick cloud, at a point of the cloud layer (world x, z).
-// detail: octaves of edge noise (more = finer ragged edges)
-float CloudDensity(vec2 xz, int detail)
+// Where a ray from inside the dome meets it; false if there is no dome
+bool CloudDomeHit(vec3 origin, vec3 dir, out vec3 hit)
 {
-    if (cloudCover <= 0.0) return 0.0;
+    if (domeRadii.x <= 0.0) return false;
+    vec3 scale = vec3(domeRadii.x, domeRadii.y, domeRadii.x);
+    vec3 o = (origin - domeCentre) / scale;
+    vec3 d = dir / scale;
+    float a = dot(d, d);
+    float b = dot(o, d);
+    float c = dot(o, o) - 1.0;
+    float disc = b * b - a * c;
+    if (disc < 0.0) return false;
+    float t = (-b + sqrt(disc)) / a;
+    if (t <= 0.0) return false;
+    hit = origin + dir * t;
+    return true;
+}
+
+// The clouds seen from below on the dome's top, at a point of the dome
+// (world x, z): soft lobed outlines worn away into fractal billows. Above
+// 0 inside a cloud, growing towards its thick middle.
+// detail: octaves of the billows (more = finer)
+float CloudField(vec2 xz, int detail)
+{
+    if (cloudCover <= 0.0) return -1.0;
     float cover = clamp(cloudCover, 0.0, 1.0);
     vec2 p = (xz + cloudOffset) / cloudScale;
 
-    // Puffs: each grid cell may hold a cloud of three overlapping puffs
+    // Outlines: each grid cell may hold a cloud of a few overlapping lobes
     vec2 cell = floor(p);
-    float blob = 0.0;
+    float envelope = -1.0;
     for (int y = -1; y <= 1; ++y)
     for (int x = -1; x <= 1; ++x)
     {
         vec2 c = cell + vec2(x, y);
-        vec2 h = CloudHash2(c);
         if (CloudHash(c + 71.3) > 0.25 + 0.75 * cover) continue;
+        vec2 h = CloudHash2(c);
         vec2 centre = c + 0.25 + 0.5 * h;
-        float size = mix(0.18, 0.34, h.x) * mix(0.8, 1.35, cover);
-        for (int k = 0; k < 5; ++k)
+        float size = mix(0.2, 0.36, h.x) * mix(0.8, 1.3, cover);
+        for (int k = 0; k < 3; ++k)
         {
             vec2 hk = CloudHash2(c + float(k) * 13.1 + 5.7) - 0.5;
-            vec2 puff = centre + hk * vec2(2.2, 1.4) * size * float(k > 0);
-            float r = size * (k == 0 ? 1.0 : 0.45 + 0.6 * (hk.y + 0.5));
-            blob = max(blob, 1.0 - length(p - puff) / r);
+            vec2 lobe = centre + hk * vec2(1.6, 1.1) * size * float(k > 0);
+            float r = size * (k == 0 ? 1.0 : 0.55 + 0.4 * (hk.y + 0.5));
+            envelope = max(envelope, 1.0 - length(p - lobe) / r);
         }
     }
+    if (envelope <= -0.6) return -1.0;
 
-    if (blob < -0.25) return 0.0;
-
-    // Lumpy, soft edges
-    vec2 q = p * 4.3;
-    float edge = 0.0;
+    // Fractal billows, slightly swirled
+    vec2 q = p * 5.0;
+    q += 0.4 * vec2(CloudValueNoise(q * 0.6), CloudValueNoise(q * 0.6 + 4.1));
+    float sum = 0.0;
     float amp = 0.5;
+    float norm = 0.0;
     for (int i = 0; i < detail; ++i)
     {
-        edge += amp * (CloudValueNoise(q) - 0.5);
-        q = q * 2.07 + vec2(13.7, 7.3);
+        sum += amp * CloudValueNoise(q);
+        norm += amp;
+        q = q * 2.13 + vec2(17.1, 9.7);
         amp *= 0.5;
     }
-    // (the edge noise only roughens the puffs, it adds no wisps between them)
-    return smoothstep(0.0, 0.4, blob + 0.6 * edge) * smoothstep(-0.15, 0.0, blob);
+    return envelope + 1.3 * (sum / norm - 0.5);
+}
+
+// 0 = no cloud, 1 = cloud (soft but defined edge)
+float CloudDensity(vec2 xz, int detail)
+{
+    return smoothstep(0.0, 0.3, CloudField(xz, detail));
 }
 // ---- end of clouds
 
@@ -111,8 +141,9 @@ float CloudShadowAt(vec3 worldPosition)
 {
     vec3 toSun = -normalize(light.mDirection);
     if (cloudShadow <= 0.0 || toSun.y < 0.05) return 0.0;
-    vec2 at = worldPosition.xz + toSun.xz * (cloudHeight - worldPosition.y) / toSun.y;
-    return cloudShadow * CloudDensity(at, 1);
+    vec3 hit;
+    if (!CloudDomeHit(worldPosition, toSun, hit)) return 0.0;
+    return cloudShadow * CloudDensity(hit.xz, 1);
 }
 
 float ShadowCalculation(vec4 fragPosLightSpace)
