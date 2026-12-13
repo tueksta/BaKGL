@@ -59,7 +59,10 @@ void RenderData::LoadData(
             const auto& v = objectStore.mVertices[i];
             radius2 = std::max(radius2, glm::dot(v, v));
         }
-        mObjectRadius[offset] = std::sqrt(radius2) * 1.05f + 0.01f;
+        // An empty object starts where the next one does, so two objects
+        // can share an offset: keep the larger radius, never the empty one
+        auto& radius = mObjectRadius[offset];
+        radius = std::max(radius, std::sqrt(radius2) * 1.05f + 0.01f);
     }
 
     mTextureBuffer.LoadTexturesGL(
