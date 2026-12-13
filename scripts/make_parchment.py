@@ -49,6 +49,18 @@ def noise(cell,sig):
 rough=0.10*noise(24,4)+0.07*noise(8,1.5)+0.05*noise(3,0.7)
 f=m-0.5+rough
 alpha=np.clip(f/0.035+0.5,0,1)          # ~1.5px antialias
+# the roughness noise can punch tiny holes or islands: keep one clean sheet
+holes=(alpha<0.5).astype(np.uint8)
+n,lab=cv2.connectedComponents(holes,connectivity=8)
+edge=set(lab[0,:])|set(lab[-1,:])|set(lab[:,0])|set(lab[:,-1]); edge.discard(0)
+alpha[(holes>0)&~np.isin(lab,list(edge))]=1
+n,lab=cv2.connectedComponents((alpha>=0.5).astype(np.uint8),connectivity=8)
+if n>2:
+    big=1+np.argmax(np.bincount(lab.ravel())[1:])
+    alpha[(lab>0)&(lab!=big)]=0
+# soft dips inside the sheet (alpha between .5 and 1) would show as dots
+near=cv2.dilate((alpha<0.5).astype(np.uint8),np.ones((7,7),np.uint8))>0
+alpha[~near]=1
 # ---- surface: the original parchment colours, text/vines filled in, upscaled smoothly
 hole=cv2.dilate((~isP).astype(np.uint8)*255,np.ones((3,3),np.uint8))
 fill=cv2.inpaint(a,hole,4,cv2.INPAINT_TELEA)
