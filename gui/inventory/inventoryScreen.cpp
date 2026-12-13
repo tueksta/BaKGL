@@ -1042,17 +1042,31 @@ void InventoryScreen::HighlightValidDrops(const InventorySlot& slot)
     } while (person != BAK::ActiveCharIndex{0});
 }
 
+void InventoryScreen::DimIfNotSelected(BAK::ActiveCharIndex person)
+{
+    // Like the original: characters other than the selected one are only
+    // slightly darker. With a container open nobody is selected and
+    // nobody is dimmed.
+    auto& portrait = mCharacters[person.mValue];
+    if (mSelectedCharacter && person != *mSelectedCharacter)
+    {
+        portrait.SetColor(glm::vec4{.85, .85, .85, 1});
+        portrait.SetColorMode(Graphics::ColorMode::MultiplyColor);
+    }
+    else
+    {
+        portrait.SetColor(glm::vec4{});
+        portrait.SetColorMode(Graphics::ColorMode::Texture);
+    }
+}
+
 void InventoryScreen::UnhighlightDrops()
 {
     const auto& party = mGameState.GetParty();
     BAK::ActiveCharIndex person{0};
     do
     {
-        if (person != mSelectedCharacter)
-        {
-            mCharacters[person.mValue].SetColor(glm::vec4{.05, .05, .05, 1}); 
-            mCharacters[person.mValue].SetColorMode(Graphics::ColorMode::TintColor);
-        }
+        DimIfNotSelected(person);
 
         person = party.NextActiveCharacter(person);
     } while (person != BAK::ActiveCharIndex{0});
@@ -1103,11 +1117,7 @@ void InventoryScreen::UpdatePartyMembers()
             true
         );
 
-        if (person != mSelectedCharacter)
-        {
-            mCharacters[person.mValue].SetColor(glm::vec4{.05, .05, .05, 1}); 
-            mCharacters[person.mValue].SetColorMode(Graphics::ColorMode::TintColor);
-        }
+        DimIfNotSelected(person);
 
         person = party.NextActiveCharacter(person);
     } while (person != BAK::ActiveCharIndex{0});

@@ -15,6 +15,7 @@ uniform sampler2DArray texture0;
 // 1 :: Use Solid Color
 // 2 :: Use mix of texture and solid color (TintColor)
 // 3 :: Use solid color with texture alpha (ReplaceColor)
+// 4 :: Texture colour times solid color (MultiplyColor)
 
 void main()
 {
@@ -30,6 +31,10 @@ void main()
     else if (colorMode == 3) // replace mode
         color = vec4(
             blockColorB,
+            textureSample.a);
+    else if (colorMode == 4) // multiply mode
+        color = vec4(
+            textureColor * blockColorB,
             textureSample.a);
     else
         color = vec4(textureColor, textureSample.a);

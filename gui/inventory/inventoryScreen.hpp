@@ -178,6 +178,7 @@ private:
     void ShowItemDescription(const BAK::InventoryItem& item);
 
     void HighlightValidDrops(const InventorySlot& slot);
+    void DimIfNotSelected(BAK::ActiveCharIndex person);
     void UnhighlightDrops();
     
     void UpdatePartyMembers();

@@ -24,7 +24,9 @@ enum class ColorMode
     // Tint the texture this color (respects texture alpha)
     TintColor = 2 ,
     // Replace the textures color with this, respecting the texture alpha
-    ReplaceColor = 3 
+    ReplaceColor = 3,
+    // Multiply the texture's colour by this (e.g. 0.85 = slightly darker)
+    MultiplyColor = 4
 };
 
 
