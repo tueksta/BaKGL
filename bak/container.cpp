@@ -136,6 +136,11 @@ ZoneNumber ContainerHeader::GetZone() const
     return std::get<ContainerWorldLocation>(mLocation).mZone;
 }
 
+bool ContainerHeader::HasPosition() const
+{
+    return std::holds_alternative<ContainerWorldLocation>(mLocation);
+}
+
 GamePosition ContainerHeader::GetPosition() const
 {
     ASSERT(std::holds_alternative<ContainerWorldLocation>(mLocation));

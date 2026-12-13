@@ -1352,14 +1352,30 @@ void GameRunner::SetHoveredEntity(std::optional<BAK::EntityIndex> entityId)
     }
 }
 
-bool GameRunner::IsWithinReach(const ClickableEntity& clickable) const
+bool GameRunner::IsWithinReach(BAK::EntityIndex entityId, const ClickableEntity& clickable)
 {
     // You can only interact with things close to the party, not with
     // anything you can see. Measured to the object's centre, with room for
     // large objects such as buildings.
     static constexpr auto sMaxReach = 4800.0f;
     assert(clickable.mContainer);
-    const auto objectPos = glm::vec2{clickable.mContainer->GetHeader().GetPosition()};
+
+    // World containers know where they are. Combatants (living or dead)
+    // are where their actor is (game x, y = GL x, -z).
+    auto objectPos = glm::vec2{};
+    const auto& header = clickable.mContainer->GetHeader();
+    if (header.HasPosition())
+    {
+        objectPos = glm::vec2{header.GetPosition()};
+    }
+    else if (const auto* actor = mWorldActorStore.GetActor(entityId))
+    {
+        objectPos = glm::vec2{actor->mLocation.x, -actor->mLocation.z};
+    }
+    else
+    {
+        return true;
+    }
     const auto partyPos = glm::vec2{mPartyCamera.GetGameLocation().mPosition};
     const auto distance = glm::distance(objectPos, partyPos);
     if (distance > sMaxReach)
@@ -1392,7 +1408,7 @@ void GameRunner::CheckClickable(unsigned entityId)
         assert (it != mClickables.end());
         auto& clickable = mClickables[*bestId];
         assert(clickable.mContainer);
-        if (!IsWithinReach(clickable)) return;
+        if (!IsWithinReach(*bestId, clickable)) return;
         DoGenericContainer(clickable.mEntityType, *clickable.mContainer, *bestId);
     }
 }
@@ -1417,7 +1433,7 @@ void GameRunner::HandleRightClick(unsigned entityId)
         assert(it != mClickables.end());
         auto& clickable = mClickables[*bestId];
         assert(clickable.mContainer);
-        if (!IsWithinReach(clickable)) return;
+        if (!IsWithinReach(*bestId, clickable)) return;
 
         mCurrentInteractable = mInteractableFactory.MakeRightClickInteractable(
             clickable.mEntityType, *clickable.mContainer);

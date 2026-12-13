@@ -113,7 +113,7 @@ public:
     void UpdateViewCamera();
     MovementManager& GetMovementManager() { return mMovementManager; }
     void CheckClickable(unsigned entityId);
-    bool IsWithinReach(const ClickableEntity& clickable) const;
+    bool IsWithinReach(BAK::EntityIndex entityId, const ClickableEntity& clickable);
     void HandleRightClick(unsigned entityId);
     void SetHoveredEntity(std::optional<BAK::EntityIndex> id);
 

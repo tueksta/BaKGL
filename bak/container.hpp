@@ -84,6 +84,9 @@ public:
     ContainerHeader(ContainerCombatLocationTag, FileBuffer& fb);
 
     ZoneNumber GetZone() const;
+    // Only containers placed in the world have a position (not the
+    // ones of combatants or of locations such as shops)
+    bool HasPosition() const;
     GamePosition GetPosition() const;
     HotspotRef GetHotspotRef() const;
     CombatIndex GetCombatNumber() const;
