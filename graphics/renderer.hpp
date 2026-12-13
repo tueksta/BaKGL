@@ -423,8 +423,9 @@ public:
         shader->SetUniform(uniforms->mTexture0, 0);
 
         const glm::mat4 viewProjection = camera.GetProjectionMatrix() * camera.GetViewMatrix();
-        // Only what can cover the pixels around the mouse is drawn
-        const auto frustum = PickFrustum(viewProjection);
+        // Culled against the whole view, like the scene: the scissor
+        // already limits the pixels drawn
+        const auto frustum = CullFrustum(viewProjection);
         const auto cameraPosition = camera.GetPosition();
         constexpr auto clickDistance2 = static_cast<float>(sClickDistance) * static_cast<float>(sClickDistance);
 
@@ -734,36 +735,6 @@ public:
     }
 
 private:
-    // The view volume of the small square around the mouse that the
-    // picking pass draws: the projection is zoomed onto that square
-    Frustum PickFrustum(const glm::mat4& viewProjection) const
-    {
-        if (!mPickPosition || mZoneViewport.z <= 0 || mZoneViewport.w <= 0)
-            return CullFrustum(viewProjection);
-
-        const auto w = static_cast<float>(mZoneViewport.z);
-        const auto h = static_cast<float>(mZoneViewport.w);
-        // Window y runs down, GL y runs up
-        const auto px = mPickPosition->x - static_cast<float>(mZoneViewport.x);
-        const auto py = (mScreenDims.y - mPickPosition->y) - static_cast<float>(mZoneViewport.y);
-        const auto cx = 2.0f * px / w - 1.0f;
-        const auto cy = 2.0f * py / h - 1.0f;
-        // Twice the scissor size, so sprites turning towards the camera
-        // and the heat shimmer cannot drop anything at its edge
-        const auto sx = 4.0f * (sPickRadius + 1) / w;
-        const auto sy = 4.0f * (sPickRadius + 1) / h;
-        if (cx < -1.0f - sx || cx > 1.0f + sx || cy < -1.0f - sy || cy > 1.0f + sy)
-            return CullFrustum(viewProjection);
-
-        // Maps [c - s, c + s] onto [-1, 1] in x and y
-        const auto zoom = glm::mat4{
-            glm::vec4{1.0f / sx, 0, 0, 0},
-            glm::vec4{0, 1.0f / sy, 0, 0},
-            glm::vec4{0, 0, 1, 0},
-            glm::vec4{-cx / sx, -cy / sy, 0, 1}};
-        return Frustum::FromMatrix(zoom * viewProjection);
-    }
-
     static unsigned DecodeEntityId(const glm::vec4& data)
     {
         return static_cast<unsigned>(data.r)
