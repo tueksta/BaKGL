@@ -222,10 +222,15 @@ void SaveScreen::RemoveDirectory()
     const auto& dirs = mSaveManager.GetSaves();
     if (dirs.empty())
     {
-        // Nothing left to select
-        mSelectedDirectory.reset();
+        // Never leave the player without a save folder: recreate the
+        // default one (empty) and select it, so saving and the bookmark
+        // keep working
+        EnsureSaveDirectory();
         mSelectedSave.reset();
-        mDirectorySaveInput.SetText("");
+        mDirectorySaveInput.SetText(
+            mSelectedDirectory
+                ? mSaveManager.GetSaves().at(*mSelectedDirectory).mName
+                : "");
         mFileSaveInput.SetText("");
     }
     else
