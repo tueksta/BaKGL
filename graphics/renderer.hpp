@@ -351,6 +351,18 @@ public:
         mPickFB.BindGL();
         glViewport(mZoneViewport.x, mZoneViewport.y, mZoneViewport.z, mZoneViewport.w);
 
+        // Only the pixels around the mouse are ever read back (hover and
+        // click), so only those are drawn: the rest of the pass is clipped
+        // away before any fragment work.
+        if (mPickPosition)
+        {
+            glEnable(GL_SCISSOR_TEST);
+            glScissor(
+                static_cast<GLint>(mPickPosition->x) - sPickRadius,
+                static_cast<GLint>(mScreenDims.y - mPickPosition->y) - sPickRadius,
+                2 * sPickRadius + 1, 2 * sPickRadius + 1);
+        }
+
         glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
@@ -413,7 +425,15 @@ public:
             RenderItem(item, true);
         }
 
+        glDisable(GL_SCISSOR_TEST);
         mPickFB.UnbindGL();
+    }
+
+    // Where the mouse is (window coordinates, like clicks): the picking pass
+    // only draws a small square around it
+    void SetPickPosition(glm::vec2 mousePos)
+    {
+        mPickPosition = mousePos;
     }
 
     template <typename Renderables, typename Camera>
@@ -664,6 +684,8 @@ private:
     Text3DShaderUniforms mText3DShaderUniforms;
 
     FrameBuffer mPickFB;
+    std::optional<glm::vec2> mPickPosition{};
+    static constexpr int sPickRadius = 16;
     TextureBuffer mPickTexture;
     TextureBuffer mPickDepth;
     PixelPackBuffer mHoverPBO{};

@@ -39,6 +39,7 @@ extern "C" {
 #include "gui/window.hpp"
 
 #include "imgui/imguiWrapper.hpp"
+#include "graphics/gpuTimer.hpp"
 
 #include <GL/glew.h>
 
@@ -343,6 +344,10 @@ int main(int argc, char** argv)
     // OpenGL 3D Renderer
     constexpr auto sShadowDim = 4096;
     bool runningGame = false;
+    auto gpuTimers = Graphics::GpuTimers{};
+    double cpuFrameMs = 0.0;
+    double lastFrameTime = glfwGetTime();
+
     auto renderer = Graphics::Renderer{
         width,
         height,
@@ -898,6 +903,7 @@ int main(int argc, char** argv)
 
             if (gameRunner.GetClipDisplayMode() != Game::ClipDisplayMode::OnlyClips)
             {
+                gpuTimers.Begin(Graphics::GpuTimers::Shadow);
                 renderer.BeginDepthMapDraw();
                 renderer.DrawDepthMap(
                     gameRunner.GetZoneRenderData(),
@@ -911,7 +917,10 @@ int main(int argc, char** argv)
                         lightCamera);
                 }
                 renderer.EndDepthMapDraw();
+                gpuTimers.End(Graphics::GpuTimers::Shadow);
             }
+
+            gpuTimers.Begin(Graphics::GpuTimers::Scene);
 
             glViewport(zoneViewportScreen.x, zoneViewportScreen.y, zoneViewportScreen.z, zoneViewportScreen.w);
             // Black: the sky is drawn separately now, and this clear covers the
@@ -1011,8 +1020,12 @@ int main(int argc, char** argv)
             }
         }
 
+        gpuTimers.End(Graphics::GpuTimers::Scene);
+
         if (gameState.GetGameData().IsLoaded())
         {
+            gpuTimers.Begin(Graphics::GpuTimers::Picking);
+            renderer.SetPickPosition({pointerPosX, pointerPosY});
             glDisable(GL_BLEND);
             glDisable(GL_MULTISAMPLE);
 
@@ -1038,13 +1051,16 @@ int main(int argc, char** argv)
                     gameRunner.IsCombatCameraActive());
             }
             renderer.StartPickReadback({pointerPosX, pointerPosY});
+            gpuTimers.End(Graphics::GpuTimers::Picking);
 
             glEnable(GL_BLEND);
             glEnable(GL_MULTISAMPLE);
         }
 
         //// { *** Draw 2D GUI ***
+        gpuTimers.Begin(Graphics::GpuTimers::Gui);
         guiRenderer.RenderGui(&root);
+        gpuTimers.End(Graphics::GpuTimers::Gui);
 
         // { *** IMGUI START ***
         if (showImgui)
@@ -1058,6 +1074,17 @@ int main(int argc, char** argv)
 
             ShowCameraGui(partyCamera);
             console.Draw("Console", &consoleOpen);
+
+            ImGui::Begin("Frame timings");
+            ImGui::Text("GPU per pass (ms, smoothed):");
+            for (unsigned p = 0; p < Graphics::GpuTimers::PassCount; p++)
+            {
+                const auto pass = static_cast<Graphics::GpuTimers::Pass>(p);
+                ImGui::Text("  %-12s %6.2f", Graphics::GpuTimers::sNames[p].data(), gpuTimers.GetMs(pass));
+            }
+            ImGui::Text("  %-12s %6.2f", "GPU total", gpuTimers.GetTotalMs());
+            ImGui::Text("Frame time: %6.2f ms (%.0f fps)", cpuFrameMs, cpuFrameMs > 0 ? 1000.0 / cpuFrameMs : 0.0);
+            ImGui::End();
         }
 
         if (guiManager.InMainView() && !guiManager.GetCombatSequenceActive())
@@ -1136,6 +1163,12 @@ int main(int argc, char** argv)
         // *** IMGUI END *** }
      
         glfwSwapBuffers(window.get());
+        {
+            const double now = glfwGetTime();
+            const double ms = (now - lastFrameTime) * 1000.0;
+            lastFrameTime = now;
+            cpuFrameMs = cpuFrameMs == 0 ? ms : cpuFrameMs * 0.95 + ms * 0.05;
+        }
     }
     while (glfwWindowShouldClose(window.get()) == 0);
 
