@@ -820,17 +820,32 @@ int main(int argc, char** argv)
             const auto elevation = std::max(
                 std::sin(sunArc) * glm::radians(60.0),
                 glm::radians(10.0));
+            // Day and night blend smoothly with the sun's true height
+            // (sine of its elevation, below 0 under the horizon) instead of
+            // switching at 6:00 and 20:00:
+            //  - direct sunlight fades in and out around sunrise and sunset
+            //  - the light from the sky never drops below a twilight level
+            //    while the sun is up, and crossfades to moonlight while the
+            //    sun sinks to about 12 degrees below the horizon
+            const auto sunHeight = static_cast<float>(std::sin(sunArc));
+            const auto sunY = static_cast<float>(
+                std::sin(std::sin(sunArc) * glm::radians(60.0)));
+            const auto directLight = glm::smoothstep(-0.02f, 0.12f, sunY);
+            const auto dayAmount = glm::smoothstep(-0.2f, 0.0f, sunY);
+            const auto nightAmount = 1.0f - dayAmount;
+            constexpr auto sTwilight = 0.22f;
+
             // x points east. Morning light travels west (-x), so the sun
-            // rises in the east and sets in the west.
-            light.mDirection = isNight
+            // rises in the east and sets in the west. (Once the sun is down
+            // there is no direct light, the direction no longer matters.)
+            light.mDirection = sunY < -0.05f
                 ? glm::vec3{-std::cos(sunArc), .1, 0}
                 : glm::vec3{
                     -std::cos(sunArc) * std::cos(elevation),
                     -std::sin(elevation),
                     0};
-            float ambient = isNight
-                ? .05
-                : std::sin(beginDay * (twoPi / 57600));
+            // Daylight level (scales the sky, fog and direct light)
+            float ambient = std::max(sunHeight, sTwilight) * dayAmount;
 
             // How far the sky has turned: 0 at sunrise, pi at sunset, 2 pi
             // at the next sunrise (the night is shorter than the day)
@@ -856,28 +871,26 @@ int main(int argc, char** argv)
             skyBodies = Celestial::PlaceBodies(world, days, skyAngle, skySunDirection, moonLight);
             companionDirection = Celestial::CompanionDirection(skySunDirection, days);
 
-            light.mAmbientColor = glm::vec3{ambient};
-            if (isNight)
-            {
-                // Moonlight: cool and blue, no shadows at night
-                const auto moonAmbient = 0.04f + 0.14f * moonLight;
-                light.mAmbientColor = glm::max(
-                    light.mAmbientColor,
-                    moonAmbient * world.mNightTint);
-            }
-            light.mDiffuseColor = ambient * glm::vec3{
+            // Moonlight: cool and blue, no shadows at night, dimmer than the
+            // twilight before it. Harsher light under a hotter sun: darker
+            // shade by day.
+            const auto moonAmbient = (0.03f + 0.07f * moonLight) * world.mNightTint;
+            light.mAmbientColor = glm::mix(
+                moonAmbient,
+                glm::vec3{std::max(sunHeight, sTwilight) * world.mAmbientScale},
+                dayAmount);
+            light.mDiffuseColor = ambient * directLight * glm::vec3{
                 1.,
                 std::sin(beginDay * (twoPi / (57600 * 2))),
                 std::sin(beginDay * (twoPi / (57600 * 2)))
             };
-            if (isNight) light.mDiffuseColor = glm::vec3{0};
-            // Harsher light under a hotter sun: cooler direct light, darker shade
+            // Harsher light under a hotter sun: cooler direct light
             light.mDiffuseColor *= world.mDaylightTint * (2.0f - world.mAmbientScale);
-            if (!isNight) light.mAmbientColor *= world.mAmbientScale;
-            if (!isNight && world.mDuskStrength > 0.0f)
+            if (world.mDuskStrength > 0.0f)
             {
                 // Blood red light on the land while the sun is low
-                const auto low = 1.0f - glm::smoothstep(0.0f, 0.4f, skySunDirection.y);
+                const auto low = (1.0f - glm::smoothstep(0.0f, 0.4f, skySunDirection.y))
+                    * (1.0f - nightAmount);
                 const auto red = glm::vec3{1.0f, 0.45f, 0.35f};
                 light.mDiffuseColor *= glm::mix(glm::vec3{1.0f}, red, low);
                 light.mAmbientColor *= glm::mix(glm::vec3{1.0f}, red, low * 0.7f);
@@ -894,11 +907,11 @@ int main(int argc, char** argv)
             light.mCloudOffset = -world.mWind * light.mTime;
             light.mCloudScale = world.mCloudScale;
             light.mCloudHeight = world.mCloudHeight;
-            light.mCloudShadow = isNight || gameRunner.mGameState.IsUnderground()
+            light.mCloudShadow = gameRunner.mGameState.IsUnderground()
                 ? 0.0f
-                : glm::smoothstep(0.05f, 0.25f, skySunDirection.y);
+                : glm::smoothstep(0.05f, 0.25f, sunY);
 
-            light.mSpecularColor = isNight ? glm::vec3{0} : ambient * glm::vec3{
+            light.mSpecularColor = ambient * directLight * glm::vec3{
                 1.,
                 std::sin(beginDay * (twoPi / (57600 * 2))),
                 std::sin(beginDay * (twoPi / (57600 * 2)))
