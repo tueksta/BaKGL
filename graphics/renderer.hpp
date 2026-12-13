@@ -46,7 +46,7 @@ struct Light
     float mCloudCover{0.0f};
     glm::vec2 mCloudOffset{0.0f};
     float mCloudScale{500.0f};
-    float mCloudHeight{220.0f};
+    float mCloudHeight{350.0f};
     float mCloudShadow{0.0f};
 };
 
@@ -381,7 +381,7 @@ public:
         float mCloudCover{0.0f};
         glm::vec2 mCloudOffset{0.0f};
         float mCloudScale{500.0f};
-        float mCloudHeight{220.0f};
+        float mCloudHeight{350.0f};
     };
 
     // Sky behind everything. Call after clearing, before the scene.

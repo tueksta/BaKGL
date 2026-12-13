@@ -409,10 +409,8 @@ void main()
                 cloud += duskColor * duskStrength * low * 0.5
                     * clamp(sun.y * 10.0 + 1.0, 0.0, 1.0);
             }
-            cloud = ToneMap(cloud);
-            // At night dark, a little lit by the moons
-            cloud = max(cloud, vec3(0.012, 0.014, 0.02)
-                + night * moonLight * 0.03 * vec3(0.8, 0.85, 1.0));
+            // At night black: dark shapes hiding the stars and moons
+            cloud = ToneMap(cloud) * (1.0 - night);
             // Far clouds near the horizon fade into the haze
             float alpha = density * 0.92 * smoothstep(0.0, 0.25, ray.y);
             sky = mix(sky, cloud, alpha);

@@ -91,7 +91,7 @@ inline const World& Midkemia()
         .mCloudCover = 0.4f,
         .mCloudVariation = 0.3f,
         .mCloudScale = 500.0f,
-        .mCloudHeight = 220.0f,
+        .mCloudHeight = 350.0f,
         // From the west, a little from the south
         .mWind = {2.0f, -0.6f}};
     return world;
@@ -137,7 +137,7 @@ inline const World& Timirianya()
         .mCloudCover = 0.3f,
         .mCloudVariation = 0.2f,
         .mCloudScale = 600.0f,
-        .mCloudHeight = 260.0f,
+        .mCloudHeight = 400.0f,
         .mWind = {-1.5f, 1.0f}};
     return world;
 }
