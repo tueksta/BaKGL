@@ -7,6 +7,7 @@
 #include "gui/textBox.hpp"
 #include "gui/core/widget.hpp"
 
+#include "bak/constants.hpp"
 #include "bak/cutscenes.hpp"
 #include "bak/dialogSources.hpp"
 #include "bak/textureFactory.hpp"
@@ -68,14 +69,25 @@ ContentsScreen::ContentsScreen(
     BAK::TextureFactory::AddScreenToTextureStore(screen, sUnlockedChapters, "CONTENTS.PAL");
     const auto source = screen.GetTexture(0);
 
+    // The layout is in native 320x200 pixels; a high resolution override
+    // (overrides/CONTENTS.PNG) is larger, so scale the cut-outs to it.
+    const auto scale = glm::vec2{
+        static_cast<float>(source.GetWidth()) / BAK::gNativeScreenWidth,
+        static_cast<float>(source.GetHeight()) / BAK::gNativeScreenHeight};
+
     auto textures = Graphics::TextureStore{};
     for (unsigned i = 0; i < 9; i++)
     {
-        textures.AddTexture(
-            source.GetRegion(
-                // Why this offset... ?
-                mLayout.GetWidgetLocation(i) + glm::vec2{0, 17},
-                mLayout.GetWidgetDimensions(i)));
+        // Why this offset... ?
+        const auto pos = glm::ivec2{
+            (mLayout.GetWidgetLocation(i) + glm::vec2{0, 17}) * scale};
+        const auto nativeDims = glm::uvec2{mLayout.GetWidgetDimensions(i)};
+        const auto dims = glm::uvec2{glm::vec2{nativeDims} * scale};
+        auto region = Graphics::Texture{dims.x, dims.y, nativeDims.x, nativeDims.y};
+        for (unsigned x = 0; x < dims.x; x++)
+            for (unsigned y = 0; y < dims.y; y++)
+                region.SetPixel(x, y, source.GetPixel(pos.x + x, pos.y + y));
+        textures.AddTexture(region);
     }
     spriteManager.GetSpriteSheet(mSpriteSheet->mSpriteSheet).LoadTexturesGL(textures);
 
