@@ -51,14 +51,19 @@ void GuiCamera::CalculateMatrices()
         100.0f);
 }
 
+void GuiCamera::BeginFrame()
+{
+    mViewScale = mViewMatrix * mScaleMatrix;
+    ShaderProgramHandle::SetUniform(mViewMatrixId, mViewMatrix);
+}
+
 void GuiCamera::UpdateModelViewMatrix(const glm::mat4& modelMatrix)
 {
     mModelMatrix = modelMatrix;
-    mMVP = mViewMatrix * mScaleMatrix * mModelMatrix;
+    mMVP = mViewScale * mModelMatrix;
 
     ShaderProgramHandle::SetUniform(mMvpMatrixId  , mMVP);
     ShaderProgramHandle::SetUniform(mModelMatrixId, mModelMatrix);
-    ShaderProgramHandle::SetUniform(mViewMatrixId , mViewMatrix);
 }
 
 void GuiCamera::ScissorRegion(glm::vec2 topLeft, glm::vec2 dimensions)
@@ -117,13 +122,19 @@ void GuiRenderer::RenderGui(
         static_cast<GLsizei>(mDimensions.y * mPixelRatio));
     glDisable(GL_DEPTH_TEST);
     mShader.UseProgramGL();
+    mCamera.BeginFrame();
+    // Something else may have changed these between frames
+    mLastColorMode = -1;
+    mLastBlockColor = glm::vec4{-1.0f};
 
     mRenderCalls = 0;
+    mDrawCalls = 0;
     mLogger.Spam() << "Beginning Render\n";
     RenderGuiImpl(
         glm::vec3{0},
         element);
-    mLogger.Spam() << "Rendered Gui, Calls: " << mRenderCalls << "\n";
+    mLogger.Spam() << "Rendered Gui, Elements: " << mRenderCalls
+        << " Draws: " << mDrawCalls << "\n";
     mSpriteManager.DeactivateSpriteSheet();
     glEnable(GL_DEPTH_TEST);
 }
@@ -134,8 +145,12 @@ void GuiRenderer::RenderGuiImpl(
 {
     mRenderCalls++;
     ASSERT(element);
-    mLogger.Spam() << "Rendering GUI Element: [0x" << std::hex 
-        << element << std::dec << "] " << *element << "\n";
+    // Formatting every element costs time even when nothing is printed
+    if (Logging::LogState::IsEnabled(Logging::LogLevel::Spam))
+    {
+        mLogger.Spam() << "Rendering GUI Element: [0x" << std::hex
+            << element << std::dec << "] " << *element << "\n";
+    }
 
     const auto& di = element->GetDrawInfo();
     const auto& pi = element->GetPositionInfo();
@@ -148,20 +163,28 @@ void GuiRenderer::RenderGuiImpl(
             finalPos,
             pi.mDimensions);
     }
-    else
+    else if (IsVisible(di, pi))
     {
         mSpriteManager.ActivateSpriteSheet(di.mSpriteSheet);
 
-        const auto rotation = glm::mat4{
-            cosf(pi.mRotation), -sinf(pi.mRotation), 0, 0, 
-            sinf(pi.mRotation), cos(pi.mRotation), 0, 0,
-            0,0,1,0,
-            0,0,0,1};
-        // FIXME: why are these different..?
-        //const auto rotation = glm::rotate(glm::mat4{1}, glm::degrees(pi.mRotation), glm::vec3{0,0,1});
-        const auto sprScale = glm::scale(glm::mat4{1}, glm::vec3{pi.mDimensions, 0});
-        const auto sprTrans = glm::translate(glm::mat4{1}, glm::vec3{finalPos, 0});
-        const auto modelMatrix = sprTrans * (rotation * sprScale);
+        // The same translate * rotate * scale matrix as before, built
+        // directly. (The rotation is the transpose of glm::rotate's, so it
+        // turns the other way; that is what the old FIXME was about.)
+        auto modelMatrix = glm::mat4{1.0f};
+        if (pi.mRotation == 0.0f)
+        {
+            modelMatrix[0][0] = pi.mDimensions.x;
+            modelMatrix[1][1] = pi.mDimensions.y;
+        }
+        else
+        {
+            const auto c = std::cos(pi.mRotation);
+            const auto s = std::sin(pi.mRotation);
+            modelMatrix[0] = glm::vec4{c, -s, 0, 0} * pi.mDimensions.x;
+            modelMatrix[1] = glm::vec4{s, c, 0, 0} * pi.mDimensions.y;
+        }
+        modelMatrix[2][2] = 0.0f;
+        modelMatrix[3] = glm::vec4{finalPos, 0, 1};
 
         const auto& sprites = mSpriteManager.GetSpriteSheet(di.mSpriteSheet);
         const auto object = di.mDrawMode == DrawMode::Sprite
@@ -187,6 +210,17 @@ void GuiRenderer::RenderGuiImpl(
         mCamera.DisableScissor();
 }
 
+bool GuiRenderer::IsVisible(const DrawInfo& di, const PositionInfo& pi)
+{
+    // Empty elements, and fully transparent solid blocks (containers),
+    // draw no pixels
+    if (pi.mDimensions.x == 0.0f || pi.mDimensions.y == 0.0f)
+        return false;
+    if (di.mColorMode == ColorMode::SolidColor && di.mColor.a <= 0.0f)
+        return false;
+    return true;
+}
+
 void GuiRenderer::Draw(
     const glm::mat4& modelMatrix,
     ColorMode colorMode,
@@ -194,11 +228,20 @@ void GuiRenderer::Draw(
     TextureIndex texture,
     std::tuple<unsigned, unsigned> object)
 {
+    mDrawCalls++;
     mCamera.UpdateModelViewMatrix(modelMatrix);
 
-    mShader.SetUniform(mColorModeId, static_cast<int>(colorMode));
-    mShader.SetUniform(mBlockColorId, blockColor);
-    
+    if (static_cast<int>(colorMode) != mLastColorMode)
+    {
+        mLastColorMode = static_cast<int>(colorMode);
+        mShader.SetUniform(mColorModeId, mLastColorMode);
+    }
+    if (blockColor != mLastBlockColor)
+    {
+        mLastBlockColor = blockColor;
+        mShader.SetUniform(mBlockColorId, blockColor);
+    }
+
     const auto [offset, length] = object;
 
     glDrawElementsBaseVertex(

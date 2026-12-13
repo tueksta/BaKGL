@@ -8,6 +8,7 @@
 #include "graphics/meshObject.hpp"
 #include "graphics/opengl.hpp"
 #include "graphics/framebuffer.hpp"
+#include "graphics/frustum.hpp"
 #include "graphics/renderData.hpp"
 #include "graphics/shaderProgram.hpp"
 
@@ -89,9 +90,58 @@ struct DepthMapShaderUniforms
     GLuint mM;
 };
 
+// Objects drawn and skipped per pass, for the frame timings window
+struct DrawStats
+{
+    unsigned mDrawn{0};
+    unsigned mCulled{0};
+};
+
 class Renderer
 {
     static constexpr auto sClickDistance = 16000;
+
+    // The heat shimmer moves vertices a little in clip space, and sprites
+    // turn towards the camera: cull against a slightly wider view so
+    // nothing at the screen edge pops
+    static constexpr float sCullMargin = 0.97f;
+
+    template <typename Item>
+    static const RenderData& RenderDataFor(const RenderData& fallback, const Item& item)
+    {
+        if constexpr (requires { item.GetRenderData(); })
+            return *item.GetRenderData();
+        else
+            return fallback;
+    }
+
+    // True if the item can be seen through the frustum
+    template <typename Item>
+    static bool InFrustum(const Frustum& frustum, const RenderData& renderData, const Item& item)
+    {
+        const auto& model = item.GetModelMatrix();
+        const auto offset = item.GetObject().first;
+        const auto radius = WorldRadius(
+            model,
+            RenderDataFor(renderData, item).GetObjectRadius(offset));
+        return frustum.IntersectsSphere(glm::vec3{model[3]}, radius);
+    }
+
+    static Frustum CullFrustum(const glm::mat4& viewProjection)
+    {
+        const auto widen = glm::mat4{
+            glm::vec4{sCullMargin, 0, 0, 0},
+            glm::vec4{0, sCullMargin, 0, 0},
+            glm::vec4{0, 0, 1, 0},
+            glm::vec4{0, 0, 0, 1}};
+        return Frustum::FromMatrix(widen * viewProjection);
+    }
+
+    static float DistanceSquared(const glm::vec3& a, const glm::vec3& b)
+    {
+        const auto d = a - b;
+        return glm::dot(d, d);
+    }
 public:
     Renderer(
         float screenWidth,
@@ -372,24 +422,30 @@ public:
 
         shader->SetUniform(uniforms->mTexture0, 0);
 
-        const auto& viewMatrix = camera.GetViewMatrix();
-        glm::mat4 MVP;
+        const glm::mat4 viewProjection = camera.GetProjectionMatrix() * camera.GetViewMatrix();
+        // Only what can cover the pixels around the mouse is drawn
+        const auto frustum = PickFrustum(viewProjection);
+        const auto cameraPosition = camera.GetPosition();
+        constexpr auto clickDistance2 = static_cast<float>(sClickDistance) * static_cast<float>(sClickDistance);
 
         const auto RenderItem = [&](const auto& item, bool isSprite)
         {
-            if (glm::distance(camera.GetPosition(), item.GetLocation()) > sClickDistance) return;
+            if (DistanceSquared(cameraPosition, item.GetLocation()) > clickDistance2
+                || !InFrustum(frustum, renderData, item))
+            {
+                mPickStats.mCulled++;
+                return;
+            }
+            mPickStats.mDrawn++;
 
             const auto [offset, length] = item.GetObject();
             const auto& modelMatrix = item.GetModelMatrix();
 
-            MVP = camera.GetProjectionMatrix() * viewMatrix * modelMatrix;
-
-            shader->SetUniform(uniforms->mMVP, MVP);
+            shader->SetUniform(uniforms->mMVP, viewProjection * modelMatrix);
             shader->SetUniform(uniforms->mEntityId, item.GetId().mValue);
             if (isSprite)
             {
                 shader->SetUniform(uniforms->mM, modelMatrix);
-                shader->SetUniform(uniforms->mCameraPosition_worldSpace, camera.GetNormalisedPosition());
             }
 
             glDrawElementsBaseVertex(
@@ -413,15 +469,21 @@ public:
         shader->UseProgramGL();
 
         shader->SetUniform(uniforms->mEntityId, 0u);
+        shader->SetUniform(uniforms->mCameraPosition_worldSpace, camera.GetNormalisedPosition());
 
         for (const auto& item : sprites)
         {
             RenderItem(item, true);
         }
 
+        const RenderData* bound = &renderData;
         for (const auto& item : dynamicRenderables)
         {
-            item.GetRenderData()->Bind(GL_TEXTURE0);
+            if (item.GetRenderData() != bound)
+            {
+                bound = item.GetRenderData();
+                bound->Bind(GL_TEXTURE0);
+            }
             RenderItem(item, true);
         }
 
@@ -434,6 +496,17 @@ public:
     void SetPickPosition(glm::vec2 mousePos)
     {
         mPickPosition = mousePos;
+    }
+
+    // Objects drawn and culled since the last call, per pass
+    struct FrameStats { DrawStats mShadow; DrawStats mScene; DrawStats mPick; };
+    FrameStats TakeStats()
+    {
+        const auto stats = FrameStats{mShadowStats, mSceneStats, mPickStats};
+        mShadowStats = {};
+        mSceneStats = {};
+        mPickStats = {};
+        return stats;
     }
 
     template <typename Renderables, typename Camera>
@@ -474,29 +547,44 @@ public:
 
         shader.SetUniform(uniforms.mCameraPosition_worldspace, camera.GetNormalisedPosition());
 
-        const auto mvpMatrixId = uniforms.mMVP;
-        const auto modelMatrixId = uniforms.mM;
-        const auto viewMatrixId = uniforms.mV;
-
         const auto& viewMatrix = camera.GetViewMatrix();
-        glm::mat4 MVP;
+        const glm::mat4 viewProjection = camera.GetProjectionMatrix() * viewMatrix;
+        // The same for every object: set once per pass, not per object
+        shader.SetUniform(uniforms.mV, viewMatrix);
+
+        const auto frustum = CullFrustum(viewProjection);
+        const auto cameraPosition = camera.GetPosition();
+        const auto drawDistance2 = static_cast<float>(mDrawDistance) * static_cast<float>(mDrawDistance);
+
+        // Uniforms keep their value in a program, so only send changes
+        shader.SetUniform(uniforms.mUseInstanceColor, 0);
+        bool usingInstanceColor = false;
 
         if (cullFaces) glEnable(GL_CULL_FACE);
 
         for (const auto& item : renderables)
         {
-            if (glm::distance(camera.GetPosition(), item.GetLocation()) > mDrawDistance || !item.GetVisible()) continue;
+            if (!item.GetVisible()) continue;
+            if (DistanceSquared(cameraPosition, item.GetLocation()) > drawDistance2
+                || !InFrustum(frustum, renderData, item))
+            {
+                mSceneStats.mCulled++;
+                continue;
+            }
+            mSceneStats.mDrawn++;
+
             const auto [offset, length] = item.GetObject();
             const auto& modelMatrix = item.GetModelMatrix();
 
-            MVP = camera.GetProjectionMatrix() * viewMatrix * modelMatrix;
+            shader.SetUniform(uniforms.mMVP, viewProjection * modelMatrix);
+            shader.SetUniform(uniforms.mM, modelMatrix);
 
-            shader.SetUniform(mvpMatrixId, MVP);
-            shader.SetUniform(modelMatrixId, modelMatrix);
-            shader.SetUniform(viewMatrixId, viewMatrix);
-
-            auto instanceColor = item.GetInstanceColor();
-            shader.SetUniform(uniforms.mUseInstanceColor, instanceColor.has_value() ? 1 : 0);
+            const auto instanceColor = item.GetInstanceColor();
+            if (instanceColor.has_value() != usingInstanceColor)
+            {
+                usingInstanceColor = instanceColor.has_value();
+                shader.SetUniform(uniforms.mUseInstanceColor, usingInstanceColor ? 1 : 0);
+            }
             if (instanceColor)
                 shader.SetUniform(uniforms.mInstanceColor, *instanceColor);
 
@@ -569,20 +657,30 @@ public:
         shader.UseProgramGL();
 
         shader.SetUniform(mShadowMapShaderUniforms.mTexture0, 0);
-        const auto lightSpaceMatrixId = mShadowMapShaderUniforms.mLightSpaceMatrix;
-        shader.SetUniform(
-            lightSpaceMatrixId,
-            lightCamera.GetProjectionMatrix() * lightCamera.GetViewMatrix());
+        const glm::mat4 lightSpaceMatrix = lightCamera.GetProjectionMatrix() * lightCamera.GetViewMatrix();
+        shader.SetUniform(mShadowMapShaderUniforms.mLightSpaceMatrix, lightSpaceMatrix);
 
-        const auto modelMatrixId = mShadowMapShaderUniforms.mM;
+        // Anything outside the light's box would be clipped by the GPU
+        // anyway, so it can be skipped before it is sent
+        const auto frustum = Frustum::FromMatrix(lightSpaceMatrix);
+        const auto lightPosition = lightCamera.GetPosition();
+        const auto drawDistance2 = static_cast<float>(mDrawDistance) * static_cast<float>(mDrawDistance);
 
         for (const auto& item : renderables)
         {
-            if (glm::distance(lightCamera.GetPosition(), item.GetLocation()) > mDrawDistance || !item.GetVisible()) continue;
+            if (!item.GetVisible()) continue;
+            if (DistanceSquared(lightPosition, item.GetLocation()) > drawDistance2
+                || !InFrustum(frustum, renderData, item))
+            {
+                mShadowStats.mCulled++;
+                continue;
+            }
+            mShadowStats.mDrawn++;
+
             const auto [offset, length] = item.GetObject();
             const auto& modelMatrix = item.GetModelMatrix();
 
-            shader.SetUniform(modelMatrixId, modelMatrix);
+            shader.SetUniform(mShadowMapShaderUniforms.mM, modelMatrix);
 
             glDrawElementsBaseVertex(
                 GL_TRIANGLES,
@@ -636,6 +734,36 @@ public:
     }
 
 private:
+    // The view volume of the small square around the mouse that the
+    // picking pass draws: the projection is zoomed onto that square
+    Frustum PickFrustum(const glm::mat4& viewProjection) const
+    {
+        if (!mPickPosition || mZoneViewport.z <= 0 || mZoneViewport.w <= 0)
+            return CullFrustum(viewProjection);
+
+        const auto w = static_cast<float>(mZoneViewport.z);
+        const auto h = static_cast<float>(mZoneViewport.w);
+        // Window y runs down, GL y runs up
+        const auto px = mPickPosition->x - static_cast<float>(mZoneViewport.x);
+        const auto py = (mScreenDims.y - mPickPosition->y) - static_cast<float>(mZoneViewport.y);
+        const auto cx = 2.0f * px / w - 1.0f;
+        const auto cy = 2.0f * py / h - 1.0f;
+        // Twice the scissor size, so sprites turning towards the camera
+        // and the heat shimmer cannot drop anything at its edge
+        const auto sx = 4.0f * (sPickRadius + 1) / w;
+        const auto sy = 4.0f * (sPickRadius + 1) / h;
+        if (cx < -1.0f - sx || cx > 1.0f + sx || cy < -1.0f - sy || cy > 1.0f + sy)
+            return CullFrustum(viewProjection);
+
+        // Maps [c - s, c + s] onto [-1, 1] in x and y
+        const auto zoom = glm::mat4{
+            glm::vec4{1.0f / sx, 0, 0, 0},
+            glm::vec4{0, 1.0f / sy, 0, 0},
+            glm::vec4{0, 0, 1, 0},
+            glm::vec4{-cx / sx, -cy / sy, 0, 1}};
+        return Frustum::FromMatrix(zoom * viewProjection);
+    }
+
     static unsigned DecodeEntityId(const glm::vec4& data)
     {
         return static_cast<unsigned>(data.r)
@@ -692,6 +820,9 @@ private:
     std::optional<std::uint32_t> mHoveredEntity{};
     bool mPickReadbackIssued{false};
     int mDrawDistance;
+    DrawStats mShadowStats{};
+    DrawStats mSceneStats{};
+    DrawStats mPickStats{};
     glm::uvec2 mDepthMapDims;
     FrameBuffer mDepthFB;
     TextureBuffer mDepthBuffer;

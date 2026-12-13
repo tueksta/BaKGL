@@ -3,6 +3,7 @@
 #include <GL/glew.h>
 
 #include <array>
+#include <chrono>
 #include <string_view>
 
 namespace Graphics {
@@ -10,7 +11,9 @@ namespace Graphics {
 // Measures how long each render pass takes on the GPU, using
 // GL_TIME_ELAPSED queries. Results arrive a frame or two later, so every
 // pass has a small ring of queries and only finished ones are read: the
-// game never waits for the GPU. Times are smoothed for display.
+// game never waits for the GPU. The CPU time spent issuing each pass is
+// measured too (that is where culling and fewer GL calls show up).
+// Times are smoothed for display.
 class GpuTimers
 {
 public:
@@ -35,6 +38,7 @@ public:
 
     void Begin(Pass pass)
     {
+        mCpuStart[pass] = Clock::now();
         Collect(pass);
         auto& slot = mNext[pass];
         if (mPending[pass][slot])
@@ -45,6 +49,9 @@ public:
 
     void End(Pass pass)
     {
+        const double cpuMs = std::chrono::duration<double, std::milli>(
+            Clock::now() - mCpuStart[pass]).count();
+        mCpuMs[pass] = mCpuMs[pass] == 0 ? cpuMs : mCpuMs[pass] * 0.9 + cpuMs * 0.1;
         if (mActive != pass)
             return;
         glEndQuery(GL_TIME_ELAPSED);
@@ -55,6 +62,9 @@ public:
 
     // Smoothed time of a pass in milliseconds
     double GetMs(Pass pass) const { return mMs[pass]; }
+
+    // Smoothed CPU time spent issuing a pass, in milliseconds
+    double GetCpuMs(Pass pass) const { return mCpuMs[pass]; }
 
     double GetTotalMs() const
     {
@@ -83,11 +93,14 @@ private:
         }
     }
 
+    using Clock = std::chrono::steady_clock;
     static constexpr unsigned sRing = 4;
     std::array<std::array<GLuint, sRing>, PassCount> mQueries{};
     std::array<std::array<bool, sRing>, PassCount> mPending{};
     std::array<unsigned, PassCount> mNext{};
     std::array<double, PassCount> mMs{};
+    std::array<double, PassCount> mCpuMs{};
+    std::array<Clock::time_point, PassCount> mCpuStart{};
     unsigned mActive{PassCount};
 };
 

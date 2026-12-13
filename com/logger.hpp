@@ -47,6 +47,12 @@ public:
         sGlobalLogLevel = level;
     }
 
+    // Cheap check before building a log message in a hot loop
+    static bool IsEnabled(LogLevel level)
+    {
+        return level >= sGlobalLogLevel;
+    }
+
     static void SetLevel(std::string_view level)
     {
         if (level == LevelToString(Logging::LogLevel::Spam))

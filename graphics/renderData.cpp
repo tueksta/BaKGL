@@ -7,6 +7,9 @@
 
 #include "com/logger.hpp"
 
+#include <algorithm>
+#include <cmath>
+
 namespace Graphics {
 
 RenderData::RenderData()
@@ -42,6 +45,22 @@ void RenderData::LoadData(
     mGLBuffers.LoadBufferDataGL("elements", objectStore.mIndices);
 
     mGLBuffers.BindArraysGL();
+
+    // Bounding radius of every object around its origin, for culling.
+    // A small margin covers the heat shimmer vertex offset.
+    mObjectRadius.clear();
+    mObjectRadius.reserve(objectStore.mObjects.size());
+    for (const auto& [id, offsetAndLength] : objectStore.mObjects)
+    {
+        const auto [offset, length] = offsetAndLength;
+        float radius2 = 0.0f;
+        for (unsigned i = offset; i < offset + length && i < objectStore.mVertices.size(); i++)
+        {
+            const auto& v = objectStore.mVertices[i];
+            radius2 = std::max(radius2, glm::dot(v, v));
+        }
+        mObjectRadius[offset] = std::sqrt(radius2) * 1.05f + 0.01f;
+    }
 
     mTextureBuffer.LoadTexturesGL(
         textures,

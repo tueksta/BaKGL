@@ -51,6 +51,7 @@ extern "C" {
 #include <memory>
 #include <numbers>
 #include <iomanip>
+#include <span>
 #include <sstream>
 
 #undef main
@@ -978,11 +979,10 @@ int main(int argc, char** argv)
                     const auto& dynamicRenderables = gameRunner.mSystems->GetDynamicRenderables();
                     for (const auto& obj : dynamicRenderables)
                     {
-                        std::vector<DynamicRenderable> data{};
-                        data.emplace_back(obj);
+                        // A view of one object: no vector built per object per frame
                         renderer.DrawWithShadow(
                             *obj.GetRenderData(),
-                            data,
+                            std::span<const DynamicRenderable>{&obj, 1},
                             light,
                             lightCamera,
                             GetRenderCamera(),
@@ -1061,6 +1061,7 @@ int main(int argc, char** argv)
         gpuTimers.Begin(Graphics::GpuTimers::Gui);
         guiRenderer.RenderGui(&root);
         gpuTimers.End(Graphics::GpuTimers::Gui);
+        const auto drawStats = renderer.TakeStats();
 
         // { *** IMGUI START ***
         if (showImgui)
@@ -1076,13 +1077,20 @@ int main(int argc, char** argv)
             console.Draw("Console", &consoleOpen);
 
             ImGui::Begin("Frame timings");
-            ImGui::Text("GPU per pass (ms, smoothed):");
+            ImGui::Text("Per pass (ms)      GPU    CPU");
             for (unsigned p = 0; p < Graphics::GpuTimers::PassCount; p++)
             {
                 const auto pass = static_cast<Graphics::GpuTimers::Pass>(p);
-                ImGui::Text("  %-12s %6.2f", Graphics::GpuTimers::sNames[p].data(), gpuTimers.GetMs(pass));
+                ImGui::Text("  %-12s  %6.2f %6.2f",
+                    Graphics::GpuTimers::sNames[p].data(),
+                    gpuTimers.GetMs(pass),
+                    gpuTimers.GetCpuMs(pass));
             }
-            ImGui::Text("  %-12s %6.2f", "GPU total", gpuTimers.GetTotalMs());
+            ImGui::Text("  %-12s  %6.2f", "GPU total", gpuTimers.GetTotalMs());
+            ImGui::Text("Objects drawn / culled:");
+            ImGui::Text("  Shadow map   %5u / %5u", drawStats.mShadow.mDrawn, drawStats.mShadow.mCulled);
+            ImGui::Text("  Scene        %5u / %5u", drawStats.mScene.mDrawn, drawStats.mScene.mCulled);
+            ImGui::Text("  Picking      %5u / %5u", drawStats.mPick.mDrawn, drawStats.mPick.mCulled);
             ImGui::Text("Frame time: %6.2f ms (%.0f fps)", cpuFrameMs, cpuFrameMs > 0 ? 1000.0 / cpuFrameMs : 0.0);
             ImGui::End();
         }
