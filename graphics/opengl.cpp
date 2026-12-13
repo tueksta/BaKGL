@@ -1,3 +1,5 @@
+#include <cstdint>
+#include <algorithm>
 #include "graphics/opengl.hpp"
 
 #include "graphics/texture.hpp"
@@ -308,27 +310,58 @@ void TextureBuffer::LoadTexturesGL(
 
     BindGL();
 
+    // Only as many layers as there are textures (was always sMaxTextures:
+    // with one high resolution override that reserved gigabytes)
+    const auto layers = std::max<std::size_t>(1, textures.size());
     glTexStorage3D(
         mTextureType,
         1,              // levels
         GL_RGBA8,       // Internal format
         maxDim, maxDim, // width,height
-        sMaxTextures     // Number of layers
+        layers          // Number of layers
     );
 
-
+    // One reusable byte buffer for the padded layer (was a new float
+    // buffer per texture, 4x the size, filled with a modulo per pixel)
+    std::vector<std::uint8_t> paddedTex(static_cast<std::size_t>(maxDim) * maxDim * 4);
+    std::vector<unsigned> wrapX(maxDim);
     unsigned index = 0;
     for (const auto& tex : textures)
     {
-        std::vector<glm::vec4> paddedTex(
-            maxDim * maxDim,
-            glm::vec4{0});
-
-        // Chuck the image in the padded sized texture
-        // GetPixel() will wrap and fill the texture
+        // Chuck the image in the padded sized texture, repeating it to
+        // fill the layer (as GetPixel() with wrapping did)
+        const unsigned w = tex.GetWidth();
+        const unsigned h = tex.GetHeight();
+        const auto& src = tex.GetTexture();
+        if (w == 0 || h == 0)
+        {
+            std::fill(paddedTex.begin(), paddedTex.end(), 0);
+            glTexSubImage3D(mTextureType, 0, 0, 0, index, maxDim, maxDim, 1,
+                GL_RGBA, GL_UNSIGNED_BYTE, paddedTex.data());
+            index++;
+            continue;
+        }
         for (unsigned x = 0; x < maxDim; x++)
-            for (unsigned y = 0; y < maxDim; y++)
-                paddedTex[x + y * maxDim] = tex.GetPixel(x, y);
+            wrapX[x] = x % w;
+        const auto ToByte = [](float v){
+            return static_cast<std::uint8_t>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f); };
+        // Convert each source row once, then copy it into every row that repeats it
+        std::vector<std::uint8_t> row(static_cast<std::size_t>(maxDim) * 4);
+        for (unsigned sy = 0; sy < std::min(h, maxDim); sy++)
+        {
+            const auto* line = &src[static_cast<std::size_t>(sy) * w];
+            for (unsigned x = 0; x < maxDim; x++)
+            {
+                const auto& c = line[wrapX[x]];
+                row[x * 4 + 0] = ToByte(c.r);
+                row[x * 4 + 1] = ToByte(c.g);
+                row[x * 4 + 2] = ToByte(c.b);
+                row[x * 4 + 3] = ToByte(c.a);
+            }
+            for (unsigned y = sy; y < maxDim; y += h)
+                std::copy(row.begin(), row.end(),
+                    paddedTex.begin() + static_cast<std::size_t>(y) * maxDim * 4);
+        }
 
         glTexSubImage3D(
             mTextureType,
@@ -336,12 +369,12 @@ void TextureBuffer::LoadTexturesGL(
             0, 0, index,       // xoffset, yoffset, zoffset
             maxDim, maxDim, 1, // width, height, depth
             GL_RGBA,           // format
-            GL_FLOAT,          // type
+            GL_UNSIGNED_BYTE,  // type
             paddedTex.data()); // pointer to data
 
         index++;
     }
-    
+
     // Doesn't actually look very good with mipmaps...
     //glGenerateMipmap(mTextureType);
     constexpr auto interpolation = GL_NEAREST;
