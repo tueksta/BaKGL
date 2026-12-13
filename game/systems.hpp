@@ -8,6 +8,7 @@
 
 #include "graphics/glm.hpp"
 #include "graphics/renderer.hpp"
+#include "graphics/spatialGrid.hpp"
 
 #include <glm/glm.hpp>
 #include <glm/gtx/intersect.hpp>
@@ -219,6 +220,11 @@ public:
     const std::vector<Renderable>& GetRenderables() const;
     const std::vector<DynamicRenderable>& GetDynamicRenderables() const;
     const std::vector<Renderable>& GetSprites() const;
+
+    // Grids over the renderables and sprites, for culling whole areas at
+    // once. Built on first use and again after objects were added or removed.
+    const Graphics::SpatialGrid& GetRenderableGrid(const Graphics::RenderData& renderData);
+    const Graphics::SpatialGrid& GetSpriteGrid(const Graphics::RenderData& renderData);
     const std::vector<Clickable>& GetClickables() const;
     const std::vector<CollisionItem>& GetBlockables() const;
     const std::vector<CollisionItem>& GetAllowables() const;
@@ -229,6 +235,8 @@ private:
     std::vector<Intersectable> mIntersectables;
     std::vector<Renderable> mRenderables;
     std::vector<Renderable> mSprites;
+    Graphics::SpatialGrid mRenderableGrid{};
+    Graphics::SpatialGrid mSpriteGrid{};
     std::vector<DynamicRenderable> mDynamicRenderables;
     std::vector<Clickable> mClickables;
     std::vector<CollisionItem> mBlockables;

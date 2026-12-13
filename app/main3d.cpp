@@ -909,13 +909,15 @@ int main(int argc, char** argv)
                 renderer.DrawDepthMap(
                     gameRunner.GetZoneRenderData(),
                     gameRunner.mSystems->GetRenderables(),
-                    lightCamera);
+                    lightCamera,
+                    &gameRunner.mSystems->GetRenderableGrid(gameRunner.GetZoneRenderData()));
                 if (!gameRunner.mGameState.GetOverheadView())
                 {
                     renderer.DrawDepthMap(
                         gameRunner.GetZoneRenderData(),
                         gameRunner.mSystems->GetSprites(),
-                        lightCamera);
+                        lightCamera,
+                        &gameRunner.mSystems->GetSpriteGrid(gameRunner.GetZoneRenderData()));
                 }
                 renderer.EndDepthMapDraw();
                 gpuTimers.End(Graphics::GpuTimers::Shadow);
@@ -964,7 +966,8 @@ int main(int argc, char** argv)
                     lightCamera,
                     GetRenderCamera(),
                     false,
-                    gameRunner.IsCombatCameraActive());
+                    gameRunner.IsCombatCameraActive(),
+                    &gameRunner.mSystems->GetRenderableGrid(gameRunner.GetZoneRenderData()));
 
                 if (!gameRunner.mGameState.GetOverheadView())
                 {
@@ -974,7 +977,9 @@ int main(int argc, char** argv)
                         light,
                         lightCamera,
                         GetRenderCamera(),
-                        true);
+                        true,
+                        false,
+                        &gameRunner.mSystems->GetSpriteGrid(gameRunner.GetZoneRenderData()));
 
                     const auto& dynamicRenderables = gameRunner.mSystems->GetDynamicRenderables();
                     for (const auto& obj : dynamicRenderables)
@@ -1048,7 +1053,9 @@ int main(int argc, char** argv)
                     gameRunner.mSystems->GetSprites(),
                     gameRunner.mSystems->GetDynamicRenderables(),
                     GetRenderCamera(),
-                    gameRunner.IsCombatCameraActive());
+                    gameRunner.IsCombatCameraActive(),
+                    &gameRunner.mSystems->GetRenderableGrid(gameRunner.GetZoneRenderData()),
+                    &gameRunner.mSystems->GetSpriteGrid(gameRunner.GetZoneRenderData()));
             }
             renderer.StartPickReadback({pointerPosX, pointerPosY});
             gpuTimers.End(Graphics::GpuTimers::Picking);

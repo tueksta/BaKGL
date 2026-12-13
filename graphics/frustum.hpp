@@ -46,6 +46,22 @@ public:
         return true;
     }
 
+    // True if the axis aligned box is at least partly inside (conservative)
+    bool IntersectsBox(const glm::vec3& lo, const glm::vec3& hi) const
+    {
+        for (const auto& p : mPlanes)
+        {
+            // The corner furthest along the plane normal
+            const auto corner = glm::vec3{
+                p.x >= 0.0f ? hi.x : lo.x,
+                p.y >= 0.0f ? hi.y : lo.y,
+                p.z >= 0.0f ? hi.z : lo.z};
+            if (glm::dot(glm::vec3{p}, corner) + p.w < 0.0f)
+                return false;
+        }
+        return true;
+    }
+
 private:
     std::array<glm::vec4, 6> mPlanes{};
 };

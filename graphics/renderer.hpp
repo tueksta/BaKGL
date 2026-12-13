@@ -9,6 +9,7 @@
 #include "graphics/opengl.hpp"
 #include "graphics/framebuffer.hpp"
 #include "graphics/frustum.hpp"
+#include "graphics/spatialGrid.hpp"
 #include "graphics/renderData.hpp"
 #include "graphics/shaderProgram.hpp"
 
@@ -141,6 +142,32 @@ class Renderer
     {
         const auto d = a - b;
         return glm::dot(d, d);
+    }
+
+    // Calls fn for every item that may be in view. With a grid built for
+    // these items only the ones in visible cells are visited, otherwise all.
+    // Items in cells out of view count as culled.
+    template <typename Items, typename Fn>
+    void ForEachCandidate(
+        const Items& items,
+        const RenderData& renderData,
+        const SpatialGrid* grid,
+        const Frustum& frustum,
+        DrawStats& stats,
+        Fn&& fn)
+    {
+        if (grid && grid->IsBuiltFor(items.size(), renderData))
+        {
+            grid->Query(frustum, mCandidates);
+            stats.mCulled += static_cast<unsigned>(items.size() - mCandidates.size());
+            for (const auto index : mCandidates)
+                fn(items[index]);
+        }
+        else
+        {
+            for (const auto& item : items)
+                fn(item);
+        }
     }
 public:
     Renderer(
@@ -394,7 +421,9 @@ public:
         const Renderables& sprites,
         const DynamicRenderables& dynamicRenderables,
         const Camera& camera,
-        bool cullFaces = false)
+        bool cullFaces = false,
+        const SpatialGrid* renderableGrid = nullptr,
+        const SpatialGrid* spriteGrid = nullptr)
     {
         renderData.Bind(GL_TEXTURE0);
 
@@ -459,10 +488,8 @@ public:
         };
 
         if (cullFaces) glEnable(GL_CULL_FACE);
-        for (const auto& item : renderables)
-        {
-            RenderItem(item, false);
-        }
+        ForEachCandidate(renderables, renderData, renderableGrid, frustum, mPickStats,
+            [&](const auto& item){ RenderItem(item, false); });
         if (cullFaces) glDisable(GL_CULL_FACE);
 
         shader = &mPickSpriteShader;
@@ -472,10 +499,8 @@ public:
         shader->SetUniform(uniforms->mEntityId, 0u);
         shader->SetUniform(uniforms->mCameraPosition_worldSpace, camera.GetNormalisedPosition());
 
-        for (const auto& item : sprites)
-        {
-            RenderItem(item, true);
-        }
+        ForEachCandidate(sprites, renderData, spriteGrid, frustum, mPickStats,
+            [&](const auto& item){ RenderItem(item, true); });
 
         const RenderData* bound = &renderData;
         for (const auto& item : dynamicRenderables)
@@ -518,7 +543,8 @@ public:
         const Camera& lightCamera,
         const Camera& camera,
         bool isSprite,
-        bool cullFaces = false)
+        bool cullFaces = false,
+        const SpatialGrid* grid = nullptr)
     {
         renderData.Bind(GL_TEXTURE0);
 
@@ -563,14 +589,14 @@ public:
 
         if (cullFaces) glEnable(GL_CULL_FACE);
 
-        for (const auto& item : renderables)
+        ForEachCandidate(renderables, renderData, grid, frustum, mSceneStats, [&](const auto& item)
         {
-            if (!item.GetVisible()) continue;
+            if (!item.GetVisible()) return;
             if (DistanceSquared(cameraPosition, item.GetLocation()) > drawDistance2
                 || !InFrustum(frustum, renderData, item))
             {
                 mSceneStats.mCulled++;
-                continue;
+                return;
             }
             mSceneStats.mDrawn++;
 
@@ -596,7 +622,7 @@ public:
                 (void*) (offset * sizeof(GLuint)),
                 offset
             );
-        }
+        });
 
         if (cullFaces) glDisable(GL_CULL_FACE);
     }
@@ -649,7 +675,8 @@ public:
     void DrawDepthMap(
         const RenderData& renderData,
         const Renderables& renderables,
-        const Camera& lightCamera)
+        const Camera& lightCamera,
+        const SpatialGrid* grid = nullptr)
     {
         renderData.Bind(GL_TEXTURE0);
 
@@ -667,14 +694,14 @@ public:
         const auto lightPosition = lightCamera.GetPosition();
         const auto drawDistance2 = static_cast<float>(mDrawDistance) * static_cast<float>(mDrawDistance);
 
-        for (const auto& item : renderables)
+        ForEachCandidate(renderables, renderData, grid, frustum, mShadowStats, [&](const auto& item)
         {
-            if (!item.GetVisible()) continue;
+            if (!item.GetVisible()) return;
             if (DistanceSquared(lightPosition, item.GetLocation()) > drawDistance2
                 || !InFrustum(frustum, renderData, item))
             {
                 mShadowStats.mCulled++;
-                continue;
+                return;
             }
             mShadowStats.mDrawn++;
 
@@ -690,7 +717,7 @@ public:
                 (void*) (offset * sizeof(GLuint)),
                 offset
             );
-        }
+        });
     }
 
     template <typename Camera>
@@ -794,6 +821,7 @@ private:
     DrawStats mShadowStats{};
     DrawStats mSceneStats{};
     DrawStats mPickStats{};
+    std::vector<std::uint32_t> mCandidates{};
     glm::uvec2 mDepthMapDims;
     FrameBuffer mDepthFB;
     TextureBuffer mDepthBuffer;
