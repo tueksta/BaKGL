@@ -160,7 +160,8 @@ inline float CloudCover(const World& world, double days)
 // The dome the clouds sit on, over a zone whose tiles span lo..hi (world
 // units, x and z): centred on the zone, its walls 2.5 times the zone's
 // half diagonal away (so even from the zone's edge they stay far), its top
-// at 0.6 times that. The clouds on top are spaced to look about as large as
+// at 0.45 times that: between a flat layer and a half sphere. The clouds
+// on top are spaced to look about as large as
 // real ones from the ground.
 struct CloudDome
 {
@@ -174,7 +175,7 @@ inline CloudDome MakeCloudDome(glm::vec2 lo, glm::vec2 hi, float cloudSize)
     const auto centre = (lo + hi) * 0.5f;
     const auto halfDiagonal = glm::length(hi - lo) * 0.5f;
     const auto across = std::max(2.5f * halfDiagonal + 2000.0f, 6000.0f);
-    const auto up = 0.6f * across;
+    const auto up = 0.45f * across;
     return CloudDome{
         glm::vec3{centre.x, 0.0f, centre.y},
         glm::vec2{across, up},

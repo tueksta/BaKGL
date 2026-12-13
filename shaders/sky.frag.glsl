@@ -170,16 +170,30 @@ float CloudDensity(vec2 xz, int detail)
 // for the lighting comes from how the density changes (nrm: x along the
 // horizon, y up).
 
-float CloudFbm(vec2 p, int octaves)
+// Value noise that repeats every `period` along x (whole numbers), so the
+// clouds around the horizon join up without a seam
+float CloudPeriodicNoise(vec2 p, float period)
+{
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    float x0 = mod(i.x, period);
+    float x1 = mod(i.x + 1.0, period);
+    return mix(mix(CloudHash(vec2(x0, i.y)), CloudHash(vec2(x1, i.y)), f.x),
+               mix(CloudHash(vec2(x0, i.y + 1.0)), CloudHash(vec2(x1, i.y + 1.0)), f.x), f.y);
+}
+
+float CloudPeriodicFbm(vec2 p, float period, int octaves)
 {
     float sum = 0.0;
     float amp = 0.5;
     float norm = 0.0;
     for (int i = 0; i < octaves; ++i)
     {
-        sum += amp * CloudValueNoise(p);
+        sum += amp * CloudPeriodicNoise(p, period);
         norm += amp;
-        p = p * 2.13 + vec2(17.1, 9.7);
+        p = p * 2.0 + vec2(0.0, 17.1);
+        period *= 2.0;
         amp *= 0.5;
     }
     return sum / norm;
@@ -210,10 +224,12 @@ float SideCloudField(float x, float y, float period, float seed, float cover)
         }
     }
     if (envelope <= -0.6) return -1.0;
-    // Fractal billows, slightly swirled
-    vec2 q = vec2(x, y) * 1.9 + seed;
-    q += 0.4 * vec2(CloudValueNoise(q * 0.6), CloudValueNoise(q * 0.6 + 4.1));
-    float detail = CloudFbm(q, 5);
+    // Fractal billows, slightly swirled; repeating once around the horizon
+    float qPeriod = period * cellW * 2.0;
+    vec2 q = vec2(x * 2.0, y * 2.0 + seed);
+    q += 0.8 * vec2(CloudPeriodicNoise(q * 0.5, qPeriod * 0.5),
+                    CloudPeriodicNoise(q * 0.5 + vec2(0.0, 4.1), qPeriod * 0.5));
+    float detail = CloudPeriodicFbm(q, qPeriod, 5);
     return envelope + 1.3 * (detail - 0.5);
 }
 
@@ -242,14 +258,14 @@ float SideCloudRow(float az, float e, float base, float size, float seed, out ve
     return smoothstep(0.0, 0.3, f) * smoothstep(-0.05, 0.08, y);
 }
 
-float SideClouds(float az, float e, out vec2 nrm, out float thick)
+float SideClouds(float az, float e, float rim, out vec2 nrm, out float thick)
 {
     // Three rows: far, middle, near; nearer rows in front of farther ones
     vec2 n0, n1, n2;
     float t0, t1, t2;
-    float d0 = SideCloudRow(az, e, radians(1.0), radians(1.8), 11.0, n0, t0);
-    float d1 = SideCloudRow(az + 0.37, e, radians(3.0), radians(3.0), 23.0, n1, t1);
-    float d2 = SideCloudRow(az + 1.13, e, radians(7.0), radians(4.8), 37.0, n2, t2);
+    float d0 = SideCloudRow(az, e, rim + radians(0.6), radians(1.8), 11.0, n0, t0);
+    float d1 = SideCloudRow(az + 0.37, e, rim + radians(2.5), radians(3.0), 23.0, n1, t1);
+    float d2 = SideCloudRow(az + 1.13, e, rim + radians(6.0), radians(4.8), 37.0, n2, t2);
     float density = d2;
     nrm = n2 * d2;
     thick = t2 * d2;
@@ -545,10 +561,9 @@ void main()
                 float thick = smoothstep(0.05, 0.8, field);
                 vec2 towardsSun = sun.xz / max(sun.y, 0.15);
                 float sunSide = smoothstep(0.05, 0.8, CloudField(at + towardsSun * cloudScale * 0.04, 3));
-                float shade = mix(1.0, 0.62, thick) * (1.0 - 0.25 * sunSide)
-                    // billows inside the cloud
-                    * (0.82 + 0.36 * CloudValueNoise((at + cloudOffset) / cloudScale * 14.0)
-                        * thick + 0.18 * (1.0 - thick));
+                float shade = mix(1.0, 0.8, thick) * (1.0 - 0.2 * sunSide)
+                    // gentle billows inside the cloud
+                    * (0.93 + 0.14 * CloudValueNoise((at + cloudOffset) / cloudScale * 8.0) * thick);
                 // Thin edges glow when you look towards the sun
                 float silver = 1.0 + 2.5 * pow(max(cosAngle, 0.0), 6.0) * pow(1.0 - thick, 2.0);
                 vec3 top = sunLight * day * shade * silver * 0.75 + skyLight * 0.3;
@@ -560,7 +575,10 @@ void main()
         {
             vec2 nrm;
             float thick;
-            float sideDensity = SideClouds(az, e, nrm, thick);
+            // The dome stops above the ground (its lower edge at a tenth of
+            // its height): the lowest clouds sit just above that edge
+            float rim = atan(0.1 * domeRadii.y, domeRadii.x * 0.995);
+            float sideDensity = SideClouds(az, e, rim, nrm, thick);
             if (sideDensity > 0.0)
             {
                 // Light the cloud surface: x along the horizon, y up, z
@@ -576,7 +594,7 @@ void main()
                 float rim = pow(1.0 - thick, 3.0) * behind * behind * 3.0;
                 lambert *= 1.0 - 0.7 * behind;
                 // Thick middles of clouds are greyer
-                lambert *= mix(1.0, 0.75, thick);
+                lambert *= mix(1.0, 0.85, thick);
                 // Undersides greyer than the sunlit tops
                 float underside = mix(0.65, 1.0, smoothstep(-0.6, 0.4, nrm.y));
                 vec3 side = (sunLight * day * (0.25 + 0.75 * lambert + rim) * 0.8 + skyLight * 0.3)
