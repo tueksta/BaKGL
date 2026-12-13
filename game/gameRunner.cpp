@@ -1360,14 +1360,32 @@ bool GameRunner::IsWithinReach(BAK::EntityIndex entityId, const ClickableEntity&
     static constexpr auto sMaxReach = 4800.0f;
     assert(clickable.mContainer);
 
-    // Combatants (living or dead) are where their actor is drawn (game
-    // x, y = GL x, -z). Their containers may have no position at all, or
-    // one relative to the tile. Other containers know where they are.
+    // Measured to where the object is drawn (game x, y = GL x, -z):
+    // combatants (living or dead) by their actor, world objects by their
+    // renderable. Container positions are only a fallback: combatants'
+    // containers may have none, and objects without a container of their
+    // own share the null container at 0, 0.
+    const auto FindLocation = [&](const auto& renderables) -> std::optional<glm::vec3>
+    {
+        const auto it = std::find_if(renderables.begin(), renderables.end(),
+            [&](const auto& r){ return r.GetId() == entityId; });
+        if (it == renderables.end()) return std::nullopt;
+        return it->GetLocation();
+    };
+
     auto objectPos = glm::vec2{};
     const auto& header = clickable.mContainer->GetHeader();
     if (const auto* actor = mWorldActorStore.GetActor(entityId))
     {
         objectPos = glm::vec2{actor->mLocation.x, -actor->mLocation.z};
+    }
+    else if (const auto location = FindLocation(mSystems->GetRenderables()))
+    {
+        objectPos = glm::vec2{location->x, -location->z};
+    }
+    else if (const auto location = FindLocation(mSystems->GetSprites()))
+    {
+        objectPos = glm::vec2{location->x, -location->z};
     }
     else if (header.HasPosition())
     {
