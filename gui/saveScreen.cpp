@@ -133,6 +133,8 @@ SaveScreen::SaveScreen(
     mNeedRefresh{false},
     mLogger{Logging::LogState::GetLogger("Gui::SaveScreen")}
 {
+    // Make sure there is a save folder from the start (bookmarks need one)
+    EnsureSaveDirectory();
     mDirectoryLabel.SetText(mFont, "Directories");
     mFilesLabel.SetText(mFont, "Games");
     mRestoreLabel.SetText(mFont, "#Restore Game");
@@ -289,13 +291,27 @@ void SaveScreen::SaveGame(bool isBookmark)
 
 bool SaveScreen::CanSaveBookmark() const
 {
-    return mSelectedDirectory.has_value();
+    // A save folder always exists (created at start if missing), so a
+    // bookmark can be saved from the first moment in the game
+    return true;
+}
+
+void SaveScreen::EnsureSaveDirectory()
+{
+    mSaveManager.RefreshSaves();
+    mSaveManager.EnsureDefaultDirectory();
+    const auto count = mSaveManager.GetSaves().size();
+    if (count > 0 && (!mSelectedDirectory || *mSelectedDirectory >= count))
+    {
+        mSelectedDirectory = 0;
+        mSelectedSave.reset();
+    }
 }
 
 const BAK::SaveFile& SaveScreen::SaveBookmark()
 {
-    mSaveManager.RefreshSaves();
-    const auto& dirName = mSaveManager.GetSaves().at(*mSelectedDirectory).mName;
+    EnsureSaveDirectory();
+    const auto dirName = mSaveManager.GetSaves().at(*mSelectedDirectory).mName;
     return mSaveManager.MakeSave(dirName, "Bookmark", true);
 }
 

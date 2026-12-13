@@ -152,7 +152,7 @@ const SaveFile& SaveManager::MakeSave(
         if (directory.mSaves.size() > 0
             && directory.mSaves.begin()->GetFilename() == "SAVE00.GAM")
         {
-            mLogger.Debug() << __FUNCTION__ << " Found existing bookmark: " << *it << std::endl;
+            mLogger.Debug() << __FUNCTION__ << " Found existing bookmark: " << directory << std::endl;
         }
         else
         {

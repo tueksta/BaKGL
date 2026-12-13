@@ -213,7 +213,10 @@ bool GuiManager::LoadBookmark()
 
 void GuiManager::SaveBookmark()
 {
-    mGameState.Save(mMainMenu.SaveBookmark());
+    // Copy: the returned entry lives in the save manager's list, which is
+    // rebuilt whenever saves are refreshed
+    const auto saveFile = BAK::SaveFile{mMainMenu.SaveBookmark()};
+    mGameState.Save(saveFile);
 }
 
 void GuiManager::SetZoneLoader(BAK::IZoneLoader* zoneLoader)
