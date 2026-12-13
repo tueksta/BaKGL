@@ -15,6 +15,8 @@
 
 #include <glm/glm.hpp>
 
+#include <cmath>
+
 namespace Gui {
 
 ContentsScreen::ContentsScreen(
@@ -69,8 +71,10 @@ ContentsScreen::ContentsScreen(
     BAK::TextureFactory::AddScreenToTextureStore(screen, sUnlockedChapters, "CONTENTS.PAL");
     const auto source = screen.GetTexture(0);
 
-    // The layout is in native 320x200 pixels; a high resolution override
-    // (overrides/CONTENTS.PNG) is larger, so scale the cut-outs to it.
+    // Cut each chapter's picture out of CONTENTS at its layout position.
+    // Textures are stored upside down for OpenGL, so the layout row y
+    // (top down) becomes texture row height - (y + h). The layout is in
+    // native 320x200 pixels; a high resolution override is scaled to it.
     const auto scale = glm::vec2{
         static_cast<float>(source.GetWidth()) / BAK::gNativeScreenWidth,
         static_cast<float>(source.GetHeight()) / BAK::gNativeScreenHeight};
@@ -78,11 +82,13 @@ ContentsScreen::ContentsScreen(
     auto textures = Graphics::TextureStore{};
     for (unsigned i = 0; i < 9; i++)
     {
-        // Why this offset... ?
-        const auto pos = glm::ivec2{
-            (mLayout.GetWidgetLocation(i) + glm::vec2{0, 17}) * scale};
+        const auto loc = mLayout.GetWidgetLocation(i);
         const auto nativeDims = glm::uvec2{mLayout.GetWidgetDimensions(i)};
         const auto dims = glm::uvec2{glm::vec2{nativeDims} * scale};
+        const auto pos = glm::ivec2{
+            static_cast<int>(std::lround(loc.x * scale.x)),
+            static_cast<int>(source.GetHeight())
+                - static_cast<int>(std::lround((loc.y + nativeDims.y) * scale.y))};
         auto region = Graphics::Texture{dims.x, dims.y, nativeDims.x, nativeDims.y};
         for (unsigned x = 0; x < dims.x; x++)
             for (unsigned y = 0; y < dims.y; y++)
@@ -149,7 +155,7 @@ void ContentsScreen::AddChildren()
             },
             ImageTag{},
             mSpriteSheet->mSpriteSheet,
-            Graphics::TextureIndex{8 - i},
+            Graphics::TextureIndex{i},
             mLayout.GetWidgetLocation(i),
             mLayout.GetWidgetDimensions(i),
             false);
