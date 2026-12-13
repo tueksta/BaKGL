@@ -1,5 +1,7 @@
 #include "gui/saveScreen.hpp"
 
+#include <algorithm>
+
 #include "bak/saveManager.hpp"
 
 #include "gui/backgrounds.hpp"
@@ -215,32 +217,59 @@ void SaveScreen::RemoveDirectory()
         return;
 
     mSaveManager.RemoveDirectory(*mSelectedDirectory);
-    if (*mSelectedDirectory > 0)
+    const auto& dirs = mSaveManager.GetSaves();
+    if (dirs.empty())
     {
-        (*mSelectedDirectory)--;
+        // Nothing left to select
+        mSelectedDirectory.reset();
+        mSelectedSave.reset();
+        mDirectorySaveInput.SetText("");
+        mFileSaveInput.SetText("");
+    }
+    else
+    {
+        if (*mSelectedDirectory > 0)
+        {
+            (*mSelectedDirectory)--;
+        }
+        *mSelectedDirectory = std::min(*mSelectedDirectory, dirs.size() - 1);
+        const auto& dir = dirs.at(*mSelectedDirectory);
+        mDirectorySaveInput.SetText(dir.mName);
+        if (dir.mSaves.empty())
+        {
+            mSelectedSave.reset();
+            mFileSaveInput.SetText("");
+        }
+        else
+        {
+            mSelectedSave = 0;
+            mFileSaveInput.SetText(dir.mSaves.front().mName);
+        }
     }
     RefreshGui();
 }
 
 void SaveScreen::RemoveFile()
 {
-    if (!mSelectedSave)
+    if (!mSelectedSave || !mSelectedDirectory)
         return;
 
-    assert(mSelectedDirectory);
-
-    // Disable remove file button when no saves in selected dir
     mSaveManager.RemoveSave(*mSelectedDirectory, *mSelectedSave);
+    const auto& saves = mSaveManager.GetSaves().at(*mSelectedDirectory).mSaves;
+    if (saves.empty())
+    {
+        // Last save in this directory: remove the directory too
+        mSelectedSave.reset();
+        RemoveDirectory();
+        return;
+    }
+
     if (*mSelectedSave > 0)
     {
         (*mSelectedSave)--;
-        mFileSaveInput.SetText(mSaveManager.GetSaves().at(*mSelectedDirectory).mSaves.front().mName);
-
     }
-    if (mSaveManager.GetSaves().at(*mSelectedDirectory).mSaves.size() == 0)
-    {
-        RemoveDirectory();
-    }
+    *mSelectedSave = std::min(*mSelectedSave, saves.size() - 1);
+    mFileSaveInput.SetText(saves.at(*mSelectedSave).mName);
     RefreshGui();
 }
 
