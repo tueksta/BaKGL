@@ -86,6 +86,8 @@ public:
     void EnterMainMenu(bool gameRunning) override;
     // At launch: open the main menu and load the most recent save, if any
     void EnterMainMenuAndResume();
+    // After the last chapter: credits, then the start screen
+    void ShowCredits();
     void PartyDied(BAK::Target dialog) override;
 
     void TeleportToGDS(

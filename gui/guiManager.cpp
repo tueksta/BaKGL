@@ -308,6 +308,18 @@ void GuiManager::EnterMainMenuAndResume()
     });
 }
 
+void GuiManager::ShowCredits()
+{
+    DoFade(1.0, [this]{
+        if (mScreenStack.HasChildren())
+        {
+            auto checkMainView = PopScreen();
+        }
+        PushScreen(&mMainMenu);
+        mMainMenu.ShowCredits();
+    });
+}
+
 void GuiManager::EnterMainMenu(bool gameRunning)
 {
     DoFade(1.0, [this, gameRunning]{
@@ -458,6 +470,20 @@ void GuiManager::DialogFinished(const std::optional<BAK::ChoiceIndex>& choice)
 void GuiManager::DoChapterTransition()
 {
     auto actions = BAK::CutsceneList::GetFinishScene(mGameState.GetChapter());
+
+    // Chapter 9 is the last one: its closing scenes are the epilogue.
+    // There is no chapter 10 to start (no CHAPTER10.ADS, no CHAP10.DAT),
+    // so show the credits and then go back to the start screen.
+    if (mGameState.GetChapter() == BAK::Chapter{9})
+    {
+        PlayCutscene(actions, [this]{
+            while (!mGdsScenes.empty())
+                RemoveGDSScene();
+            ShowCredits();
+        });
+        return;
+    }
+
     const auto nextChapter = BAK::Chapter(mGameState.GetChapter().mValue + 1);
     for (const auto& action : BAK::CutsceneList::GetStartScene(nextChapter))
     {

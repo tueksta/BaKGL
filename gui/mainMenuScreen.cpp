@@ -161,7 +161,29 @@ void MainMenuScreen::UpdateRestoreButton()
 
 [[nodiscard]] bool MainMenuScreen::OnMouseEvent(const MouseEvent& event)
 {
+    if (mState == State::Credits)
+    {
+        const auto shownFor = std::chrono::duration<double>(
+            std::chrono::steady_clock::now() - mCreditsShown).count();
+        if (std::holds_alternative<LeftMousePress>(event)
+            && shownFor >= sCreditsMinSeconds)
+        {
+            BackToMainMenu();
+        }
+        return true;
+    }
     return Widget::OnMouseEvent(event) || true;
+}
+
+void MainMenuScreen::ShowCredits()
+{
+    mGameRunning = false;
+    mCurrentChapter = std::nullopt;
+    mState = State::Credits;
+    mCreditsShown = std::chrono::steady_clock::now();
+    UpdateRestoreButton();
+    AddChildren();
+    AudioA::GetAudioManager().ChangeMusicTrack(AudioA::MusicIndex{sMainMenuSong});
 }
 
 void MainMenuScreen::ShowPreferences()
@@ -288,6 +310,9 @@ void MainMenuScreen::AddChildren()
         case State::Save:
             AddSave();
             break;
+        case State::Credits:
+            AddCredits();
+            break;
     }
 }
 
@@ -341,6 +366,12 @@ void MainMenuScreen::AddSave()
     AddChildBack(&mSaveScreen);
 }
 
+void MainMenuScreen::AddCredits()
+{
+    mFrame.SetTexture(mBackgrounds.GetScreen(sBackgroundCredits));
+    AddChildBack(&mFrame);
+}
+
 // Escape goes back one level: from a sub screen to the options menu,
 // from the options menu back into the running game
 bool MainMenuScreen::OnKeyEvent(const KeyEvent& event)
@@ -359,6 +390,8 @@ bool MainMenuScreen::OnKeyEvent(const KeyEvent& event)
         case State::Save: [[fallthrough]];
         case State::Contents:
             BackToMainMenu();
+            break;
+        case State::Credits:
             break;
         }
         return true;
