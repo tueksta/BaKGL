@@ -23,6 +23,7 @@ out vec4 vertexColor;
 out vec3 uvCoords;
 out float texBlend;
 out float DistanceFromCamera;
+out vec3 WorldPosition;
 
 uniform mat4 MVP;
 uniform mat4 V;
@@ -50,6 +51,7 @@ void main() {
     gl_Position = MVP * billboardPosition;
 
     Position_lightSpace = (lightSpaceMatrix * vec4(vertexPosition_worldspace, 1.0)).xyz;
+    WorldPosition = vertexPosition_worldspace;
 
     vec3 vertexPosition_cameraspace = (V * M * vec4(vertexPosition_modelspace, 1.0)).xyz;
     EyeDirection_cameraspace = normalize(vec3(0, 0, 0) - vertexPosition_cameraspace);

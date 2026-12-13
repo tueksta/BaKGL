@@ -51,6 +51,14 @@ struct World
     float mAmbientScale;        // < 1: darker shadows, harsher light
     float mHeatShimmer;         // at noon
     bool mUsePaletteTint;       // tint the sky by the zone palette
+    // Clouds: average cover (0 clear, 1 nearly overcast), how much it changes
+    // from day to day, spacing and height of the cloud layer (world units)
+    // and the wind (world units per second, +x = east)
+    float mCloudCover{0.0f};
+    float mCloudVariation{0.0f};
+    float mCloudScale{500.0f};
+    float mCloudHeight{220.0f};
+    glm::vec2 mWind{0.0f};
 };
 
 inline const World& Midkemia()
@@ -79,7 +87,13 @@ inline const World& Midkemia()
         .mDaylightTint = {1.0f, 1.0f, 1.0f},
         .mAmbientScale = 1.0f,
         .mHeatShimmer = 0.0f,
-        .mUsePaletteTint = true};
+        .mUsePaletteTint = true,
+        .mCloudCover = 0.4f,
+        .mCloudVariation = 0.3f,
+        .mCloudScale = 500.0f,
+        .mCloudHeight = 220.0f,
+        // From the west, a little from the south
+        .mWind = {2.0f, -0.6f}};
     return world;
 }
 
@@ -118,8 +132,32 @@ inline const World& Timirianya()
         .mDaylightTint = {0.92f, 0.97f, 1.12f},
         .mAmbientScale = 0.8f,
         .mHeatShimmer = 1.0f,
-        .mUsePaletteTint = false};
+        .mUsePaletteTint = false,
+        // Fewer clouds under the hot sun (tune against the chapter 8 painting)
+        .mCloudCover = 0.3f,
+        .mCloudVariation = 0.2f,
+        .mCloudScale = 600.0f,
+        .mCloudHeight = 260.0f,
+        .mWind = {-1.5f, 1.0f}};
     return world;
+}
+
+// Cloud cover on a given (fractional) game day: the world's average plus a
+// smooth change from day to day, so some days are clear and some cloudy
+inline float CloudCover(const World& world, double days)
+{
+    const auto hash = [](double n){
+        const auto x = std::sin(n * 127.1 + 311.7) * 43758.5453;
+        return static_cast<float>(x - std::floor(x));
+    };
+    const auto t = days * 0.8;
+    const auto i = std::floor(t);
+    auto f = static_cast<float>(t - i);
+    f = f * f * (3.0f - 2.0f * f);
+    const auto noise = hash(i) + (hash(i + 1.0) - hash(i)) * f;
+    return std::clamp(
+        world.mCloudCover + world.mCloudVariation * (noise * 2.0f - 1.0f),
+        0.0f, 1.0f);
 }
 
 inline const World& ForZone(unsigned zoneNumber)

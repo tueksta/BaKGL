@@ -887,6 +887,17 @@ int main(int argc, char** argv)
                 * glm::smoothstep(0.3f, 0.7f, skySunDirection.y);
             light.mTime = static_cast<float>(glfwGetTime());
 
+            // Clouds: the cover changes from day to day, the wind moves them.
+            // Their shadows fade out with the sun and are off at night and
+            // underground.
+            light.mCloudCover = Celestial::CloudCover(world, days);
+            light.mCloudOffset = -world.mWind * light.mTime;
+            light.mCloudScale = world.mCloudScale;
+            light.mCloudHeight = world.mCloudHeight;
+            light.mCloudShadow = isNight || gameRunner.mGameState.IsUnderground()
+                ? 0.0f
+                : glm::smoothstep(0.05f, 0.25f, skySunDirection.y);
+
             light.mSpecularColor = isNight ? glm::vec3{0} : ambient * glm::vec3{
                 1.,
                 std::sin(beginDay * (twoPi / (57600 * 2))),
@@ -954,7 +965,11 @@ int main(int argc, char** argv)
                     .mCoronaColor = world.mCoronaColor,
                     .mCompanionDirection = companionDirection,
                     .mCompanionRadius = world.mCompanionRadius,
-                    .mCompanionColor = world.mCompanionColor});
+                    .mCompanionColor = world.mCompanionColor,
+                    .mCloudCover = light.mCloudCover,
+                    .mCloudOffset = light.mCloudOffset,
+                    .mCloudScale = light.mCloudScale,
+                    .mCloudHeight = light.mCloudHeight});
             }
 
             if (gameRunner.GetClipDisplayMode() != Game::ClipDisplayMode::OnlyClips)

@@ -24,6 +24,7 @@ out vec4 vertexColor;
 out vec3 uvCoords;
 out float texBlend;
 out float DistanceFromCamera;
+out vec3 WorldPosition;
 
 // Values that stay constant for the whole mesh.
 uniform mat4 MVP;
@@ -42,6 +43,7 @@ void main(){
 	// Position of the vertex, in worldspace : M * position
 	vec3 Position_worldspace = (M * vec4(vertexPosition_modelspace, 1)).xyz;
     Position_lightSpace = (lightSpaceMatrix * vec4(Position_worldspace, 1.0)).xyz;
+    WorldPosition = Position_worldspace;
 	
 	// Vector that goes from the vertex to the camera, in camera space.
 	// In camera space, the camera is at the origin (0,0,0).

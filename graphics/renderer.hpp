@@ -41,6 +41,13 @@ struct Light
     // Heat shimmer on distant geometry, 0 = none; time in seconds drives it
     float mHeatShimmer{0.0f};
     float mTime{0.0f};
+    // Cloud layer (see the cloud block in the shaders) and how strongly its
+    // shadows dim the land, 0 = none
+    float mCloudCover{0.0f};
+    glm::vec2 mCloudOffset{0.0f};
+    float mCloudScale{500.0f};
+    float mCloudHeight{220.0f};
+    float mCloudShadow{0.0f};
 };
 
 struct PickShaderUniforms
@@ -71,6 +78,11 @@ struct WorldShaderUniforms
     GLuint mInstanceColor;
     GLuint mHeatShimmer;
     GLuint mTime;
+    GLuint mCloudCover;
+    GLuint mCloudOffset;
+    GLuint mCloudScale;
+    GLuint mCloudHeight;
+    GLuint mCloudShadow;
 };
 
 struct Text3DShaderUniforms
@@ -201,7 +213,12 @@ public:
             mModelShader.GetUniformLocation("useInstanceColor"),
             mModelShader.GetUniformLocation("instanceColor"),
             mModelShader.GetUniformLocation("heatShimmer"),
-            mModelShader.GetUniformLocation("time")
+            mModelShader.GetUniformLocation("time"),
+            mModelShader.GetUniformLocation("cloudCover"),
+            mModelShader.GetUniformLocation("cloudOffset"),
+            mModelShader.GetUniformLocation("cloudScale"),
+            mModelShader.GetUniformLocation("cloudHeight"),
+            mModelShader.GetUniformLocation("cloudShadow")
         },
         mSpriteShader{std::invoke([]{
             auto shader = ShaderProgram{
@@ -226,7 +243,12 @@ public:
             mSpriteShader.GetUniformLocation("useInstanceColor"),
             mSpriteShader.GetUniformLocation("instanceColor"),
             mSpriteShader.GetUniformLocation("heatShimmer"),
-            mSpriteShader.GetUniformLocation("time")
+            mSpriteShader.GetUniformLocation("time"),
+            mSpriteShader.GetUniformLocation("cloudCover"),
+            mSpriteShader.GetUniformLocation("cloudOffset"),
+            mSpriteShader.GetUniformLocation("cloudScale"),
+            mSpriteShader.GetUniformLocation("cloudHeight"),
+            mSpriteShader.GetUniformLocation("cloudShadow")
         },
         mPickShader{std::invoke([]{
             auto shader = ShaderProgram{
@@ -356,6 +378,10 @@ public:
         glm::vec3 mCompanionDirection;
         float mCompanionRadius;     // 0 = no companion star
         glm::vec3 mCompanionColor;
+        float mCloudCover{0.0f};
+        glm::vec2 mCloudOffset{0.0f};
+        float mCloudScale{500.0f};
+        float mCloudHeight{220.0f};
     };
 
     // Sky behind everything. Call after clearing, before the scene.
@@ -388,6 +414,10 @@ public:
         mSkyShader.SetUniform(U("companionDirection"), sky.mCompanionDirection);
         mSkyShader.SetUniform(U("companionRadius"), Float{sky.mCompanionRadius});
         mSkyShader.SetUniform(U("companionColor"), sky.mCompanionColor);
+        mSkyShader.SetUniform(U("cloudCover"), Float{sky.mCloudCover});
+        mSkyShader.SetUniform(U("cloudOffset"), sky.mCloudOffset);
+        mSkyShader.SetUniform(U("cloudScale"), Float{sky.mCloudScale});
+        mSkyShader.SetUniform(U("cloudHeight"), Float{sky.mCloudHeight});
         mSkyShader.SetUniform(U("moonLight"), Float{sky.mMoonLight});
         mSkyShader.SetUniform(U("skyAngle"), Float{sky.mSkyAngle});
         const auto count = std::min<std::size_t>(sky.mBodies.size(), 6);
@@ -562,6 +592,11 @@ public:
         shader.SetUniform(uniforms.mFogColor, light.mFogColor);
         shader.SetUniform(uniforms.mHeatShimmer, Float{light.mHeatShimmer});
         shader.SetUniform(uniforms.mTime, Float{light.mTime});
+        shader.SetUniform(uniforms.mCloudCover, Float{light.mCloudCover});
+        shader.SetUniform(uniforms.mCloudOffset, light.mCloudOffset);
+        shader.SetUniform(uniforms.mCloudScale, Float{light.mCloudScale});
+        shader.SetUniform(uniforms.mCloudHeight, Float{light.mCloudHeight});
+        shader.SetUniform(uniforms.mCloudShadow, Float{light.mCloudShadow});
 
         shader.SetUniform(uniforms.mLightDirection, light.mDirection);
         shader.SetUniform(uniforms.mLightAmbientColor, light.mAmbientColor);

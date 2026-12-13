@@ -29,6 +29,91 @@ uniform sampler2DShadow shadowMap;
 uniform mat4 lightSpaceMatrix;
 uniform int useInstanceColor;
 uniform vec4 instanceColor;
+in vec3 WorldPosition;
+
+// ---- Clouds: the same field in sky.frag, directional.frag and sprite.frag
+// (keep the three copies the same). A layer of soft round blobs (several puffs
+// per cell of a grid, ragged at the edges by noise) at cloudHeight, drifting
+// with the wind. cloudCover 0 = clear sky, 1 = nearly overcast.
+uniform float cloudCover;
+uniform vec2 cloudOffset;   // wind drift, world units
+uniform float cloudScale;   // spacing of the clouds, world units
+uniform float cloudHeight;  // world units
+
+float CloudHash(vec2 p)
+{
+    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+vec2 CloudHash2(vec2 p)
+{
+    return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453);
+}
+
+float CloudValueNoise(vec2 p)
+{
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(CloudHash(i), CloudHash(i + vec2(1, 0)), f.x),
+               mix(CloudHash(i + vec2(0, 1)), CloudHash(i + vec2(1, 1)), f.x), f.y);
+}
+
+// 0 = no cloud, 1 = thick cloud, at a point of the cloud layer (world x, z).
+// detail: octaves of edge noise (more = finer ragged edges)
+float CloudDensity(vec2 xz, int detail)
+{
+    if (cloudCover <= 0.0) return 0.0;
+    float cover = clamp(cloudCover, 0.0, 1.0);
+    vec2 p = (xz + cloudOffset) / cloudScale;
+
+    // Puffs: each grid cell may hold a cloud of three overlapping puffs
+    vec2 cell = floor(p);
+    float blob = 0.0;
+    for (int y = -1; y <= 1; ++y)
+    for (int x = -1; x <= 1; ++x)
+    {
+        vec2 c = cell + vec2(x, y);
+        vec2 h = CloudHash2(c);
+        if (CloudHash(c + 71.3) > 0.25 + 0.75 * cover) continue;
+        vec2 centre = c + 0.25 + 0.5 * h;
+        float size = mix(0.18, 0.34, h.x) * mix(0.8, 1.35, cover);
+        for (int k = 0; k < 5; ++k)
+        {
+            vec2 hk = CloudHash2(c + float(k) * 13.1 + 5.7) - 0.5;
+            vec2 puff = centre + hk * vec2(2.2, 1.4) * size * float(k > 0);
+            float r = size * (k == 0 ? 1.0 : 0.45 + 0.6 * (hk.y + 0.5));
+            blob = max(blob, 1.0 - length(p - puff) / r);
+        }
+    }
+
+    if (blob < -0.25) return 0.0;
+
+    // Lumpy, soft edges
+    vec2 q = p * 4.3;
+    float edge = 0.0;
+    float amp = 0.5;
+    for (int i = 0; i < detail; ++i)
+    {
+        edge += amp * (CloudValueNoise(q) - 0.5);
+        q = q * 2.07 + vec2(13.7, 7.3);
+        amp *= 0.5;
+    }
+    // (the edge noise only roughens the puffs, it adds no wisps between them)
+    return smoothstep(0.0, 0.4, blob + 0.6 * edge) * smoothstep(-0.15, 0.0, blob);
+}
+// ---- end of clouds
+
+uniform float cloudShadow;  // 0 = no cloud shadows (night, underground)
+
+// How much a cloud covers the sun at this point of the ground, 0 to 1
+float CloudShadowAt(vec3 worldPosition)
+{
+    vec3 toSun = -normalize(light.mDirection);
+    if (cloudShadow <= 0.0 || toSun.y < 0.05) return 0.0;
+    vec2 at = worldPosition.xz + toSun.xz * (cloudHeight - worldPosition.y) / toSun.y;
+    return cloudShadow * CloudDensity(at, 1);
+}
 
 float ShadowCalculation(vec4 fragPosLightSpace)
 {
@@ -112,9 +197,12 @@ void main()
 
     float shadow = ShadowCalculation(vec4(Position_lightSpace, 1));
 
+    // Clouds passing in front of the sun dim the direct light
+    float cloudShade = 1.0 - 0.7 * CloudShadowAt(WorldPosition);
+
     vec3 litColor
         = materialAmbientColor * light.mAmbientColor
-        + (1 - shadow) 
+        + (1 - shadow) * cloudShade
             * (cosTheta * diffuseColor * light.mDiffuseColor
             + pow(cosAlpha, 4) * materialSpecularColor * light.mSpecularColor);
     

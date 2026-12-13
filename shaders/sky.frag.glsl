@@ -59,6 +59,79 @@ uniform float skyAngle;
 // Light from moons and planets on the sky, 0 to about 2
 uniform float moonLight;
 
+// ---- Clouds: the same field in sky.frag, directional.frag and sprite.frag
+// (keep the three copies the same). A layer of soft round blobs (several puffs
+// per cell of a grid, ragged at the edges by noise) at cloudHeight, drifting
+// with the wind. cloudCover 0 = clear sky, 1 = nearly overcast.
+uniform float cloudCover;
+uniform vec2 cloudOffset;   // wind drift, world units
+uniform float cloudScale;   // spacing of the clouds, world units
+uniform float cloudHeight;  // world units
+
+float CloudHash(vec2 p)
+{
+    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+vec2 CloudHash2(vec2 p)
+{
+    return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453);
+}
+
+float CloudValueNoise(vec2 p)
+{
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(CloudHash(i), CloudHash(i + vec2(1, 0)), f.x),
+               mix(CloudHash(i + vec2(0, 1)), CloudHash(i + vec2(1, 1)), f.x), f.y);
+}
+
+// 0 = no cloud, 1 = thick cloud, at a point of the cloud layer (world x, z).
+// detail: octaves of edge noise (more = finer ragged edges)
+float CloudDensity(vec2 xz, int detail)
+{
+    if (cloudCover <= 0.0) return 0.0;
+    float cover = clamp(cloudCover, 0.0, 1.0);
+    vec2 p = (xz + cloudOffset) / cloudScale;
+
+    // Puffs: each grid cell may hold a cloud of three overlapping puffs
+    vec2 cell = floor(p);
+    float blob = 0.0;
+    for (int y = -1; y <= 1; ++y)
+    for (int x = -1; x <= 1; ++x)
+    {
+        vec2 c = cell + vec2(x, y);
+        vec2 h = CloudHash2(c);
+        if (CloudHash(c + 71.3) > 0.25 + 0.75 * cover) continue;
+        vec2 centre = c + 0.25 + 0.5 * h;
+        float size = mix(0.18, 0.34, h.x) * mix(0.8, 1.35, cover);
+        for (int k = 0; k < 5; ++k)
+        {
+            vec2 hk = CloudHash2(c + float(k) * 13.1 + 5.7) - 0.5;
+            vec2 puff = centre + hk * vec2(2.2, 1.4) * size * float(k > 0);
+            float r = size * (k == 0 ? 1.0 : 0.45 + 0.6 * (hk.y + 0.5));
+            blob = max(blob, 1.0 - length(p - puff) / r);
+        }
+    }
+
+    if (blob < -0.25) return 0.0;
+
+    // Lumpy, soft edges
+    vec2 q = p * 4.3;
+    float edge = 0.0;
+    float amp = 0.5;
+    for (int i = 0; i < detail; ++i)
+    {
+        edge += amp * (CloudValueNoise(q) - 0.5);
+        q = q * 2.07 + vec2(13.7, 7.3);
+        amp *= 0.5;
+    }
+    // (the edge noise only roughens the puffs, it adds no wisps between them)
+    return smoothstep(0.0, 0.4, blob + 0.6 * edge) * smoothstep(-0.15, 0.0, blob);
+}
+// ---- end of clouds
+
 const float exposure = 6.5;
 
 // Relative amount of air along a direction: 1 straight up, about 29 at the
@@ -308,6 +381,42 @@ void main()
         vec3 surface = BodySurface(uv, bodyColor[i], bodyStyle[i], float(i) * 17.3);
         vec3 body = surface * (0.04 + 0.96 * lit);
         sky = mix(sky, max(sky, body), disc * visibility);
+    }
+
+    // Clouds, in front of everything in the sky (sun, moons and stars)
+    if (cloudCover > 0.0 && ray.y > 0.0)
+    {
+        float t = max(cloudHeight - cameraPosition.y, 1.0) / ray.y;
+        vec2 at = cameraPosition.xz + ray.xz * t;
+        float density = CloudDensity(at, 4);
+        if (density > 0.0)
+        {
+            // Thicker towards the sun: that side of a cloud is darker
+            vec2 towardsSun = sun.xz / max(sun.y, 0.15);
+            float thickness = CloudDensity(at + towardsSun * cloudScale * 0.08, 1);
+            // Seen from below the thick middle of a cloud is greyer than
+            // its sunlit edges
+            float shade = (1.0 - 0.5 * thickness) * mix(1.0, 0.72, density)
+                * (0.85 + 0.3 * CloudValueNoise((at + cloudOffset) / cloudScale * 7.0));
+            // Thin edges glow when you look towards the sun
+            float silver = 1.0 + 2.5 * pow(max(cosAngle, 0.0), 6.0) * (1.0 - density);
+            vec3 direct = sunLight * day * shade * silver;
+            vec3 skyLight = (sunLight * inScatter + fill) * day * 1.6;
+            vec3 cloud = (direct * 0.75 + skyLight * 0.3) * brightness * skyTint;
+            if (duskStrength > 0.0)
+            {
+                float low = 1.0 - smoothstep(0.0, 0.4, sun.y);
+                cloud += duskColor * duskStrength * low * 0.5
+                    * clamp(sun.y * 10.0 + 1.0, 0.0, 1.0);
+            }
+            cloud = ToneMap(cloud);
+            // At night dark, a little lit by the moons
+            cloud = max(cloud, vec3(0.012, 0.014, 0.02)
+                + night * moonLight * 0.03 * vec3(0.8, 0.85, 1.0));
+            // Far clouds near the horizon fade into the haze
+            float alpha = density * 0.92 * smoothstep(0.0, 0.25, ray.y);
+            sky = mix(sky, cloud, alpha);
+        }
     }
 
     color = vec4(sky, 1.0);
