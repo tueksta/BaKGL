@@ -1,6 +1,7 @@
 #include "gui/inventory/inventorySlot.hpp"
 
 #include "bak/inventoryItem.hpp"
+#include "bak/itemNumbers.hpp"
 #include "bak/objectInfo.hpp"
 
 #include "gui/inventory/modifiers.hpp"
@@ -19,6 +20,21 @@
 #include <variant>
 
 namespace Gui {
+
+namespace {
+
+// The inventory picture of an item. A lit torch has its own picture, 44
+// after the torch. The lit Ring of Prandur has none (44 after it is a
+// potion); the original changes its colours, not done yet.
+unsigned GetIconIndex(const BAK::InventoryItem& item)
+{
+    const auto index = item.GetObject().mImageIndex;
+    if (item.IsActivated() && item.GetItemIndex() == BAK::sTorch)
+        return index + 44;
+    return index;
+}
+
+}
 
 InventorySlot::InventorySlot(
     glm::vec2 pos,
@@ -46,17 +62,13 @@ InventorySlot::InventorySlot(
         glm::vec2{0, 0},
         glm::vec2{40, 30}
     },
+    // Size from the same picture that is drawn, so it is never squeezed
     mItem{
         ImageTag{},
-        std::get<Graphics::SpriteSheetIndex>(
-            icons.GetInventoryIcon(item.GetObject().mImageIndex
-                + (item.IsActivated() ? 44 : 0))), // FIXME: This doesn't work for ring of prandur
-        std::get<Graphics::TextureIndex>(
-            icons.GetInventoryIcon(item.GetObject().mImageIndex
-                + (item.IsActivated() ? 44 : 0))),
+        std::get<Graphics::SpriteSheetIndex>(icons.GetInventoryIcon(GetIconIndex(item))),
+        std::get<Graphics::TextureIndex>(icons.GetInventoryIcon(GetIconIndex(item))),
         pos,
-        std::get<glm::vec2>(
-            icons.GetInventoryIcon(item.GetObject().mImageIndex)),
+        std::get<glm::vec2>(icons.GetInventoryIcon(GetIconIndex(item))),
         true
     },
     mModifiers{
