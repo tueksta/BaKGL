@@ -180,6 +180,7 @@ private:
     void PlayTrack(Mix_Music* music);
     void PlaySoundImpl(SoundIndex);
 
+    Mix_Music* LoadSound(unsigned index);
     Sound GetSound(SoundIndex);
 
     Mix_Music* GetMusic(MusicIndex);

@@ -2,10 +2,12 @@
 
 #include "bak/soundStore.hpp"
 
+#include "com/path.hpp"
 #include "com/visit.hpp"
 
 #include "SDL_mixer.h"
 
+#include <filesystem>
 #include <mutex>
 #include <utility>
 
@@ -374,27 +376,50 @@ void AudioManager::StopMusicTrack()
     EnqueueCommand(CommandStopTrack{});
 }
 
+// A replacement from the override folder (sounds/<number>.ogg, .flac,
+// .wav or .mp3) if there is one, else the game's own sound or music
+Mix_Music* AudioManager::LoadSound(unsigned index)
+{
+    const auto& overrides = Paths::Get().GetModDirectoryPath();
+    if (!overrides.empty())
+    {
+        for (const auto* extension : {".ogg", ".flac", ".wav", ".mp3"})
+        {
+            const auto path = overrides / "sounds" / (std::to_string(index) + extension);
+            if (!std::filesystem::exists(path))
+                continue;
+            if (auto* replacement = Mix_LoadMUS(path.string().c_str()))
+            {
+                mLogger.Info() << "Sound " << index << " replaced by " << path << std::endl;
+                return replacement;
+            }
+            mLogger.Error() << "Cannot load " << path << ": " << Mix_GetError() << std::endl;
+        }
+    }
+
+    auto& data = BAK::SoundStore::Get().GetSoundData(index);
+    ASSERT(data.GetSounds().size() > 0);
+    auto* fb = data.GetSounds()[0].GetSamples();
+    auto* rwops = SDL_RWFromMem(fb->GetCurrent(), fb->GetSize());
+    if (!rwops)
+    {
+        mLogger.Error() << SDL_GetError() << std::endl;
+    }
+    Mix_Music* musicData = Mix_LoadMUS_RW(rwops, 0);
+    if (!musicData)
+    {
+        mLogger.Error() << Mix_GetError() << std::endl;
+    }
+
+    Mix_SetMusicTempo(musicData, sMusicTempo);
+    return musicData;
+}
+
 Mix_Music* AudioManager::GetMusic(MusicIndex music)
 {
     if (!mMusicData.contains(music))
     {
-        auto& data = BAK::SoundStore::Get().GetSoundData(music.mValue);
-        ASSERT(data.GetSounds().size() > 0);
-        auto* fb = data.GetSounds()[0].GetSamples();
-        auto* rwops = SDL_RWFromMem(fb->GetCurrent(), fb->GetSize());
-        if (!rwops)
-        {
-            mLogger.Error() << SDL_GetError() << std::endl;
-        }
-        Mix_Music* musicData = Mix_LoadMUS_RW(rwops, 0);
-        if (!musicData)
-        {
-            mLogger.Error() << Mix_GetError() << std::endl;
-        }
-
-        Mix_SetMusicTempo(musicData, sMusicTempo);
-
-        mMusicData[music] = musicData;
+        mMusicData[music] = LoadSound(music.mValue);
     }
 
     return mMusicData[music];
@@ -404,22 +429,7 @@ AudioManager::Sound AudioManager::GetSound(SoundIndex sound)
 {
     if (!mSoundData.contains(sound))
     {
-        auto& data = BAK::SoundStore::Get().GetSoundData(sound.mValue);
-        ASSERT(data.GetSounds().size() > 0);
-        auto* fb = data.GetSounds()[0].GetSamples();
-        auto* rwops = SDL_RWFromMem(fb->GetCurrent(), fb->GetSize());
-        if (!rwops)
-        {
-            mLogger.Error() << SDL_GetError() << std::endl;
-        }
-        Mix_Music* musicData = Mix_LoadMUS_RW(rwops, 0);
-        if (!musicData)
-        {
-            mLogger.Error() << Mix_GetError() << std::endl;
-        }
-
-        Mix_SetMusicTempo(musicData, sMusicTempo);
-        mSoundData[sound] = musicData;
+        mSoundData[sound] = LoadSound(sound.mValue);
     }
 
     return mSoundData[sound];
