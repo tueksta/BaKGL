@@ -836,10 +836,13 @@ void InventoryScreen::MoveItemToEquipmentSlot(
     {
         character.ApplyItemToSlot(item.GetItemIndex(), slot);
     }
-    else
+    else if (const auto& inventory = character.GetInventory();
+        inventory.FindEquipped(slot) != inventory.GetItems().end())
     {
+        // Used on what is equipped there (e.g. a whetstone on the sword)
         UseItem(item, character.GetItemAtSlot(slot));
     }
+    // else: an empty slot of another type; the item stays where it was
 
     GetCharacter(*mSelectedCharacter).CheckPostConditions();
 
