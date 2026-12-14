@@ -60,11 +60,30 @@ public:
     GLuint GetProgramId() const;
 
 private:
+    // A shader's text with its #include "file.glsl" lines replaced by the
+    // files (each one once, nested includes allowed). #line directives keep
+    // the line numbers of compile errors right: source string 0 is the
+    // shader itself, the included files are numbered in mFiles' order.
+    struct Source
+    {
+        std::string mText;
+        std::vector<std::string> mFiles;
+    };
+
     GLuint CompileShader(const std::string& shader, GLenum shaderType);
+
+    Source LoadSource(const std::string& path);
+    void AppendExpanded(
+        const std::string& path,
+        const std::string& directory,
+        Source& source,
+        int depth);
 
     std::optional<std::string> FindFile(const std::string& shaderPath);
 
-    std::string LoadFileContents(const std::string& path);
+    // The file's contents; resolvedPath: where it was found (empty for the
+    // copies built into the program)
+    std::string LoadFileContents(const std::string& path, std::string* resolvedPath = nullptr);
 
 
     std::string mVertexShader;

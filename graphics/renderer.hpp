@@ -41,7 +41,7 @@ struct Light
     // Heat shimmer on distant geometry, 0 = none; time in seconds drives it
     float mHeatShimmer{0.0f};
     float mTime{0.0f};
-    // Cloud layer (see the cloud block in the shaders) and how strongly its
+    // Cloud layer (see shaders/clouds.glsl) and how strongly its
     // shadows dim the land, 0 = none
     float mCloudCover{0.0f};
     glm::vec2 mCloudOffset{0.0f};
@@ -81,9 +81,6 @@ struct WorldShaderUniforms
     GLuint mInstanceColor;
     GLuint mHeatShimmer;
     GLuint mTime;
-    GLuint mCloudCover;
-    GLuint mCloudOffset;
-    GLuint mCloudScale;
     GLuint mDomeCentre;
     GLuint mDomeRadii;
     GLuint mCloudShadow;
@@ -221,9 +218,6 @@ public:
             mModelShader.GetUniformLocation("instanceColor"),
             mModelShader.GetUniformLocation("heatShimmer"),
             mModelShader.GetUniformLocation("time"),
-            mModelShader.GetUniformLocation("cloudCover"),
-            mModelShader.GetUniformLocation("cloudOffset"),
-            mModelShader.GetUniformLocation("cloudScale"),
             mModelShader.GetUniformLocation("domeCentre"),
             mModelShader.GetUniformLocation("domeRadii"),
             mModelShader.GetUniformLocation("cloudShadow"),
@@ -255,9 +249,6 @@ public:
             mSpriteShader.GetUniformLocation("instanceColor"),
             mSpriteShader.GetUniformLocation("heatShimmer"),
             mSpriteShader.GetUniformLocation("time"),
-            mSpriteShader.GetUniformLocation("cloudCover"),
-            mSpriteShader.GetUniformLocation("cloudOffset"),
-            mSpriteShader.GetUniformLocation("cloudScale"),
             mSpriteShader.GetUniformLocation("domeCentre"),
             mSpriteShader.GetUniformLocation("domeRadii"),
             mSpriteShader.GetUniformLocation("cloudShadow"),
@@ -303,14 +294,6 @@ public:
             mShadowMapShader.GetUniformLocation("lightSpaceMatrix"),
             mShadowMapShader.GetUniformLocation("M")
         },
-        mNormalShader{std::invoke([]{
-            auto shader = ShaderProgram{
-                "see_norm.vert.glsl",
-                "see_norm.geom.glsl",
-                "see_norm.frag.glsl"
-            };
-            return shader.Compile();
-        })},
         mText3DShader{std::invoke([]{
             auto shader = ShaderProgram{
                 "text3d.vert.glsl",
@@ -507,7 +490,7 @@ public:
         if (mCloudShadowTexture == 0)
         {
             mCloudShadowShader = std::invoke([]{
-                auto shader = ShaderProgram{"cloudShadow.vert.glsl", "cloudShadow.frag.glsl"};
+                auto shader = ShaderProgram{"fullscreen.vert.glsl", "cloudShadow.frag.glsl"};
                 return shader.Compile();
             });
             glGenTextures(1, &mCloudShadowTexture);
@@ -808,9 +791,6 @@ public:
         shader.SetUniform(uniforms.mFogColor, light.mFogColor);
         shader.SetUniform(uniforms.mHeatShimmer, Float{light.mHeatShimmer});
         shader.SetUniform(uniforms.mTime, Float{light.mTime});
-        shader.SetUniform(uniforms.mCloudCover, Float{light.mCloudCover});
-        shader.SetUniform(uniforms.mCloudOffset, light.mCloudOffset);
-        shader.SetUniform(uniforms.mCloudScale, Float{light.mCloudScale});
         shader.SetUniform(uniforms.mDomeCentre, light.mDomeCentre);
         shader.SetUniform(uniforms.mDomeRadii, light.mDomeRadii);
         shader.SetUniform(uniforms.mCloudShadow,
@@ -1081,7 +1061,6 @@ private:
     PickShaderUniforms mPickSpriteShaderUniforms;
     ShaderProgramHandle mShadowMapShader;
     DepthMapShaderUniforms mShadowMapShaderUniforms;
-    ShaderProgramHandle mNormalShader;
     ShaderProgramHandle mText3DShader;
     Text3DShaderUniforms mText3DShaderUniforms;
 

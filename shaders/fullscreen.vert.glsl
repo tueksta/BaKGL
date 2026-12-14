@@ -1,6 +1,8 @@
 #version 330 core
 
 // One triangle that covers the whole viewport, no vertex buffer needed
+// (draw 3 vertices with any vertex array bound). Shared by the post effects
+// and the cloud shadows.
 out vec2 uv;
 
 void main()

@@ -59,108 +59,7 @@ uniform float skyAngle;
 // Light from moons and planets on the sky, 0 to about 2
 uniform float moonLight;
 
-// ---- Clouds: the same field in sky.frag, directional.frag and sprite.frag
-// (keep the three copies the same). The clouds sit on a large dome over the
-// zone (an ellipsoid centred on it, radii domeRadii: across, up), so they
-// shift as you walk. On the dome's top they are soft round blobs seen from
-// below (several puffs per grid cell, lumpy edges from noise), drifting
-// with the wind. cloudCover 0 = clear sky, 1 = nearly overcast.
-uniform float cloudCover;
-uniform vec2 cloudOffset;   // wind drift, world units
-uniform float cloudScale;   // spacing of the clouds on the dome's top, world units
-uniform vec3 domeCentre;    // world units, at ground level
-uniform vec2 domeRadii;     // across, up; 0 = no clouds
-
-float CloudHash(vec2 p)
-{
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-}
-
-vec2 CloudHash2(vec2 p)
-{
-    return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453);
-}
-
-float CloudValueNoise(vec2 p)
-{
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(CloudHash(i), CloudHash(i + vec2(1, 0)), f.x),
-               mix(CloudHash(i + vec2(0, 1)), CloudHash(i + vec2(1, 1)), f.x), f.y);
-}
-
-// Where a ray from inside the dome meets it; false if there is no dome
-bool CloudDomeHit(vec3 origin, vec3 dir, out vec3 hit)
-{
-    if (domeRadii.x <= 0.0) return false;
-    vec3 scale = vec3(domeRadii.x, domeRadii.y, domeRadii.x);
-    vec3 o = (origin - domeCentre) / scale;
-    vec3 d = dir / scale;
-    float a = dot(d, d);
-    float b = dot(o, d);
-    float c = dot(o, o) - 1.0;
-    float disc = b * b - a * c;
-    if (disc < 0.0) return false;
-    float t = (-b + sqrt(disc)) / a;
-    if (t <= 0.0) return false;
-    hit = origin + dir * t;
-    return true;
-}
-
-// The clouds seen from below on the dome's top, at a point of the dome
-// (world x, z): soft lobed outlines worn away into fractal billows. Above
-// 0 inside a cloud, growing towards its thick middle.
-// detail: octaves of the billows (more = finer)
-float CloudField(vec2 xz, int detail)
-{
-    if (cloudCover <= 0.0) return -1.0;
-    float cover = clamp(cloudCover, 0.0, 1.0);
-    vec2 p = (xz + cloudOffset) / cloudScale;
-
-    // Outlines: each grid cell may hold a cloud of a few overlapping lobes
-    vec2 cell = floor(p);
-    float envelope = -1.0;
-    for (int y = -1; y <= 1; ++y)
-    for (int x = -1; x <= 1; ++x)
-    {
-        vec2 c = cell + vec2(x, y);
-        if (CloudHash(c + 71.3) > 0.25 + 0.75 * cover) continue;
-        vec2 h = CloudHash2(c);
-        vec2 centre = c + 0.25 + 0.5 * h;
-        float size = mix(0.2, 0.36, h.x) * mix(0.8, 1.3, cover);
-        for (int k = 0; k < 3; ++k)
-        {
-            vec2 hk = CloudHash2(c + float(k) * 13.1 + 5.7) - 0.5;
-            vec2 lobe = centre + hk * vec2(1.6, 1.1) * size * float(k > 0);
-            float r = size * (k == 0 ? 1.0 : 0.55 + 0.4 * (hk.y + 0.5));
-            envelope = max(envelope, 1.0 - length(p - lobe) / r);
-        }
-    }
-    if (envelope <= -0.6) return -1.0;
-
-    // Fractal billows, slightly swirled
-    vec2 q = p * 5.0;
-    q += 0.4 * vec2(CloudValueNoise(q * 0.6), CloudValueNoise(q * 0.6 + 4.1));
-    float sum = 0.0;
-    float amp = 0.5;
-    float norm = 0.0;
-    for (int i = 0; i < detail; ++i)
-    {
-        sum += amp * CloudValueNoise(q);
-        norm += amp;
-        q = q * 2.13 + vec2(17.1, 9.7);
-        amp *= 0.5;
-    }
-    return envelope + 1.3 * (sum / norm - 0.5);
-}
-
-// 0 = no cloud, 1 = cloud (soft but defined edge)
-float CloudDensity(vec2 xz, int detail)
-{
-    return smoothstep(0.0, 0.3, CloudField(xz, detail));
-}
-// ---- end of clouds
+#include "clouds.glsl"
 
 // The clouds are expensive, so they are drawn into a cube texture around the
 // camera a face at a time and the sky only looks them up:
@@ -189,8 +88,8 @@ float CloudPeriodicNoise(vec2 p, float period)
     f = f * f * (3.0 - 2.0 * f);
     float x0 = mod(i.x, period);
     float x1 = mod(i.x + 1.0, period);
-    return mix(mix(CloudHash(vec2(x0, i.y)), CloudHash(vec2(x1, i.y)), f.x),
-               mix(CloudHash(vec2(x0, i.y + 1.0)), CloudHash(vec2(x1, i.y + 1.0)), f.x), f.y);
+    return mix(mix(Hash(vec2(x0, i.y)), Hash(vec2(x1, i.y)), f.x),
+               mix(Hash(vec2(x0, i.y + 1.0)), Hash(vec2(x1, i.y + 1.0)), f.x), f.y);
 }
 
 float CloudPeriodicFbm(vec2 p, float period, int octaves)
@@ -218,22 +117,22 @@ float SideCloudField(float x, float y, float period, float seed, float cover)
     {
         float c = ci + float(j);
         float cw = mod(c, period);
-        vec2 h = CloudHash2(vec2(cw, seed));
-        if (CloudHash(vec2(cw + 3.1, seed)) > 0.2 + 0.7 * cover) continue;
+        vec2 h = Hash2(vec2(cw, seed));
+        if (Hash(vec2(cw + 3.1, seed)) > 0.2 + 0.7 * cover) continue;
         float cx = (c + 0.25 + 0.5 * h.x) * cellW;
         float width = mix(0.6, 1.5, h.y * h.y) * mix(0.8, 1.2, cover);
         // Each cloud's own base height, not quite level: flat-ish, but no
         // ruler-straight line, and not the same for every cloud in a row
-        float base = (CloudHash(vec2(cw + 5.3, seed)) - 0.5) * 0.5
+        float base = (Hash(vec2(cw + 5.3, seed)) - 0.5) * 0.5
             + 0.12 * (CloudPeriodicNoise(vec2(x * 2.0, seed + cw), period * cellW * 2.0) - 0.5);
         float cloudEnvelope = -1.0;
         // A few overlapping lobes, the middle one tallest
         for (int k = 0; k < 3; ++k)
         {
-            vec2 hk = CloudHash2(vec2(cw * 5.0 + float(k), seed + 1.7)) - 0.5;
+            vec2 hk = Hash2(vec2(cw * 5.0 + float(k), seed + 1.7)) - 0.5;
             float lx = cx + (k == 0 ? 0.0 : hk.x * width * 2.2);
             float lw = width * (k == 0 ? 1.0 : 0.55 + 0.4 * (hk.y + 0.5));
-            float lh = lw * mix(0.9, 1.4, CloudHash(vec2(cw + float(k) * 3.3, seed + 9.7)));
+            float lh = lw * mix(0.9, 1.4, Hash(vec2(cw + float(k) * 3.3, seed + 9.7)));
             vec2 d = vec2((x - lx) / (lw * 1.5), (y - base - lh * 0.3) / (lh * 0.85));
             cloudEnvelope = max(cloudEnvelope, 1.0 - length(d));
         }
@@ -326,28 +225,13 @@ vec3 ToneMap(vec3 c)
     return c / peak * (1.0 - exp(-peak * exposure * 0.75));
 }
 
-float Hash(vec2 p)
-{
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-}
-
-// Smooth value noise for the surfaces of moons and planets
-float Noise(vec2 p)
-{
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(Hash(i), Hash(i + vec2(1, 0)), f.x),
-               mix(Hash(i + vec2(0, 1)), Hash(i + vec2(1, 1)), f.x), f.y);
-}
-
 float Fbm(vec2 p)
 {
     float sum = 0.0;
     float amp = 0.5;
     for (int i = 0; i < 5; ++i)
     {
-        sum += amp * Noise(p);
+        sum += amp * ValueNoise(p);
         p = p * 2.03 + vec2(17.1, 9.7);
         amp *= 0.5;
     }
@@ -402,7 +286,7 @@ vec3 BodySurface(vec2 uv, vec3 base, float style, float seed)
     {
         // Gas giant: tilted cloud bands with some turbulence
         float lat = uv.y * 0.95 + uv.x * 0.25;
-        float turbulence = Noise(vec2(uv.x * 6.0 + seed, lat * 14.0)) * 0.35;
+        float turbulence = ValueNoise(vec2(uv.x * 6.0 + seed, lat * 14.0)) * 0.35;
         float bands = sin((lat + turbulence * 0.15) * 22.0) * 0.5 + 0.5;
         float broad = sin(lat * 7.0 + 1.3) * 0.5 + 0.5;
         vec3 light = base * 1.15;
@@ -415,66 +299,67 @@ vec3 BodySurface(vec2 uv, vec3 base, float style, float seed)
     if (style > 1.5)
     {
         // Spotted moon (volcanic, like Io): dark and pale patches
-        float n = Noise(uv * 7.0 + seed);
+        float n = ValueNoise(uv * 7.0 + seed);
         float spots = smoothstep(0.62, 0.72, n);
-        float pale = 1.0 - smoothstep(0.2, 0.35, Noise(uv * 4.0 - seed));
+        float pale = 1.0 - smoothstep(0.2, 0.35, ValueNoise(uv * 4.0 - seed));
         vec3 c = mix(base, base * 0.35 + vec3(0.1, 0.05, 0.0), spots);
         return mix(c, vec3(0.95, 0.95, 0.8), pale * 0.4);
     }
     // Plain moon: soft darker "seas"
-    float seas = smoothstep(0.55, 0.75, Noise(uv * 3.0 + seed));
+    float seas = smoothstep(0.55, 0.75, ValueNoise(uv * 3.0 + seed));
     return base * (1.0 - 0.25 * seas);
 }
 
-void main()
+// The air along a view ray: what the sky and the clouds are lit with
+struct Air
 {
-    vec3 ray;
-    if (skyMode == 1)
-    {
-        // Direction of this texel of the cube face (OpenGL cube layout)
-        vec2 st = gl_FragCoord.xy / cacheSize * 2.0 - 1.0;
-        if (cacheFace == 0) ray = vec3(1.0, -st.y, -st.x);
-        else if (cacheFace == 1) ray = vec3(-1.0, -st.y, st.x);
-        else if (cacheFace == 2) ray = vec3(st.x, 1.0, st.y);
-        else if (cacheFace == 3) ray = vec3(st.x, -1.0, -st.y);
-        else if (cacheFace == 4) ray = vec3(st.x, -st.y, 1.0);
-        else ray = vec3(-st.x, -st.y, -1.0);
-        ray = normalize(ray);
-    }
-    else
-    {
-        vec4 farPoint = invViewProjection * vec4(ndc, 1.0, 1.0);
-        ray = normalize(farPoint.xyz / farPoint.w - cameraPosition);
-    }
-    vec3 sun = normalize(sunDirection);
+    vec3 sunLight;      // colour of the sunlight after its way through the air
+    vec3 inScatter;     // light scattered towards the eye along the ray
+    vec3 fill;          // light scattered more than once (soft fill)
+    vec3 fillColor;     // the air's own colour, brightest channel 1
+    vec3 extinction;
+    float cosAngle;     // cosine of the angle between the ray and the sun
+    float day;          // 1 with the sun up, fading to 0 below the horizon
+    float night;        // 1 at night, 0 by day
+};
 
+Air AirAlong(vec3 ray, vec3 sun)
+{
+    Air air;
     float viewAir = ViewAirMass(ray.y);
     float sunAir = 1.0 / (max(sun.y, 0.0) + sunAirOffset);
-    vec3 extinction = betaRayleigh + betaMie;
+    air.extinction = betaRayleigh + betaMie;
 
-    // Colour of the sunlight after its way through the air
-    vec3 sunLight = exp(-(extinction + betaOzone) * sunAir);
+    air.sunLight = exp(-(air.extinction + betaOzone) * sunAir);
 
     // How much light the air along the view ray scatters towards the eye,
     // and in which colour, depending on the angle to the sun
-    float cosAngle = dot(ray, sun);
-    float phaseRayleigh = 0.75 * (1.0 + cosAngle * cosAngle);
+    air.cosAngle = dot(ray, sun);
+    float phaseRayleigh = 0.75 * (1.0 + air.cosAngle * air.cosAngle);
     const float g = 0.75;
-    float phaseMie = 0.25 * (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * cosAngle, 1.5);
-    vec3 viewScatter = 1.0 - exp(-extinction * viewAir);
-    vec3 inScatter = (betaRayleigh * phaseRayleigh + betaMie * phaseMie)
-        / extinction * viewScatter;
+    float phaseMie = 0.25 * (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * air.cosAngle, 1.5);
+    vec3 viewScatter = 1.0 - exp(-air.extinction * viewAir);
+    air.inScatter = (betaRayleigh * phaseRayleigh + betaMie * phaseMie)
+        / air.extinction * viewScatter;
 
     // Light scattered more than once: a soft fill in the air's own colour,
     // so the sky away from the sun does not go muddy at dusk
-    vec3 fillColor = betaRayleigh / max(max(betaRayleigh.r, betaRayleigh.g), betaRayleigh.b);
-    vec3 fill = 0.05 * fillColor * viewScatter / extinction
-        * (dot(extinction, vec3(1.0)) / 3.0)
+    air.fillColor = betaRayleigh / max(max(betaRayleigh.r, betaRayleigh.g), betaRayleigh.b);
+    air.fill = 0.05 * air.fillColor * viewScatter / air.extinction
+        * (dot(air.extinction, vec3(1.0)) / 3.0)
         * exp(-betaOzone * sunAir * 0.5);
 
     // Fade out as the sun goes below the horizon
-    float day = clamp(sun.y * 6.0 + 0.4, 0.0, 1.0);
-    vec3 sky = (sunLight * inScatter + fill) * day * skyTint;
+    air.day = clamp(sun.y * 6.0 + 0.4, 0.0, 1.0);
+    air.night = 1.0 - smoothstep(-0.12, 0.08, sun.y);
+    return air;
+}
+
+// The sky behind the clouds: the air, the sun and its companion, the stars,
+// and the moons and planets
+vec3 SkyColor(vec3 ray, vec3 sun, Air air)
+{
+    vec3 sky = (air.sunLight * air.inScatter + air.fill) * air.day * skyTint;
     // Same light level as the landscape, so the sky darkens with it at dusk
     sky *= brightness;
 
@@ -490,11 +375,11 @@ void main()
     }
 
     // The sun's disc, coloured by the air it shines through, and its corona
-    float angleToSun = acos(clamp(cosAngle, -1.0, 1.0));
+    float angleToSun = acos(clamp(air.cosAngle, -1.0, 1.0));
     float sunDisc = 1.0 - smoothstep(sunRadius * 0.85, sunRadius, angleToSun);
-    sky += sunDisc * sunLight * sunColor * 8.0 * day;
+    sky += sunDisc * air.sunLight * sunColor * 8.0 * air.day;
     float corona = exp(-max(angleToSun - sunRadius, 0.0) / (sunRadius * 1.5));
-    sky += (1.0 - sunDisc) * corona * coronaColor * sunLight * 0.8 * day;
+    sky += (1.0 - sunDisc) * corona * coronaColor * air.sunLight * 0.8 * air.day;
 
     // Companion star
     if (companionRadius > 0.0)
@@ -502,7 +387,7 @@ void main()
         vec3 companion = normalize(companionDirection);
         float angleToCompanion = acos(clamp(dot(ray, companion), -1.0, 1.0));
         float companionAir = AirMass(companion.y);
-        vec3 companionLight = exp(-(extinction + betaOzone) * companionAir);
+        vec3 companionLight = exp(-(air.extinction + betaOzone) * companionAir);
         float companionDay = clamp(companion.y * 6.0 + 0.4, 0.0, 1.0);
         float disc = 1.0 - smoothstep(companionRadius * 0.8, companionRadius, angleToCompanion);
         float glow = exp(-max(angleToCompanion - companionRadius, 0.0) / (companionRadius * 2.5));
@@ -513,8 +398,8 @@ void main()
     sky = ToneMap(sky);
 
     // Night sky: very dark, a little lighter in moonlight
-    float night = 1.0 - smoothstep(-0.12, 0.08, sun.y);
-    sky = max(sky, vec3(0.01, 0.015, 0.035) + night * moonLight * 0.05 * fillColor);
+    float night = air.night;
+    sky = max(sky, vec3(0.01, 0.015, 0.035) + night * moonLight * 0.05 * air.fillColor);
 
     // Stars: turn with the sky (slower than real, game time runs fast),
     // fade in at dusk, fainter in moonlight and near the horizon
@@ -568,128 +453,161 @@ void main()
         vec3 body = surface * (0.04 + 0.96 * lit);
         sky = mix(sky, max(sky, body), disc * visibility);
     }
+    return sky;
+}
 
-    // Clouds, in front of everything in the sky (sun, moons and stars)
-    if (skyMode == 0)
+// The clouds along a view ray, premultiplied by their alpha (0 = none):
+// side on near the horizon, seen from below higher up. Expensive: drawn
+// only into the cloud cache.
+vec4 Clouds(vec3 ray, vec3 sun, Air air)
+{
+    vec3 domeHit;
+    if (cloudCover <= 0.0 || ray.y <= 0.0 || !CloudDomeHit(cameraPosition, ray, domeHit))
+        return vec4(0.0);
+
+    float cosAngle = air.cosAngle;
+    float day = air.day;
+    float night = air.night;
+    vec3 sunLight = air.sunLight;
+
+    // Seen from the dome's centre: compass angle and elevation of the
+    // point. Low on the dome the clouds are seen side on, high up from
+    // below; they blend between 30 and 38 degrees.
+    vec3 fromCentre = domeHit - domeCentre;
+    float az = atan(fromCentre.z, fromCentre.x) + cloudOffset.x / domeRadii.x;
+    float e = atan(fromCentre.y, length(fromCentre.xz));
+    float topWeight = smoothstep(radians(30.0), radians(38.0), e);
+
+    vec3 skyLight = (sunLight * air.inScatter + air.fill) * day * 1.6;
+    float density = 0.0;
+    float cloudThick = 0.0;
+    vec3 cloud = vec3(0.0);
+
+    if (topWeight > 0.0)
     {
-        // From the cache (premultiplied)
-        vec4 cached = texture(cloudCache, ray);
-        sky = sky * (1.0 - cached.a) + cached.rgb;
-        color = vec4(sky, 1.0 - cached.a);
+        vec2 at = domeHit.xz;
+        float field = CloudField(at, 5);
+        float topDensity = smoothstep(0.0, 0.3, field);
+        if (topDensity > 0.0)
+        {
+            // Seen from below: thin parts let the light through, the
+            // thick middles are grey; thicker towards the sun is darker
+            float thick = smoothstep(0.05, 0.8, field);
+            vec2 towardsSun = sun.xz / max(sun.y, 0.15);
+            float sunSide = smoothstep(0.05, 0.8, CloudField(at + towardsSun * cloudScale * 0.04, 3));
+            float shade = mix(1.0, 0.88, thick) * (1.0 - 0.15 * sunSide)
+                // gentle billows inside the cloud
+                * (0.93 + 0.14 * ValueNoise((at + cloudOffset) / cloudScale * 8.0) * thick);
+            // Thin edges glow when you look towards the sun
+            float silver = 1.0 + 2.5 * pow(max(cosAngle, 0.0), 6.0) * pow(1.0 - thick, 2.0);
+            vec3 top = sunLight * day * shade * silver * 0.95 + skyLight * 0.25;
+            cloud += top * topDensity * topWeight;
+            density += topDensity * topWeight;
+            cloudThick += thick * topDensity * topWeight;
+        }
+    }
+    if (topWeight < 1.0)
+    {
+        vec2 nrm;
+        float thick;
+        // The dome stops above the ground (its lower edge at a fifth of
+        // its height): the lowest clouds sit just above that edge
+        float rimElevation = atan(0.2 * domeRadii.y, domeRadii.x * 0.98);
+        float sideDensity = SideClouds(az, e, rimElevation, nrm, thick);
+        if (sideDensity > 0.0)
+        {
+            // Light the cloud surface: x along the horizon, y up, z
+            // towards the viewer
+            vec3 outward = normalize(vec3(fromCentre.x, 0.0, fromCentre.z));
+            vec3 right = vec3(-outward.z, 0.0, outward.x);
+            vec3 n = vec3(nrm, sqrt(max(1.0 - dot(nrm, nrm), 0.0)));
+            vec3 sunLocal = vec3(dot(sun, right), sun.y, dot(sun, -outward));
+            float lambert = clamp(dot(n, normalize(sunLocal)), 0.0, 1.0);
+            // Sun behind the cloud: its thin edges glow, its thick
+            // middle stays dark
+            // (how close the view is to the sun, not just its side)
+            float behind = pow(max(cosAngle, 0.0), 8.0);
+            float rim = pow(1.0 - thick, 3.0) * behind * 2.5;
+            lambert *= 1.0 - 0.7 * behind;
+            // Thick middles of clouds are greyer
+            lambert *= mix(1.0, 0.92, thick);
+            // Undersides greyer than the sunlit tops
+            float underside = mix(0.8, 1.0, smoothstep(-0.6, 0.4, nrm.y));
+            vec3 side = (sunLight * day * (0.4 + 0.6 * lambert + rim) * 1.0 + skyLight * 0.25)
+                * underside;
+            // Far rows paler, fading into the haze
+            float haze = smoothstep(0.0, radians(10.0), e);
+            cloud += side * sideDensity * (1.0 - topWeight);
+            density += sideDensity * (1.0 - topWeight) * mix(0.55, 1.0, haze);
+            cloudThick += thick * sideDensity * (1.0 - topWeight);
+        }
+    }
+
+    if (density <= 0.0) return vec4(0.0);
+
+    cloud = cloud / max(density, 1e-4) * brightness * skyTint;
+    if (duskStrength > 0.0)
+    {
+        float low = 1.0 - smoothstep(0.0, 0.4, sun.y);
+        cloud += duskColor * duskStrength * low * 0.5
+            * clamp(sun.y * 10.0 + 1.0, 0.0, 1.0);
+    }
+    cloudThick /= max(density, 1e-4);
+    // At night dark shapes hiding the stars; moons light them a
+    // little, and a cloud passing a moon gets a silver edge
+    cloud = ToneMap(cloud) * (1.0 - night);
+    if (night > 0.0)
+    {
+        vec3 moonLit = vec3(0.0);
+        for (int i = 0; i < bodyCount; ++i)
+        {
+            vec3 m = normalize(bodyDirection[i]);
+            float up = smoothstep(-0.02, 0.05, m.y);
+            // How much of the body is lit (0 new, 1 full)
+            float lit = 0.5 - 0.5 * cos(bodyPhase[i] * 6.2831853);
+            float toMoon = max(dot(ray, m), 0.0);
+            float edge = pow(toMoon, 300.0) * 1.2 + pow(toMoon, 40.0) * 0.25;
+            moonLit += bodyColor[i] * lit * up
+                * (0.02 * (1.0 - 0.5 * cloudThick) + edge * pow(1.0 - cloudThick, 2.0));
+        }
+        cloud += night * moonLit;
+    }
+    float alpha = clamp(density, 0.0, 1.0) * 0.95 * smoothstep(0.0, 0.03, ray.y);
+    return vec4(cloud * alpha, alpha);
+}
+
+void main()
+{
+    vec3 ray;
+    if (skyMode == 1)
+    {
+        // Direction of this texel of the cube face (OpenGL cube layout)
+        vec2 st = gl_FragCoord.xy / cacheSize * 2.0 - 1.0;
+        if (cacheFace == 0) ray = vec3(1.0, -st.y, -st.x);
+        else if (cacheFace == 1) ray = vec3(-1.0, -st.y, st.x);
+        else if (cacheFace == 2) ray = vec3(st.x, 1.0, st.y);
+        else if (cacheFace == 3) ray = vec3(st.x, -1.0, -st.y);
+        else if (cacheFace == 4) ray = vec3(st.x, -st.y, 1.0);
+        else ray = vec3(-st.x, -st.y, -1.0);
+        ray = normalize(ray);
+    }
+    else
+    {
+        vec4 farPoint = invViewProjection * vec4(ndc, 1.0, 1.0);
+        ray = normalize(farPoint.xyz / farPoint.w - cameraPosition);
+    }
+    vec3 sun = normalize(sunDirection);
+    Air air = AirAlong(ray, sun);
+
+    if (skyMode == 1)
+    {
+        color = Clouds(ray, sun, air);
         return;
     }
-    vec4 cacheOut = vec4(0.0);
-    vec3 domeHit;
-    if (cloudCover > 0.0 && ray.y > 0.0 && CloudDomeHit(cameraPosition, ray, domeHit))
-    {
-        // Seen from the dome's centre: compass angle and elevation of the
-        // point. Low on the dome the clouds are seen side on, high up from
-        // below; they blend between 30 and 38 degrees.
-        vec3 fromCentre = domeHit - domeCentre;
-        float az = atan(fromCentre.z, fromCentre.x) + cloudOffset.x / domeRadii.x;
-        float e = atan(fromCentre.y, length(fromCentre.xz));
-        float topWeight = smoothstep(radians(30.0), radians(38.0), e);
 
-        vec3 skyLight = (sunLight * inScatter + fill) * day * 1.6;
-        float density = 0.0;
-        float cloudThick = 0.0;
-        vec3 cloud = vec3(0.0);
-
-        if (topWeight > 0.0)
-        {
-            vec2 at = domeHit.xz;
-            float field = CloudField(at, 5);
-            float topDensity = smoothstep(0.0, 0.3, field);
-            if (topDensity > 0.0)
-            {
-                // Seen from below: thin parts let the light through, the
-                // thick middles are grey; thicker towards the sun is darker
-                float thick = smoothstep(0.05, 0.8, field);
-                vec2 towardsSun = sun.xz / max(sun.y, 0.15);
-                float sunSide = smoothstep(0.05, 0.8, CloudField(at + towardsSun * cloudScale * 0.04, 3));
-                float shade = mix(1.0, 0.88, thick) * (1.0 - 0.15 * sunSide)
-                    // gentle billows inside the cloud
-                    * (0.93 + 0.14 * CloudValueNoise((at + cloudOffset) / cloudScale * 8.0) * thick);
-                // Thin edges glow when you look towards the sun
-                float silver = 1.0 + 2.5 * pow(max(cosAngle, 0.0), 6.0) * pow(1.0 - thick, 2.0);
-                vec3 top = sunLight * day * shade * silver * 0.95 + skyLight * 0.25;
-                cloud += top * topDensity * topWeight;
-                density += topDensity * topWeight;
-                cloudThick += thick * topDensity * topWeight;
-            }
-        }
-        if (topWeight < 1.0)
-        {
-            vec2 nrm;
-            float thick;
-            // The dome stops above the ground (its lower edge at a fifth of
-            // its height): the lowest clouds sit just above that edge
-            float rimElevation = atan(0.2 * domeRadii.y, domeRadii.x * 0.98);
-            float sideDensity = SideClouds(az, e, rimElevation, nrm, thick);
-            if (sideDensity > 0.0)
-            {
-                // Light the cloud surface: x along the horizon, y up, z
-                // towards the viewer
-                vec3 outward = normalize(vec3(fromCentre.x, 0.0, fromCentre.z));
-                vec3 right = vec3(-outward.z, 0.0, outward.x);
-                vec3 n = vec3(nrm, sqrt(max(1.0 - dot(nrm, nrm), 0.0)));
-                vec3 sunLocal = vec3(dot(sun, right), sun.y, dot(sun, -outward));
-                float lambert = clamp(dot(n, normalize(sunLocal)), 0.0, 1.0);
-                // Sun behind the cloud: its thin edges glow, its thick
-                // middle stays dark
-                // (how close the view is to the sun, not just its side)
-                float behind = pow(max(cosAngle, 0.0), 8.0);
-                float rim = pow(1.0 - thick, 3.0) * behind * 2.5;
-                lambert *= 1.0 - 0.7 * behind;
-                // Thick middles of clouds are greyer
-                lambert *= mix(1.0, 0.92, thick);
-                // Undersides greyer than the sunlit tops
-                float underside = mix(0.8, 1.0, smoothstep(-0.6, 0.4, nrm.y));
-                vec3 side = (sunLight * day * (0.4 + 0.6 * lambert + rim) * 1.0 + skyLight * 0.25)
-                    * underside;
-                // Far rows paler, fading into the haze
-                float haze = smoothstep(0.0, radians(10.0), e);
-                cloud += side * sideDensity * (1.0 - topWeight);
-                density += sideDensity * (1.0 - topWeight) * mix(0.55, 1.0, haze);
-                cloudThick += thick * sideDensity * (1.0 - topWeight);
-            }
-        }
-
-        if (density > 0.0)
-        {
-            cloud = cloud / max(density, 1e-4) * brightness * skyTint;
-            if (duskStrength > 0.0)
-            {
-                float low = 1.0 - smoothstep(0.0, 0.4, sun.y);
-                cloud += duskColor * duskStrength * low * 0.5
-                    * clamp(sun.y * 10.0 + 1.0, 0.0, 1.0);
-            }
-            cloudThick /= max(density, 1e-4);
-            // At night dark shapes hiding the stars; moons light them a
-            // little, and a cloud passing a moon gets a silver edge
-            cloud = ToneMap(cloud) * (1.0 - night);
-            if (night > 0.0)
-            {
-                vec3 moonLit = vec3(0.0);
-                for (int i = 0; i < bodyCount; ++i)
-                {
-                    vec3 m = normalize(bodyDirection[i]);
-                    float up = smoothstep(-0.02, 0.05, m.y);
-                    // How much of the body is lit (0 new, 1 full)
-                    float lit = 0.5 - 0.5 * cos(bodyPhase[i] * 6.2831853);
-                    float toMoon = max(dot(ray, m), 0.0);
-                    float edge = pow(toMoon, 300.0) * 1.2 + pow(toMoon, 40.0) * 0.25;
-                    moonLit += bodyColor[i] * lit * up
-                        * (0.02 * (1.0 - 0.5 * cloudThick) + edge * pow(1.0 - cloudThick, 2.0));
-                }
-                cloud += night * moonLit;
-            }
-            float alpha = clamp(density, 0.0, 1.0) * 0.95 * smoothstep(0.0, 0.03, ray.y);
-            cacheOut = vec4(cloud * alpha, alpha);
-        }
-    }
-
-    // Alpha: how open the sky is here (1 = clear, 0 = cloud), read by the
-    // god rays so that only gaps between clouds let light through
-    color = cacheOut;
+    // The clouds, from the cache (premultiplied), in front of everything in
+    // the sky. Alpha: how open the sky is here (1 = clear, 0 = cloud), read
+    // by the god rays so that only gaps between clouds let light through.
+    vec4 cached = texture(cloudCache, ray);
+    color = vec4(SkyColor(ray, sun, air) * (1.0 - cached.a) + cached.rgb, 1.0 - cached.a);
 }

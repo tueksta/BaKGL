@@ -7,9 +7,10 @@
 namespace Graphics {
 
 namespace {
-ShaderProgramHandle Compile(const char* vertex, const char* fragment)
+// A full screen pass: fullscreen.vert.glsl and the given fragment shader
+ShaderProgramHandle CompilePass(const char* fragment)
 {
-    auto shader = ShaderProgram{vertex, fragment};
+    auto shader = ShaderProgram{"fullscreen.vert.glsl", fragment};
     return shader.Compile();
 }
 }
@@ -21,10 +22,10 @@ PostProcess::PostProcess(int width, int height, int samples)
     mSamples{std::max(samples, 1)},
     mHalfWidth{std::max(mWidth / 2, 1)},
     mHalfHeight{std::max(mHeight / 2, 1)},
-    mRaysShader{Compile("godRays.vert.glsl", "godRays.frag.glsl")},
-    mAoShader{Compile("ambientOcclusion.vert.glsl", "ambientOcclusion.frag.glsl")},
-    mCompositeShader{Compile("composite.vert.glsl", "composite.frag.glsl")},
-    mCopyShader{Compile("copy.vert.glsl", "copy.frag.glsl")},
+    mRaysShader{CompilePass("godRays.frag.glsl")},
+    mAoShader{CompilePass("ambientOcclusion.frag.glsl")},
+    mCompositeShader{CompilePass("composite.frag.glsl")},
+    mCopyShader{CompilePass("copy.frag.glsl")},
     mRaysSceneColor{mRaysShader.GetUniformLocation("sceneColor")},
     mRaysSceneDepth{mRaysShader.GetUniformLocation("sceneDepth")},
     mRaysSunPosition{mRaysShader.GetUniformLocation("sunPosition")},

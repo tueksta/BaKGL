@@ -52,14 +52,14 @@ struct World
     float mAmbientScale;        // < 1: darker shadows, harsher light
     float mHeatShimmer;         // at noon
     bool mUsePaletteTint;       // tint the sky by the zone palette
-    // Clouds: average cover (0 clear, 1 nearly overcast), how much it changes
-    // from day to day, size (1 = normal) and the wind (+x = east; 1 = a
-    // gentle breeze)
     // How far the sun's path leans south (radians): noon height is 90
     // degrees minus this
     float mSunTilt{0.785f};
     // Colour of the light in the graded image (1 = neutral)
     glm::vec3 mGradeTint{1.0f};
+    // Clouds: average cover (0 clear, 1 nearly overcast), how much it changes
+    // from day to day, size (1 = normal) and the wind (+x = east; 1 = a
+    // gentle breeze)
     float mCloudCover{0.0f};
     float mCloudVariation{0.0f};
     float mCloudSize{1.0f};
@@ -173,8 +173,7 @@ inline float CloudCover(const World& world, double days)
 // units, x and z): centred on the zone, its walls 2.5 times the zone's
 // half diagonal away (so even from the zone's edge they stay far), its top
 // at 0.45 times that: between a flat layer and a half sphere. The clouds
-// on top are spaced to look about as large as
-// real ones from the ground.
+// on top are spaced to look about as large as real ones from the ground.
 struct CloudDome
 {
     glm::vec3 mCentre;

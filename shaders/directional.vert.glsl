@@ -1,12 +1,7 @@
 #version 330 core
 
-struct Light
-{
-    vec3 mDirection;
-    vec3 mAmbientColor;
-    vec3 mDiffuseColor;
-    vec3 mSpecularColor;
-};
+#include "light.glsl"
+#include "heatShimmer.glsl"
 
 layout(location = 0) in vec3  vertexPosition_modelspace;
 layout(location = 1) in vec3  vertexNormal_modelspace;
@@ -30,11 +25,8 @@ out vec3 WorldPosition;
 uniform mat4 MVP;
 uniform mat4 V;
 uniform mat4 M;
-uniform Light light;
 uniform vec3 cameraPosition_worldspace;
 uniform mat4 lightSpaceMatrix;
-uniform float heatShimmer;
-uniform float time;
 
 void main(){
 	// Output position of the vertex, in clip space : MVP * position
@@ -63,11 +55,5 @@ void main(){
 
     DistanceFromCamera = distance(Position_worldspace, cameraPosition_worldspace);
 
-    // Heat shimmer (hot worlds): distant geometry wavers slightly
-    if (heatShimmer > 0.0)
-    {
-        float far = smoothstep(150.0, 600.0, DistanceFromCamera);
-        gl_Position.y += heatShimmer * far * 0.0025 * gl_Position.w
-            * sin(time * 7.0 + Position_worldspace.x * 0.11 + Position_worldspace.z * 0.07);
-    }
+    gl_Position = HeatShimmer(gl_Position, Position_worldspace, DistanceFromCamera);
 }
