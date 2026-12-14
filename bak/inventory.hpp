@@ -62,6 +62,18 @@ public:
     std::size_t CanAddCharacter(const InventoryItem& item) const;
     // Containers can be added up to their capacity
     std::size_t CanAddContainer(const InventoryItem& item) const;
+    // Containers on the container screen: up to their capacity, and only
+    // while the items still fit in its grid (see FitsInGrid)
+    std::size_t CanAddContainerGrid(const InventoryItem& item) const;
+
+    // Whether the items (and `extra`, if given) fit in a grid of columns x
+    // rows, laid out like the container screen does: biggest first, column
+    // by column, each in the first place it fits. Item image sizes: 1 = one
+    // slot, 2 = two slots across, 4 = two by two.
+    bool FitsInGrid(const InventoryItem* extra, unsigned columns, unsigned rows) const;
+    // The container screen's grid
+    static constexpr unsigned sContainerColumns = 5;
+    static constexpr unsigned sContainerRows = 4;
 
     bool HaveItem(const InventoryItem& item) const;
 

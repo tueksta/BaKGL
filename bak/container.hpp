@@ -200,7 +200,12 @@ public:
 
     bool CanAddItem(const InventoryItem& item) const override
     {
-        return mInventory.CanAddContainer(item);
+        // Shops and inns page through their goods; other containers show
+        // everything in one grid, so an item must also fit there
+        const auto type = GetContainerType();
+        if (mShop || type == ContainerType::Shop || type == ContainerType::Inn)
+            return mInventory.CanAddContainer(item);
+        return mInventory.CanAddContainerGrid(item);
     }
 
     bool GiveItem(const InventoryItem& item) override

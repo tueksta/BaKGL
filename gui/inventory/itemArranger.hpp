@@ -21,11 +21,15 @@ public:
         unsigned columns,
         unsigned rows);
 
+    // The first place, column by column, where an item of this size fits
+    std::optional<glm::vec<2, unsigned>> FindSlot(
+        unsigned columns,
+        unsigned rows) const;
+
     void Occupy(
+        glm::vec<2, unsigned> slot,
         unsigned columns,
         unsigned rows);
-
-    glm::vec<2, unsigned> GetNextSlot() const;
 
     const auto& GetGrid() const;
     bool Get(unsigned column, unsigned row) const;
@@ -74,28 +78,21 @@ public:
 
         auto grid = Grid{columns, rows};
 
-        const auto UpdateNextSlot = [&](const auto& item)
+        // Size of an item in slots
+        const auto GetSlots = [&](const auto& item) -> glm::vec<2, unsigned>
         {
-            if (homogenousSlots)
-                grid.Occupy(1, 1);
-            else
+            if (homogenousSlots) return {1, 1};
+            switch (item.GetObject().mImageSize)
             {
-                switch (item.GetObject().mImageSize)
-                {
-                case 1:
-                    grid.Occupy(1, 1); break;
-                case 2:
-                    grid.Occupy(2, 1); break;
-                case 4: 
-                    grid.Occupy(2, 2); break;
-                default:
-                    ASSERT(false);
-                    break;
-                }
+            case 2: return {2, 1};
+            case 4: return {2, 2};
+            default: return {1, 1};
             }
-
         };
 
+        // Items that fit nowhere (too many for the grid) go after the last
+        // column instead of over other items
+        unsigned overflow = 0;
         for (auto it = begin; it != end; it++)
         {
             ASSERT(it != end);
@@ -104,11 +101,18 @@ public:
             ASSERT(itemPtr);
             const auto& item = *itemPtr;
 
-            const auto slot = grid.GetNextSlot();
-            const auto itemPos = glm::cast<float>(slot) * slotDims;
+            const auto size = GetSlots(item);
+            auto slot = grid.FindSlot(size.x, size.y);
+            if (slot)
+                grid.Occupy(*slot, size.x, size.y);
+            else
+            {
+                const auto k = overflow++;
+                slot = glm::vec<2, unsigned>{columns + 2 * (k / rows), k % rows};
+            }
+            const auto itemPos = glm::cast<float>(*slot) * slotDims;
 
-            mLogger.Spam() << "Item: " << item << " slot: " << slot << "\n";
-            UpdateNextSlot(item);
+            mLogger.Spam() << "Item: " << item << " slot: " << *slot << "\n";
             mLogger.Spam() << "Grid:\n" << grid << "\n";
 
             addItem(invIndex, item, itemPos, GetSlotDims(item));

@@ -216,6 +216,55 @@ std::size_t Inventory::CanAddContainer(const InventoryItem& item) const
     return CanAdd(fits, item);
 }
 
+std::size_t Inventory::CanAddContainerGrid(const InventoryItem& item) const
+{
+    const auto fits = GetNumberItems() < mCapacity
+        && FitsInGrid(&item, sContainerColumns, sContainerRows);
+    return CanAdd(fits, item);
+}
+
+bool Inventory::FitsInGrid(const InventoryItem* extra, unsigned columns, unsigned rows) const
+{
+    // Width and height in slots of each item, biggest first
+    auto sizes = std::vector<std::pair<unsigned, unsigned>>{};
+    const auto Add = [&](const InventoryItem& item){
+        switch (item.GetObject().mImageSize)
+        {
+        case 2: sizes.emplace_back(2, 1); break;
+        case 4: sizes.emplace_back(2, 2); break;
+        default: sizes.emplace_back(1, 1); break;
+        }
+    };
+    for (const auto& item : mItems) Add(item);
+    if (extra) Add(*extra);
+    std::stable_sort(sizes.begin(), sizes.end(), [](const auto& l, const auto& r){
+        return l.first * l.second > r.first * r.second; });
+
+    auto used = std::vector<bool>(columns * rows, false);
+    const auto Free = [&](unsigned c, unsigned r, unsigned w, unsigned h){
+        if (c + w > columns || r + h > rows) return false;
+        for (unsigned y = r; y < r + h; ++y)
+            for (unsigned x = c; x < c + w; ++x)
+                if (used[y * columns + x]) return false;
+        return true;
+    };
+    for (const auto& [w, h] : sizes)
+    {
+        bool placed = false;
+        for (unsigned c = 0; c < columns && !placed; ++c)
+            for (unsigned r = 0; r < rows && !placed; ++r)
+                if (Free(c, r, w, h))
+                {
+                    for (unsigned y = r; y < r + h; ++y)
+                        for (unsigned x = c; x < c + w; ++x)
+                            used[y * columns + x] = true;
+                    placed = true;
+                }
+        if (!placed) return false;
+    }
+    return true;
+}
+
 std::size_t Inventory::CanAdd(bool fits, const InventoryItem& item) const
 {
     if (fits)
