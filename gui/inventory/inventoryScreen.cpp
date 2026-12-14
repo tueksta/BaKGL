@@ -897,12 +897,12 @@ void InventoryScreen::MoveItemToContainer(
         if (mContainer)
         {
             const auto& inventory = mContainer->GetInventory();
-            mLogger.Info() << "No room in container for " << item
-                << ": items " << inventory.GetNumberItems()
+            // Item last: printing an item ends the log line.
+            mLogger.Info() << "No room in container: items " << inventory.GetNumberItems()
                 << " of capacity " << inventory.GetCapacity()
                 << ", fits grid: " << inventory.FitsInGrid(&item, BAK::sContainerGrid)
                 << ", container type: " << static_cast<unsigned>(mContainer->GetContainerType())
-                << "\n";
+                << ", item: " << item;
         }
         mGameState.SetActiveCharacter(
             GetCharacter(*mSelectedCharacter).mCharacterIndex);
