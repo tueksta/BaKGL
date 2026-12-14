@@ -49,9 +49,10 @@ void main()
             vec2 d = (coord - sunPosition) * vec2(aspect, 1.0);
             float nearSun = exp(-dot(d, d) * 6.0);
             float bright = max(max(c.r, c.g), c.b);
-            // Alpha: how open the sky is; clouds block the light, so beams
-            // fall through the gaps between them
-            sum += c * smoothstep(0.45, 0.9, bright) * nearSun * weight * skySample.a;
+            // Alpha: how open the sky is. Sunlit clouds near the sun glow
+            // too (that looks best), open gaps a little more
+            sum += c * smoothstep(0.45, 0.9, bright) * nearSun * weight
+                * mix(0.8, 1.0, skySample.a);
         }
         weight *= 0.96;
     }
