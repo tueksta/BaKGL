@@ -270,9 +270,9 @@ float SideClouds(float az, float e, float rim, out vec2 nrm, out float thick)
     // Three rows: far, middle, near; nearer rows in front of farther ones
     vec2 n0, n1, n2;
     float t0, t1, t2;
-    float d0 = SideCloudRow(az, e, rim + radians(0.6), radians(1.8), 11.0, n0, t0);
-    float d1 = SideCloudRow(az + 0.37, e, rim + radians(2.5), radians(3.0), 23.0, n1, t1);
-    float d2 = SideCloudRow(az + 1.13, e, rim + radians(6.0), radians(4.8), 37.0, n2, t2);
+    float d0 = SideCloudRow(az, e, rim + radians(1.0), radians(2.2), 11.0, n0, t0);
+    float d1 = SideCloudRow(az + 0.37, e, rim + radians(4.0), radians(3.6), 23.0, n1, t1);
+    float d2 = SideCloudRow(az + 1.13, e, rim + radians(9.0), radians(5.6), 37.0, n2, t2);
     float density = d2;
     nrm = n2 * d2;
     thick = t2 * d2;
@@ -549,11 +549,11 @@ void main()
     {
         // Seen from the dome's centre: compass angle and elevation of the
         // point. Low on the dome the clouds are seen side on, high up from
-        // below; they blend between 24 and 32 degrees.
+        // below; they blend between 30 and 38 degrees.
         vec3 fromCentre = domeHit - domeCentre;
         float az = atan(fromCentre.z, fromCentre.x) + cloudOffset.x / domeRadii.x;
         float e = atan(fromCentre.y, length(fromCentre.xz));
-        float topWeight = smoothstep(radians(24.0), radians(32.0), e);
+        float topWeight = smoothstep(radians(30.0), radians(38.0), e);
 
         vec3 skyLight = (sunLight * inScatter + fill) * day * 1.6;
         float density = 0.0;
@@ -585,9 +585,9 @@ void main()
         {
             vec2 nrm;
             float thick;
-            // The dome stops above the ground (its lower edge at a tenth of
+            // The dome stops above the ground (its lower edge at a fifth of
             // its height): the lowest clouds sit just above that edge
-            float rimElevation = atan(0.1 * domeRadii.y, domeRadii.x * 0.995);
+            float rimElevation = atan(0.2 * domeRadii.y, domeRadii.x * 0.98);
             float sideDensity = SideClouds(az, e, rimElevation, nrm, thick);
             if (sideDensity > 0.0)
             {
