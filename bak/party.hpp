@@ -50,8 +50,17 @@ public:
     void LoseMoney(Royals royals);
 
     void RemoveItem(unsigned itemIndex, unsigned quantity);
+    // Money and keys only: into the purse and the keyring
     void AddItem(const InventoryItem& item);
+    // An item the party gains (e.g. from a dialog): money and keys as in
+    // AddItem, anything else to the first party member with room for it
     void GainItem(unsigned itemIndex, unsigned quantity);
+    bool GiveItemToFirstWithRoom(const InventoryItem& item);
+
+    // Giving an item to a party member: money and keys belong to the party
+    // (purse, keyring), never to a character's inventory
+    bool CanGiveItem(const Character& character, const InventoryItem& item) const;
+    bool GiveItem(Character& character, const InventoryItem& item);
 
     ActiveCharIndex NextActiveCharacter(ActiveCharIndex currentCharacter) const;
 

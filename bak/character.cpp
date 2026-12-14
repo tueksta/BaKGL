@@ -51,6 +51,10 @@ bool Character::CanSwapItem(const InventoryItem& ref) const
 
 bool Character::CanAddItem(const InventoryItem& ref) const
 {
+    // Money and keys belong to the party (Party::GiveItem)
+    if (ref.IsMoney() || ref.IsKey())
+        return false;
+
     auto item = ref;
     const auto itemIndex = ref.GetItemIndex();
     // Day's rations are equivalent to 1 of normal rations
@@ -79,6 +83,15 @@ bool Character::CanAddItem(const InventoryItem& ref) const
 
 bool Character::GiveItem(const InventoryItem& ref)
 {
+    // Money and keys belong to the party (Party::GiveItem)
+    if (ref.IsMoney() || ref.IsKey())
+    {
+        Logging::LogError("Character") << __FUNCTION__
+            << " money and keys go to the party, not to " << mName
+            << ": " << ref;
+        return false;
+    }
+
     auto item = ref;
     const auto itemIndex = ref.GetItemIndex();
 

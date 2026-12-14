@@ -389,15 +389,8 @@ void InventoryScreen::TransferItemFromContainerToCharacter(
     auto item = slot.GetItem();
     item.SetQuantity(amount);
 
-    if (item.IsMoney() || item.IsKey())
-    {
-        ASSERT(mDisplayContainer);
-        mGameState.GetParty().AddItem(item);
-        mContainer->GetInventory()
-            .RemoveItem(slot.GetItemIndex());
-        AudioA::GetAudioManager().PlaySound(DRAG_SOUND);
-    }
-    else if (GetCharacter(character).GiveItem(item))
+    // Money and keys go to the party's purse and keyring
+    if (mGameState.GetParty().GiveItem(GetCharacter(character), item))
     {
         if (item.IsStackable())
             mContainer->GetInventory().RemoveItem(item);
@@ -442,18 +435,11 @@ void InventoryScreen::BuyItem(
     const auto price = mShopScreen.GetSellPrice(slot.GetItemIndex(), amount);
     if (mGameState.GetParty().GetGold().mValue >= price.mValue)
     {
-        ASSERT(GetCharacter(character).CanAddItem(item));
-        if (item.IsKey())
-        {
-            ASSERT(mDisplayContainer);
-            mGameState.GetParty().AddItem(item);
-        }
-        else
-        {
-            const auto result = GetCharacter(character).GiveItem(item);
-            ASSERT(result);
-        }
-        mGameState.GetParty().LoseMoney(price);
+        auto& party = mGameState.GetParty();
+        ASSERT(party.CanGiveItem(GetCharacter(character), item));
+        const auto result = party.GiveItem(GetCharacter(character), item);
+        ASSERT(result);
+        party.LoseMoney(price);
 
         AudioA::GetAudioManager().PlaySound(BUY_SOUND);
     }
@@ -524,7 +510,7 @@ void InventoryScreen::TransferItemFromShopToCharacter(
         return;
     }
 
-    if (GetCharacter(character).CanAddItem(slot.GetItem()))
+    if (mGameState.GetParty().CanGiveItem(GetCharacter(character), slot.GetItem()))
     {
         const auto sellPrice = mShopScreen.GetSellPrice(slot.GetItemIndex(), amount);
         if (sellPrice == BAK::sUnpurchaseablePrice)
@@ -1026,8 +1012,8 @@ void InventoryScreen::HighlightValidDrops(const InventorySlot& slot)
             const auto mustSwap = fromCharacter && item.IsEquipped()
                 && (item.IsItemType(BAK::ItemType::Sword)
                     || item.IsItemType(BAK::ItemType::Staff));
-            const auto giveable = GetCharacter(person)
-                .CanAddItem(slot.GetItem());
+            const auto giveable = party.CanGiveItem(
+                GetCharacter(person), slot.GetItem());
             const auto* shopItem = dynamic_cast<const ShopItemSlot*>(&slot);
             const auto inShopScreen = mDisplayContainer && mContainer && mContainer->IsShop();
 

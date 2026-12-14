@@ -589,7 +589,9 @@ void GameState::EvaluateAction(const DialogAction& action)
             else
             {
                 auto characterToGive = mDialogCharacterList[give.mWho - 2];
-                GetParty().GetCharacter(CharIndex{characterToGive}).GiveItem(
+                auto& party = GetParty();
+                party.GiveItem(
+                    party.GetCharacter(CharIndex{characterToGive}),
                     InventoryItemFactory::MakeItem(ItemIndex{give.mItemIndex}, give.mQuantity));
             }
         },
