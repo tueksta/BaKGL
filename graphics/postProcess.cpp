@@ -187,6 +187,29 @@ void PostProcess::EndScene(const Effects& effects, glm::ivec4 windowViewport)
         glClearColor(0, 0, 0, 0);
     }
 
+    mLastEffects = effects;
+    mHasFrame = true;
+    Composite(windowViewport);
+
+    glBindVertexArray(0);
+    const GLenum units[] = {GL_TEXTURE3, GL_TEXTURE2, GL_TEXTURE1, GL_TEXTURE0};
+    for (GLenum unit : units)
+    {
+        glActiveTexture(unit);
+        glBindTexture(GL_TEXTURE_2D, 0);
+    }
+    glDepthMask(GL_TRUE);
+    if (depthTest) glEnable(GL_DEPTH_TEST);
+    if (blend) glEnable(GL_BLEND);
+    if (cull) glEnable(GL_CULL_FACE);
+}
+
+void PostProcess::Composite(glm::ivec4 windowViewport)
+{
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, mColorTexture);
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, mDepthTexture);
     // Composite and grade into the window
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glViewport(windowViewport.x, windowViewport.y, windowViewport.z, windowViewport.w);
@@ -194,7 +217,8 @@ void PostProcess::EndScene(const Effects& effects, glm::ivec4 windowViewport)
     glBindTexture(GL_TEXTURE_2D, mRaysTexture);
     glActiveTexture(GL_TEXTURE3);
     glBindTexture(GL_TEXTURE_2D, mAoTexture);
-    const auto& grade = effects.mGrade;
+    const auto& grade = mLastEffects.mGrade;
+    const auto& ao = mLastEffects.mAmbientOcclusion;
     mCompositeShader.UseProgramGL();
     ShaderProgramHandle::SetUniform(mCompositeSceneColor, 0);
     ShaderProgramHandle::SetUniform(mCompositeDepth, 1);
@@ -209,9 +233,23 @@ void PostProcess::EndScene(const Effects& effects, glm::ivec4 windowViewport)
     ShaderProgramHandle::SetUniform(mCompositeHighlightTint, grade.mHighlightTint);
     ShaderProgramHandle::SetUniform(mCompositeExposure, Float{grade.mExposure});
     glDrawArrays(GL_TRIANGLES, 0, 3);
+}
 
+void PostProcess::RedrawLast(glm::ivec4 windowViewport)
+{
+    if (!mHasFrame) return;
+    const GLboolean depthTest = glIsEnabled(GL_DEPTH_TEST);
+    const GLboolean blend = glIsEnabled(GL_BLEND);
+    const GLboolean cull = glIsEnabled(GL_CULL_FACE);
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_BLEND);
+    glDisable(GL_CULL_FACE);
+    glDepthMask(GL_FALSE);
+    glBindVertexArray(mVao);
+    Composite(windowViewport);
     glBindVertexArray(0);
-    for (GLenum unit : {GL_TEXTURE3, GL_TEXTURE2, GL_TEXTURE1, GL_TEXTURE0})
+    const GLenum units[] = {GL_TEXTURE3, GL_TEXTURE2, GL_TEXTURE1, GL_TEXTURE0};
+    for (GLenum unit : units)
     {
         glActiveTexture(unit);
         glBindTexture(GL_TEXTURE_2D, 0);

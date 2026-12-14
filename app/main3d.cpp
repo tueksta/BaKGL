@@ -370,6 +370,8 @@ int main(int argc, char** argv)
     glGetIntegerv(GL_SAMPLES, &windowSamples);
     auto postProcess = Graphics::PostProcess{
         zoneViewportScreen.z, zoneViewportScreen.w, std::max(windowSamples, 1)};
+    // View of the last drawn 3D picture (see drawWorld)
+    auto lastDrawnView = glm::mat4{0.0f};
 
     Game::GameRunner gameRunner{
         partyCamera,
@@ -811,6 +813,17 @@ int main(int argc, char** argv)
             gameRunner.GetMovementManager().Update();
         }
 
+        // The 3D world is only drawn while it can change on screen: in the
+        // main view and in combat. Behind menus, dialogs and other screens
+        // the game is paused, so the last picture is shown again (much
+        // cheaper). It is still drawn if there is no picture yet, or if the
+        // view moved since (a teleport or new zone behind a fade).
+        const bool viewChanged = gameState.GetGameData().IsLoaded()
+            && GetRenderCamera().GetViewMatrix() != lastDrawnView;
+        const bool drawWorld = guiManager.InMainView() || guiManager.InCombatView()
+            || !postProcess.HasFrame() || viewChanged;
+        if (drawWorld && gameState.GetGameData().IsLoaded())
+            lastDrawnView = GetRenderCamera().GetViewMatrix();
         if (gameState.GetGameData().IsLoaded())
         {
             // { *** Draw 3D World ***
@@ -968,7 +981,7 @@ int main(int argc, char** argv)
                 Celestial::HorizonColor(world, skySunDirection, skyBrightness) * skyTint,
                 glm::vec3{1});
 
-            if (gameRunner.GetClipDisplayMode() != Game::ClipDisplayMode::OnlyClips)
+            if (drawWorld && gameRunner.GetClipDisplayMode() != Game::ClipDisplayMode::OnlyClips)
             {
                 gpuTimers.Begin(Graphics::GpuTimers::Shadow);
                 renderer.BeginDepthMapDraw();
@@ -989,147 +1002,160 @@ int main(int argc, char** argv)
                 gpuTimers.End(Graphics::GpuTimers::Shadow);
             }
 
-            gpuTimers.Begin(Graphics::GpuTimers::Sky);
-
             glViewport(zoneViewportScreen.x, zoneViewportScreen.y, zoneViewportScreen.z, zoneViewportScreen.w);
             // Black: the sky is drawn separately now, and this clear covers the
             // whole window, so a colour here showed through around full screen
             // pictures such as the book pages
             glClearColor(0, 0, 0, 0);
             glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-            renderer.UpdateCloudShadows(light, GetRenderCamera());
-            postProcess.BeginScene();
-            if (!gameRunner.mGameState.IsUnderground())
+            if (!drawWorld)
             {
-                const auto& world = Celestial::ForZone(gameRunner.mZoneData
-                    ? gameRunner.mZoneData->mZoneLabel.GetZoneNumber() : 1u);
-                renderer.DrawSky(GetRenderCamera(), Graphics::Renderer::SkyState{
-                    .mSunDirection = skySunDirection,
-                    .mBrightness = skyBrightness,
-                    .mBodies = skyBodies,
-                    .mMoonLight = moonLight,
-                    .mSkyAngle = skyAngle,
-                    .mTint = skyTint,
-                    .mBetaRayleigh = world.mBetaRayleigh,
-                    .mBetaOzone = world.mBetaOzone,
-                    .mBetaMie = world.mBetaMie,
-                    .mSunAirOffset = world.mSunAirOffset,
-                    .mDuskColor = world.mDuskColor,
-                    .mDuskStrength = world.mDuskStrength,
-                    .mExoticNight = world.mExoticNight,
-                    .mSunRadius = world.mSunRadius,
-                    .mSunColor = world.mSunColor,
-                    .mCoronaColor = world.mCoronaColor,
-                    .mCompanionDirection = companionDirection,
-                    .mCompanionRadius = world.mCompanionRadius,
-                    .mCompanionColor = world.mCompanionColor,
-                    .mCloudCover = light.mCloudCover,
-                    .mCloudOffset = light.mCloudOffset,
-                    .mCloudScale = light.mCloudScale,
-                    .mDomeCentre = light.mDomeCentre,
-                    .mDomeRadii = light.mDomeRadii});
+                // Paused behind another screen: the last picture again
+                for (auto pass : {Graphics::GpuTimers::Shadow, Graphics::GpuTimers::Sky,
+                    Graphics::GpuTimers::Scene, Graphics::GpuTimers::Picking})
+                {
+                    gpuTimers.Idle(pass);
+                }
+                gpuTimers.Begin(Graphics::GpuTimers::Post);
+                postProcess.RedrawLast(zoneViewportScreen);
             }
-            gpuTimers.End(Graphics::GpuTimers::Sky);
-            gpuTimers.Begin(Graphics::GpuTimers::Scene);
-
-            if (gameRunner.GetClipDisplayMode() != Game::ClipDisplayMode::OnlyClips)
+            else
             {
-                renderer.DrawWithShadow(
-                    gameRunner.GetZoneRenderData(),
-                    gameRunner.mSystems->GetRenderables(),
-                    light,
-                    lightCamera,
-                    GetRenderCamera(),
-                    false,
-                    gameRunner.IsCombatCameraActive(),
-                    &gameRunner.mSystems->GetRenderableGrid(gameRunner.GetZoneRenderData()));
+                gpuTimers.Begin(Graphics::GpuTimers::Sky);
+                renderer.UpdateCloudShadows(light, GetRenderCamera());
+                postProcess.BeginScene();
+                if (!gameRunner.mGameState.IsUnderground())
+                {
+                    const auto& world = Celestial::ForZone(gameRunner.mZoneData
+                        ? gameRunner.mZoneData->mZoneLabel.GetZoneNumber() : 1u);
+                    renderer.DrawSky(GetRenderCamera(), Graphics::Renderer::SkyState{
+                        .mSunDirection = skySunDirection,
+                        .mBrightness = skyBrightness,
+                        .mBodies = skyBodies,
+                        .mMoonLight = moonLight,
+                        .mSkyAngle = skyAngle,
+                        .mTint = skyTint,
+                        .mBetaRayleigh = world.mBetaRayleigh,
+                        .mBetaOzone = world.mBetaOzone,
+                        .mBetaMie = world.mBetaMie,
+                        .mSunAirOffset = world.mSunAirOffset,
+                        .mDuskColor = world.mDuskColor,
+                        .mDuskStrength = world.mDuskStrength,
+                        .mExoticNight = world.mExoticNight,
+                        .mSunRadius = world.mSunRadius,
+                        .mSunColor = world.mSunColor,
+                        .mCoronaColor = world.mCoronaColor,
+                        .mCompanionDirection = companionDirection,
+                        .mCompanionRadius = world.mCompanionRadius,
+                        .mCompanionColor = world.mCompanionColor,
+                        .mCloudCover = light.mCloudCover,
+                        .mCloudOffset = light.mCloudOffset,
+                        .mCloudScale = light.mCloudScale,
+                        .mDomeCentre = light.mDomeCentre,
+                        .mDomeRadii = light.mDomeRadii});
+                }
+                gpuTimers.End(Graphics::GpuTimers::Sky);
+                gpuTimers.Begin(Graphics::GpuTimers::Scene);
 
-                if (!gameRunner.mGameState.GetOverheadView())
+                if (gameRunner.GetClipDisplayMode() != Game::ClipDisplayMode::OnlyClips)
                 {
                     renderer.DrawWithShadow(
                         gameRunner.GetZoneRenderData(),
-                        gameRunner.mSystems->GetSprites(),
+                        gameRunner.mSystems->GetRenderables(),
                         light,
                         lightCamera,
                         GetRenderCamera(),
-                        true,
                         false,
-                        &gameRunner.mSystems->GetSpriteGrid(gameRunner.GetZoneRenderData()));
+                        gameRunner.IsCombatCameraActive(),
+                        &gameRunner.mSystems->GetRenderableGrid(gameRunner.GetZoneRenderData()));
 
-                    const auto& dynamicRenderables = gameRunner.mSystems->GetDynamicRenderables();
-                    for (const auto& obj : dynamicRenderables)
+                    if (!gameRunner.mGameState.GetOverheadView())
                     {
-                        // A view of one object: no vector built per object per frame
                         renderer.DrawWithShadow(
-                            *obj.GetRenderData(),
-                            std::span<const DynamicRenderable>{&obj, 1},
+                            gameRunner.GetZoneRenderData(),
+                            gameRunner.mSystems->GetSprites(),
                             light,
                             lightCamera,
                             GetRenderCamera(),
-                            true);
-                    }
+                            true,
+                            false,
+                            &gameRunner.mSystems->GetSpriteGrid(gameRunner.GetZoneRenderData()));
 
-                    renderer.DrawText3D(
-                        gameRunner.mGlyphStore.GetRenderData(),
-                        gameRunner.mSystems->GetTextRenderables(),
-                        GetRenderCamera());
+                        const auto& dynamicRenderables = gameRunner.mSystems->GetDynamicRenderables();
+                        for (const auto& obj : dynamicRenderables)
+                        {
+                            // A view of one object: no vector built per object per frame
+                            renderer.DrawWithShadow(
+                                *obj.GetRenderData(),
+                                std::span<const DynamicRenderable>{&obj, 1},
+                                light,
+                                lightCamera,
+                                GetRenderCamera(),
+                                true);
+                        }
+
+                        renderer.DrawText3D(
+                            gameRunner.mGlyphStore.GetRenderData(),
+                            gameRunner.mSystems->GetTextRenderables(),
+                            GetRenderCamera());
+                    }
+                    else
+                    {
+                        glDisable(GL_DEPTH_TEST);
+                        renderer.DrawWithShadow(
+                            gameRunner.GetMapIconsRenderData(),
+                            gameRunner.GetPartyMarker(),
+                            light,
+                            lightCamera,
+                            GetRenderCamera(),
+                            false);
+                        glEnable(GL_DEPTH_TEST);
+                    }
                 }
-                else
+
+                if (gameRunner.GetClipDisplayMode() != Game::ClipDisplayMode::Vanilla)
                 {
-                    glDisable(GL_DEPTH_TEST);
                     renderer.DrawWithShadow(
-                        gameRunner.GetMapIconsRenderData(),
-                        gameRunner.GetPartyMarker(),
+                        gameRunner.GetZoneRenderData(),
+                        gameRunner.GetClipRenderables(),
                         light,
                         lightCamera,
                         GetRenderCamera(),
                         false);
-                    glEnable(GL_DEPTH_TEST);
                 }
-            }
 
-            if (gameRunner.GetClipDisplayMode() != Game::ClipDisplayMode::Vanilla)
-            {
-                renderer.DrawWithShadow(
-                    gameRunner.GetZoneRenderData(),
-                    gameRunner.GetClipRenderables(),
-                    light,
-                    lightCamera,
-                    GetRenderCamera(),
-                    false);
+                // God rays: where the sun is on the screen, strongest with the
+                // sun in view, fading as it leaves the screen and with the
+                // direct sunlight (none at night or underground)
+                auto effects = Graphics::PostProcess::Effects{};
+                auto& godRays = effects.mGodRays;
+                const auto& camera = GetRenderCamera();
+                const auto sunClip = camera.GetProjectionMatrix() * camera.GetViewMatrix()
+                    * glm::vec4{skySunDirection, 0.0f};
+                if (sunClip.w > 0.0f && !gameRunner.mGameState.IsUnderground())
+                {
+                    godRays.mSunPosition = glm::vec2{sunClip} / sunClip.w * 0.5f + 0.5f;
+                    const auto outside = std::max(
+                        std::max(-godRays.mSunPosition.x, godRays.mSunPosition.x - 1.0f),
+                        std::max(-godRays.mSunPosition.y, godRays.mSunPosition.y - 1.0f));
+                    godRays.mStrength = sGodRayStrength * directLight
+                        * (1.0f - glm::smoothstep(0.0f, 0.4f, outside));
+                }
+                // Ambient occlusion: darker where things meet (objects on the
+                // ground, corners); none in the map view from above
+                effects.mAmbientOcclusion.mProjection = camera.GetProjectionMatrix();
+                effects.mAmbientOcclusion.mStrength =
+                    gameRunner.mGameState.GetOverheadView() ? 0.0f : sAmbientOcclusionStrength;
+                effects.mGrade = Celestial::GradeFor(sunWorld, sunY, dayAmount);
+                gpuTimers.End(Graphics::GpuTimers::Scene);
+                gpuTimers.Begin(Graphics::GpuTimers::Post);
+                postProcess.EndScene(effects, zoneViewportScreen);
             }
-
-            // God rays: where the sun is on the screen, strongest with the
-            // sun in view, fading as it leaves the screen and with the
-            // direct sunlight (none at night or underground)
-            auto effects = Graphics::PostProcess::Effects{};
-            auto& godRays = effects.mGodRays;
-            const auto& camera = GetRenderCamera();
-            const auto sunClip = camera.GetProjectionMatrix() * camera.GetViewMatrix()
-                * glm::vec4{skySunDirection, 0.0f};
-            if (sunClip.w > 0.0f && !gameRunner.mGameState.IsUnderground())
-            {
-                godRays.mSunPosition = glm::vec2{sunClip} / sunClip.w * 0.5f + 0.5f;
-                const auto outside = std::max(
-                    std::max(-godRays.mSunPosition.x, godRays.mSunPosition.x - 1.0f),
-                    std::max(-godRays.mSunPosition.y, godRays.mSunPosition.y - 1.0f));
-                godRays.mStrength = sGodRayStrength * directLight
-                    * (1.0f - glm::smoothstep(0.0f, 0.4f, outside));
-            }
-            // Ambient occlusion: darker where things meet (objects on the
-            // ground, corners); none in the map view from above
-            effects.mAmbientOcclusion.mProjection = camera.GetProjectionMatrix();
-            effects.mAmbientOcclusion.mStrength =
-                gameRunner.mGameState.GetOverheadView() ? 0.0f : sAmbientOcclusionStrength;
-            effects.mGrade = Celestial::GradeFor(sunWorld, sunY, dayAmount);
-            gpuTimers.End(Graphics::GpuTimers::Scene);
-            gpuTimers.Begin(Graphics::GpuTimers::Post);
-            postProcess.EndScene(effects, zoneViewportScreen);
         }
 
         gpuTimers.End(Graphics::GpuTimers::Post);
 
-        if (gameState.GetGameData().IsLoaded())
+        if (gameState.GetGameData().IsLoaded() && drawWorld)
         {
             gpuTimers.Begin(Graphics::GpuTimers::Picking);
             renderer.SetPickPosition({pointerPosX, pointerPosY});

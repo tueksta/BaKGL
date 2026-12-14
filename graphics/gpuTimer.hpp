@@ -63,6 +63,13 @@ public:
     // Smoothed time of a pass in milliseconds
     double GetMs(Pass pass) const { return mMs[pass]; }
 
+    // The pass did not run this frame: show it as taking no time
+    void Idle(Pass pass)
+    {
+        mMs[pass] = 0;
+        mCpuMs[pass] = 0;
+    }
+
     // Smoothed CPU time spent issuing a pass, in milliseconds
     double GetCpuMs(Pass pass) const { return mCpuMs[pass]; }
 

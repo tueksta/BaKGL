@@ -60,15 +60,25 @@ public:
     void BeginScene();
     void EndScene(const Effects& effects, glm::ivec4 windowViewport);
 
+    // True once a scene has been drawn
+    bool HasFrame() const { return mHasFrame; }
+    // Draw the last finished picture into the window again (while the game
+    // is paused behind another screen)
+    void RedrawLast(glm::ivec4 windowViewport);
+
     glm::ivec2 GetSize() const { return {mWidth, mHeight}; }
 
 private:
     static GLuint MakeTexture(int width, int height, GLint internalFormat,
         GLenum format, GLenum type, GLint filter);
 
+    void Composite(glm::ivec4 windowViewport);
+
     int mWidth;
     int mHeight;
     int mSamples;
+    bool mHasFrame{false};
+    Effects mLastEffects{};
 
     // Multisampled image the scene is drawn into
     GLuint mSceneFbo{0};
