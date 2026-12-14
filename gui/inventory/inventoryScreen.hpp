@@ -236,6 +236,7 @@ private:
     std::function<void(std::optional<std::pair<BAK::ActiveCharIndex, BAK::InventoryIndex>>)> mItemSelectionCallback;
     std::optional<BAK::InventoryIndex> mSelectedItem;
     BAK::IContainer* mContainer;
+    BAK::EntityType mContainerEntityType;
     bool mNeedRefresh;
 
     const Logging::Logger& mLogger;

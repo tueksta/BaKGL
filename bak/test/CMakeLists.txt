@@ -10,6 +10,7 @@ add_executable(bakTest
     lockTest.cpp
     inventoryTest.cpp
     inventoryGridTest.cpp
+    entityTypeTest.cpp
     partyTest.cpp
     skillTest.cpp
     templeTest.cpp

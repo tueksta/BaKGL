@@ -138,6 +138,7 @@ InventoryScreen::InventoryScreen(
     mItemSelectionCallback{nullptr},
     mSelectedItem{},
     mContainer{nullptr},
+    mContainerEntityType{BAK::EntityType::BAG},
     mNeedRefresh{false},
     mLogger{Logging::LogState::GetLogger("Gui::InventoryScreen")}
 {
@@ -171,6 +172,7 @@ void InventoryScreen::SetContainer(BAK::IContainer* container, BAK::EntityType e
     ASSERT(container != nullptr);
 
     mContainer = container;
+    mContainerEntityType = entityType;
 
     if (container->IsShop())
     {
@@ -894,6 +896,8 @@ void InventoryScreen::MoveItemToContainer(
     }
     else
     {
+        mGameState.SetDialogContext_7530(
+            BAK::GetNoRoomDialogContext(mContainerEntityType));
         mGameState.SetActiveCharacter(
             GetCharacter(*mSelectedCharacter).mCharacterIndex);
         StartDialog(BAK::DialogSources::mContainerHasNoRoomForItem);

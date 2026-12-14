@@ -61,6 +61,12 @@ enum class EntityType
 };
 
 unsigned GetContainerTypeFromEntityType(EntityType);
+
+// Context value for the "no room for this item" dialog
+// (DialogSources::mContainerHasNoRoomForItem) when an item is put into a
+// container of this kind. The dialog has a text for chests (4) and dead
+// bodies (5); every other container gets the plain "isn't enough room" (0).
+unsigned GetNoRoomDialogContext(EntityType);
 EntityType EntityTypeFromModelName(std::string_view name);
 bool IsUndergroundEntity(EntityType et);
 bool IsOverheadHidden(EntityType et);
