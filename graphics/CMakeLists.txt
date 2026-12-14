@@ -12,6 +12,7 @@ add_library(graphics
     line.hpp line.cpp
     meshObject.hpp meshObject.cpp
     opengl.hpp opengl.cpp
+    postProcess.hpp postProcess.cpp
     quad.hpp quad.cpp
     renderData.hpp renderData.cpp
     shaderProgram.hpp shaderProgram.cpp

@@ -29,6 +29,7 @@ extern "C" {
 
 
 
+#include "graphics/postProcess.hpp"
 #include "graphics/inputHandler.hpp"
 #include "graphics/guiRenderer.hpp"
 #include "graphics/glfw.hpp"
@@ -152,6 +153,9 @@ Config::Config LoadConfigFile(std::string configPath)
 
     return config;
 }
+
+// Brightness of the light shafts from the sun (0 = off)
+static constexpr auto sGodRayStrength = 3.0f;
 
 int main(int argc, char** argv)
 {
@@ -357,6 +361,13 @@ int main(int argc, char** argv)
         sShadowDim,
         sShadowDim,
         config.mGraphics.mDrawDistance};
+
+    // The 3D view is drawn off-screen first, so post effects (god rays) can
+    // read the whole image; same anti-aliasing as the window
+    GLint windowSamples = 0;
+    glGetIntegerv(GL_SAMPLES, &windowSamples);
+    auto postProcess = Graphics::PostProcess{
+        zoneViewportScreen.z, zoneViewportScreen.w, std::max(windowSamples, 1)};
 
     Game::GameRunner gameRunner{
         partyCamera,
@@ -984,6 +995,7 @@ int main(int argc, char** argv)
             // pictures such as the book pages
             glClearColor(0, 0, 0, 0);
             glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+            postProcess.BeginScene();
             if (!gameRunner.mGameState.IsUnderground())
             {
                 const auto& world = Celestial::ForZone(gameRunner.mZoneData
@@ -1081,6 +1093,24 @@ int main(int argc, char** argv)
                     GetRenderCamera(),
                     false);
             }
+
+            // God rays: where the sun is on the screen, strongest with the
+            // sun in view, fading as it leaves the screen and with the
+            // direct sunlight (none at night or underground)
+            auto godRays = Graphics::PostProcess::GodRays{};
+            const auto& camera = GetRenderCamera();
+            const auto sunClip = camera.GetProjectionMatrix() * camera.GetViewMatrix()
+                * glm::vec4{skySunDirection, 0.0f};
+            if (sunClip.w > 0.0f && !gameRunner.mGameState.IsUnderground())
+            {
+                godRays.mSunPosition = glm::vec2{sunClip} / sunClip.w * 0.5f + 0.5f;
+                const auto outside = std::max(
+                    std::max(-godRays.mSunPosition.x, godRays.mSunPosition.x - 1.0f),
+                    std::max(-godRays.mSunPosition.y, godRays.mSunPosition.y - 1.0f));
+                godRays.mStrength = sGodRayStrength * directLight
+                    * (1.0f - glm::smoothstep(0.0f, 0.4f, outside));
+            }
+            postProcess.EndScene(godRays, zoneViewportScreen);
         }
 
         gpuTimers.End(Graphics::GpuTimers::Scene);

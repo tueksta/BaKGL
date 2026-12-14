@@ -20,6 +20,8 @@ list(APPEND SHADERS
     sprite
     shadowMap
     sky
+    godRays
+    composite
 )
 
 if(DEFINED ENV{DONT_COMPILE_SHADERS})
