@@ -1,5 +1,7 @@
 #pragma once
 
+#include <unordered_map>
+
 namespace BAK {
 
 class GameState;
@@ -11,14 +13,18 @@ class BackgroundSounds
 {
 public:
     // averageInterval: seconds between the daytime outdoor sounds on
-    // average (the others keep their frequency relative to these)
-    explicit BackgroundSounds(double averageInterval);
+    // average (the others keep their frequency relative to these).
+    // sameSoundGap: seconds before the same sound may play again.
+    BackgroundSounds(double averageInterval, double sameSoundGap);
 
     void Update(GameState&, double elapsedSeconds);
 
 private:
     double mCheckInterval;
+    double mSameSoundGap;
     double mElapsed;
+    double mTime;
+    std::unordered_map<unsigned, double> mLastPlayed;
 };
 
 }

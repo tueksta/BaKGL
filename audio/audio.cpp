@@ -390,7 +390,7 @@ Mix_Music* AudioManager::LoadSound(unsigned index)
                 continue;
             if (auto* replacement = Mix_LoadMUS(path.string().c_str()))
             {
-                mLogger.Info() << "Sound " << index << " replaced by " << path << std::endl;
+                mLogger.Debug() << "Sound " << index << " replaced by " << path << std::endl;
                 return replacement;
             }
             mLogger.Error() << "Cannot load " << path << ": " << Mix_GetError() << std::endl;

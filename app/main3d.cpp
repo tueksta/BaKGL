@@ -710,7 +710,8 @@ int main(int argc, char** argv)
     double currentTime = 0;
     double lastTime = 0;
     float deltaTime = 0;
-    auto backgroundSounds = BAK::BackgroundSounds{config.mAudio.mBackgroundSoundInterval};
+    auto backgroundSounds = BAK::BackgroundSounds{
+        config.mAudio.mBackgroundSoundInterval, config.mAudio.mBackgroundSoundGap};
 
     glfwSetCursorPos(window.get(), width/2, height/2);
     //glfwSetInputMode(window.get(), GLFW_CURSOR, GLFW_CURSOR_HIDDEN);

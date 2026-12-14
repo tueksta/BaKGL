@@ -50,6 +50,8 @@ struct Audio
     bool mEnableBackgroundSounds{true};
     // Average seconds between daytime outdoor sounds (e.g. birds)
     double mBackgroundSoundInterval{6.0};
+    // Seconds before the same background sound may play again
+    double mBackgroundSoundGap{5.0};
     std::string mMidiPlayer{"ADLMIDI"};
 };
 
