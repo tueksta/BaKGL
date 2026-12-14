@@ -49,6 +49,7 @@ add_library(bak
     image.hpp image.cpp
     imageStore.hpp imageStore.cpp
     inventory.hpp inventory.cpp
+    inventoryGrid.hpp inventoryGrid.cpp
     itemInteractions.hpp itemInteractions.cpp
     inventoryItem.hpp inventoryItem.cpp
     keyContainer.hpp keyContainer.cpp

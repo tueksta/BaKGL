@@ -1,5 +1,6 @@
 #pragma once
 
+#include "bak/inventoryGrid.hpp"
 #include "bak/inventoryItem.hpp"
 #include "bak/objectInfo.hpp"
 
@@ -67,15 +68,8 @@ public:
     std::size_t CanAddContainerGrid(const InventoryItem& item) const;
 
     // Whether the unequipped items (and `extra`, if given) fit in a grid of
-    // columns x rows, laid out like the inventory screens do: biggest first, column
-    // by column, each in the first place it fits. Item image sizes: 1 = one
-    // slot, 2 = two slots across, 4 = two by two.
-    bool FitsInGrid(const InventoryItem* extra, unsigned columns, unsigned rows) const;
-    // The visible grids of the container and character inventory screens
-    static constexpr unsigned sContainerColumns = 5;
-    static constexpr unsigned sContainerRows = 4;
-    static constexpr unsigned sCharacterColumns = 5;
-    static constexpr unsigned sCharacterRows = 4;
+    // this size, laid out like the inventory screens do (see InventoryGrid)
+    bool FitsInGrid(const InventoryItem* extra, GridCell gridSize) const;
 
     bool HaveItem(const InventoryItem& item) const;
 

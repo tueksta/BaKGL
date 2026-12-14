@@ -1267,11 +1267,10 @@ void InventoryScreen::UpdateInventoryContents()
         }),
         items.end());
 
-    // Sort by item size to ensure nice packing
-    std::sort(items.begin(), items.end(), [](const auto& l, const auto& r) 
+    // Biggest first, laid out like the room checks (BAK::InventoryGrid)
+    std::stable_sort(items.begin(), items.end(), [](const auto& l, const auto& r)
     {
-        return (std::get<1>(l)->GetObject().mImageSize 
-            > std::get<1>(r)->GetObject().mImageSize);
+        return BAK::LargerItemFirst(*std::get<1>(l), *std::get<1>(r));
     });
 
     const auto pos  = glm::vec2{105, 11};
@@ -1279,8 +1278,7 @@ void InventoryScreen::UpdateInventoryContents()
     arranger.PlaceItems(
         items.begin(),
         items.end(),
-        6,
-        4,
+        BAK::sCharacterGrid,
         slotDims,
         false,
         [&](auto invIndex, const auto& item, const auto itemPos, const auto dims)

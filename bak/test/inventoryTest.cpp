@@ -463,3 +463,51 @@ TEST_F(InventoryTestFixture, RemoveItem)
 }
 
 }  // namespace
+
+namespace BAK {
+
+// Room by size is not enough: the items must fit the screen's 5 x 4 grid.
+// Two armours (2x2) and four swords fill four columns; two small items sit
+// in the last one. 18 of 20 cells are used, but a fifth sword has no two
+// cells side by side left.
+TEST_F(InventoryTestFixture, CanAddCharacterNeedsGridPlace)
+{
+    auto inventory = Inventory{24, {
+        MakeItem("Armor", 99), MakeItem("Armor", 99),
+        MakeItem("Sword", 99), MakeItem("Sword", 99),
+        MakeItem("Sword", 99), MakeItem("Sword", 99),
+        MakeItem("Normal", 1), MakeItem("Normal", 1)}};
+
+    EXPECT_EQ(inventory.GetSpaceUsed(), 18);
+    EXPECT_EQ(inventory.CanAddCharacter(MakeItem("Sword", 99)), 0);
+    EXPECT_EQ(inventory.CanAddCharacter(MakeItem("Normal", 1)), 1);
+}
+
+// Equipped items have their own slots and do not take grid cells
+TEST_F(InventoryTestFixture, CanAddCharacterIgnoresEquippedInGrid)
+{
+    auto inventory = Inventory{24, {
+        MakeItem("Armor", 99), MakeItem("Armor", 99),
+        MakeItem("Sword", 99), MakeItem("Sword", 99),
+        MakeItem("Sword", 99), MakeItem("Sword", 99),
+        MakeItem("Normal", 1), MakeItem("Normal", 1)}};
+    inventory.GetAtIndex(InventoryIndex{2}).SetEquipped(true);
+
+    EXPECT_EQ(inventory.CanAddCharacter(MakeItem("Sword", 99)), 1);
+}
+
+TEST_F(InventoryTestFixture, CanAddContainerGridNeedsGridPlace)
+{
+    auto inventory = Inventory{20, {
+        MakeItem("Armor", 99), MakeItem("Armor", 99),
+        MakeItem("Sword", 99), MakeItem("Sword", 99),
+        MakeItem("Sword", 99), MakeItem("Sword", 99),
+        MakeItem("Normal", 1), MakeItem("Normal", 1)}};
+
+    // By count it would fit (8 of 20 items)
+    EXPECT_EQ(inventory.CanAddContainer(MakeItem("Sword", 99)), 1);
+    EXPECT_EQ(inventory.CanAddContainerGrid(MakeItem("Sword", 99)), 0);
+    EXPECT_EQ(inventory.CanAddContainerGrid(MakeItem("Normal", 1)), 1);
+}
+
+}
