@@ -135,6 +135,11 @@ float CloudDensity(vec2 xz, int detail)
 // ---- end of clouds
 
 uniform float cloudShadow;  // 0 = no cloud shadows (night, underground)
+// The cloud cover seen from above for a square of the dome, worked out once
+// per frame (see cloudShadow.frag.glsl)
+uniform sampler2D cloudShadowMap;
+uniform vec2 cloudShadowOrigin;
+uniform float cloudShadowSize;
 
 // How much a cloud covers the sun at this point of the ground, 0 to 1
 float CloudShadowAt(vec3 worldPosition)
@@ -143,7 +148,11 @@ float CloudShadowAt(vec3 worldPosition)
     if (cloudShadow <= 0.0 || toSun.y < 0.05) return 0.0;
     vec3 hit;
     if (!CloudDomeHit(worldPosition, toSun, hit)) return 0.0;
-    return cloudShadow * CloudDensity(hit.xz, 1);
+    vec2 at = (hit.xz - cloudShadowOrigin) / cloudShadowSize;
+    // (fading out at the edges of the square, far from the party)
+    float edge = min(min(at.x, 1.0 - at.x), min(at.y, 1.0 - at.y));
+    if (edge <= 0.0) return 0.0;
+    return cloudShadow * texture(cloudShadowMap, at).r * smoothstep(0.0, 0.08, edge);
 }
 
 float ShadowCalculation(vec4 fragPosLightSpace)

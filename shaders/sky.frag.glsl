@@ -67,15 +67,6 @@ uniform float moonLight;
 // with the wind. cloudCover 0 = clear sky, 1 = nearly overcast.
 uniform float cloudCover;
 uniform vec2 cloudOffset;   // wind drift, world units
-// The clouds are expensive, so they are drawn into a cube texture around the
-// camera a face at a time and the sky only looks them up:
-//  0: normal sky, clouds from cloudCache
-//  1: draw cloud cache face cacheFace (size cacheSize); out: clouds
-//     premultiplied by their alpha
-uniform int skyMode;
-uniform int cacheFace;
-uniform float cacheSize;
-uniform samplerCube cloudCache;
 uniform float cloudScale;   // spacing of the clouds on the dome's top, world units
 uniform vec3 domeCentre;    // world units, at ground level
 uniform vec2 domeRadii;     // across, up; 0 = no clouds
@@ -170,6 +161,16 @@ float CloudDensity(vec2 xz, int detail)
     return smoothstep(0.0, 0.3, CloudField(xz, detail));
 }
 // ---- end of clouds
+
+// The clouds are expensive, so they are drawn into a cube texture around the
+// camera a face at a time and the sky only looks them up:
+//  0: normal sky, clouds from cloudCache
+//  1: draw cloud cache face cacheFace (size cacheSize); out: clouds
+//     premultiplied by their alpha
+uniform int skyMode;
+uniform int cacheFace;
+uniform float cacheSize;
+uniform samplerCube cloudCache;
 
 // Clouds near the horizon, seen side on: rows of cumulus with flat bases
 // and billowing tops, smaller and lower the further away. az: compass angle

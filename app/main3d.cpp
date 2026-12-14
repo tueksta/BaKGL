@@ -997,6 +997,7 @@ int main(int argc, char** argv)
             // pictures such as the book pages
             glClearColor(0, 0, 0, 0);
             glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+            renderer.UpdateCloudShadows(light, GetRenderCamera());
             postProcess.BeginScene();
             if (!gameRunner.mGameState.IsUnderground())
             {

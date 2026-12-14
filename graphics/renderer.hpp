@@ -87,6 +87,9 @@ struct WorldShaderUniforms
     GLuint mDomeCentre;
     GLuint mDomeRadii;
     GLuint mCloudShadow;
+    GLuint mCloudShadowMap;
+    GLuint mCloudShadowOrigin;
+    GLuint mCloudShadowSize;
 };
 
 struct Text3DShaderUniforms
@@ -223,7 +226,10 @@ public:
             mModelShader.GetUniformLocation("cloudScale"),
             mModelShader.GetUniformLocation("domeCentre"),
             mModelShader.GetUniformLocation("domeRadii"),
-            mModelShader.GetUniformLocation("cloudShadow")
+            mModelShader.GetUniformLocation("cloudShadow"),
+            mModelShader.GetUniformLocation("cloudShadowMap"),
+            mModelShader.GetUniformLocation("cloudShadowOrigin"),
+            mModelShader.GetUniformLocation("cloudShadowSize")
         },
         mSpriteShader{std::invoke([]{
             auto shader = ShaderProgram{
@@ -254,7 +260,10 @@ public:
             mSpriteShader.GetUniformLocation("cloudScale"),
             mSpriteShader.GetUniformLocation("domeCentre"),
             mSpriteShader.GetUniformLocation("domeRadii"),
-            mSpriteShader.GetUniformLocation("cloudShadow")
+            mSpriteShader.GetUniformLocation("cloudShadow"),
+            mSpriteShader.GetUniformLocation("cloudShadowMap"),
+            mSpriteShader.GetUniformLocation("cloudShadowOrigin"),
+            mSpriteShader.GetUniformLocation("cloudShadowSize")
         },
         mPickShader{std::invoke([]{
             auto shader = ShaderProgram{
@@ -467,7 +476,99 @@ public:
         if (blend) glEnable(GL_BLEND);
     }
 
+    // Cloud shadows: the cloud cover seen from above, for the square of the
+    // cloud dome where the sunlight passes on its way to the ground around
+    // the camera, drawn into a small texture once per frame. The land and
+    // sprites look it up instead of working out the clouds for every
+    // pixel (much cheaper in dense forest, where many layers overlap).
+    template <typename Camera>
+    void UpdateCloudShadows(const Light& light, const Camera& camera)
+    {
+        mCloudShadowValid = false;
+        const auto toSun = -glm::normalize(light.mDirection);
+        if (light.mCloudShadow <= 0.0f || light.mCloudCover <= 0.0f
+            || light.mDomeRadii.x <= 0.0f || toSun.y < 0.05f)
+            return;
+
+        // Where the sunlight reaching the camera passes the dome
+        const auto scale = glm::vec3{light.mDomeRadii.x, light.mDomeRadii.y, light.mDomeRadii.x};
+        const auto origin = camera.GetNormalisedPosition();
+        const auto o = (origin - light.mDomeCentre) / scale;
+        const auto d = toSun / scale;
+        const auto a = glm::dot(d, d);
+        const auto b = glm::dot(o, d);
+        const auto c = glm::dot(o, o) - 1.0f;
+        const auto disc = b * b - a * c;
+        if (disc < 0.0f) return;
+        const auto t = (-b + std::sqrt(disc)) / a;
+        if (t <= 0.0f) return;
+        const auto hit = origin + toSun * t;
+
+        if (mCloudShadowTexture == 0)
+        {
+            mCloudShadowShader = std::invoke([]{
+                auto shader = ShaderProgram{"cloudShadow.vert.glsl", "cloudShadow.frag.glsl"};
+                return shader.Compile();
+            });
+            glGenTextures(1, &mCloudShadowTexture);
+            glBindTexture(GL_TEXTURE_2D, mCloudShadowTexture);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, sCloudShadowTexels, sCloudShadowTexels,
+                0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+            glBindTexture(GL_TEXTURE_2D, 0);
+            glGenFramebuffers(1, &mCloudShadowFbo);
+            glBindFramebuffer(GL_FRAMEBUFFER, mCloudShadowFbo);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D,
+                mCloudShadowTexture, 0);
+            glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        }
+
+        // Snapped to whole texels, so the shadows do not shimmer as the
+        // square follows the camera
+        const auto texel = sCloudShadowRegion / static_cast<float>(sCloudShadowTexels);
+        mCloudShadowOrigin = glm::floor(
+            (glm::vec2{hit.x, hit.z} - sCloudShadowRegion * 0.5f) / texel) * texel;
+
+        GLint previousFbo = 0;
+        glGetIntegerv(GL_FRAMEBUFFER_BINDING, &previousFbo);
+        GLint previousViewport[4];
+        glGetIntegerv(GL_VIEWPORT, previousViewport);
+        const GLboolean depthTest = glIsEnabled(GL_DEPTH_TEST);
+        const GLboolean blend = glIsEnabled(GL_BLEND);
+        glDisable(GL_DEPTH_TEST);
+        glDisable(GL_BLEND);
+
+        glBindFramebuffer(GL_FRAMEBUFFER, mCloudShadowFbo);
+        glViewport(0, 0, sCloudShadowTexels, sCloudShadowTexels);
+        mCloudShadowShader.UseProgramGL();
+        const auto U = [&](const char* name){ return mCloudShadowShader.GetUniformLocation(name); };
+        ShaderProgramHandle::SetUniform(U("regionOrigin"), mCloudShadowOrigin);
+        ShaderProgramHandle::SetUniform(U("regionSize"), Float{sCloudShadowRegion});
+        ShaderProgramHandle::SetUniform(U("cloudCover"), Float{light.mCloudCover});
+        ShaderProgramHandle::SetUniform(U("cloudOffset"), light.mCloudOffset);
+        ShaderProgramHandle::SetUniform(U("cloudScale"), Float{light.mCloudScale});
+        ShaderProgramHandle::SetUniform(U("domeCentre"), light.mDomeCentre);
+        ShaderProgramHandle::SetUniform(U("domeRadii"), light.mDomeRadii);
+        glBindVertexArray(mSkyVAO);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+        glBindVertexArray(0);
+
+        glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(previousFbo));
+        glViewport(previousViewport[0], previousViewport[1],
+            previousViewport[2], previousViewport[3]);
+        if (depthTest) glEnable(GL_DEPTH_TEST);
+        if (blend) glEnable(GL_BLEND);
+        mCloudShadowValid = true;
+    }
+
 private:
+    static constexpr int sCloudShadowTexels = 512;
+    static constexpr float sCloudShadowRegion = 10000.0f; // world units
+    static constexpr GLuint sCloudShadowUnit = 5;
+
     // The clouds are expensive to work out, but change slowly (the wind,
     // the light, the view shifting as the party walks). They are drawn into
     // a cube texture around the camera, one face per frame, and the sky
@@ -712,7 +813,14 @@ public:
         shader.SetUniform(uniforms.mCloudScale, Float{light.mCloudScale});
         shader.SetUniform(uniforms.mDomeCentre, light.mDomeCentre);
         shader.SetUniform(uniforms.mDomeRadii, light.mDomeRadii);
-        shader.SetUniform(uniforms.mCloudShadow, Float{light.mCloudShadow});
+        shader.SetUniform(uniforms.mCloudShadow,
+            Float{mCloudShadowValid ? light.mCloudShadow : 0.0f});
+        shader.SetUniform(uniforms.mCloudShadowMap, static_cast<int>(sCloudShadowUnit));
+        shader.SetUniform(uniforms.mCloudShadowOrigin, mCloudShadowOrigin);
+        shader.SetUniform(uniforms.mCloudShadowSize, Float{sCloudShadowRegion});
+        glActiveTexture(GL_TEXTURE0 + sCloudShadowUnit);
+        glBindTexture(GL_TEXTURE_2D, mCloudShadowTexture);
+        glActiveTexture(GL_TEXTURE0);
 
         shader.SetUniform(uniforms.mLightDirection, light.mDirection);
         shader.SetUniform(uniforms.mLightAmbientColor, light.mAmbientColor);
@@ -1003,6 +1111,12 @@ private:
     float mCloudCover{0.0f};
     glm::vec3 mCloudSun{0.0f};
     glm::vec3 mCloudCameraPosition{0.0f};
+    // Cloud shadows (see UpdateCloudShadows)
+    ShaderProgramHandle mCloudShadowShader{0};
+    GLuint mCloudShadowTexture{0};
+    GLuint mCloudShadowFbo{0};
+    glm::vec2 mCloudShadowOrigin{0.0f};
+    bool mCloudShadowValid{false};
 };
 
 }

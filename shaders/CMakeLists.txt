@@ -21,6 +21,7 @@ list(APPEND SHADERS
     shadowMap
     sky
     godRays
+    cloudShadow
     ambientOcclusion
     composite
 )
