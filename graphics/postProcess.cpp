@@ -50,93 +50,45 @@ PostProcess::PostProcess(int width, int height, int samples)
     mCopyPicture{mCopyShader.GetUniformLocation("picture")}
 {
     // Multisampled scene image
-    glGenRenderbuffers(1, &mSceneColor);
-    glBindRenderbuffer(GL_RENDERBUFFER, mSceneColor);
+    mSceneColor = GLRenderbuffer::Create();
+    glBindRenderbuffer(GL_RENDERBUFFER, mSceneColor.Get());
     glRenderbufferStorageMultisample(GL_RENDERBUFFER, mSamples, GL_RGBA8, mWidth, mHeight);
-    glGenRenderbuffers(1, &mSceneDepth);
-    glBindRenderbuffer(GL_RENDERBUFFER, mSceneDepth);
+    mSceneDepth = GLRenderbuffer::Create();
+    glBindRenderbuffer(GL_RENDERBUFFER, mSceneDepth.Get());
     glRenderbufferStorageMultisample(GL_RENDERBUFFER, mSamples, GL_DEPTH_COMPONENT24, mWidth, mHeight);
     glBindRenderbuffer(GL_RENDERBUFFER, 0);
 
-    glGenFramebuffers(1, &mSceneFbo);
-    glBindFramebuffer(GL_FRAMEBUFFER, mSceneFbo);
-    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, mSceneColor);
-    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, mSceneDepth);
-    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
-        Logging::LogError("PostProcess") << "Scene framebuffer incomplete\n";
+    mSceneFbo = GLFramebuffer::Create();
+    glBindFramebuffer(GL_FRAMEBUFFER, mSceneFbo.Get());
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, mSceneColor.Get());
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, mSceneDepth.Get());
+    CheckFramebuffer("Scene");
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
     // Resolved colour and depth
-    mColorTexture = MakeTexture(mWidth, mHeight, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_LINEAR);
-    mDepthTexture = MakeTexture(mWidth, mHeight, GL_DEPTH_COMPONENT24, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, GL_NEAREST);
-    glGenFramebuffers(1, &mResolveFbo);
-    glBindFramebuffer(GL_FRAMEBUFFER, mResolveFbo);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, mColorTexture, 0);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, mDepthTexture, 0);
-    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
-        Logging::LogError("PostProcess") << "Resolve framebuffer incomplete\n";
+    mColorTexture = MakeTexture2D(mWidth, mHeight, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_LINEAR);
+    mDepthTexture = MakeTexture2D(mWidth, mHeight, GL_DEPTH_COMPONENT24, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, GL_NEAREST);
+    mResolveFbo = MakeColorFramebuffer("Resolve", mColorTexture.Get(), mDepthTexture.Get());
 
     // God rays and ambient occlusion, half resolution
-    mRaysTexture = MakeTexture(mHalfWidth, mHalfHeight, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_LINEAR);
-    glGenFramebuffers(1, &mRaysFbo);
-    glBindFramebuffer(GL_FRAMEBUFFER, mRaysFbo);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, mRaysTexture, 0);
-    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
-        Logging::LogError("PostProcess") << "God rays framebuffer incomplete\n";
-    mAoTexture = MakeTexture(mHalfWidth, mHalfHeight, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_LINEAR);
-    glGenFramebuffers(1, &mAoFbo);
-    glBindFramebuffer(GL_FRAMEBUFFER, mAoFbo);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, mAoTexture, 0);
-    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
-        Logging::LogError("PostProcess") << "Ambient occlusion framebuffer incomplete\n";
+    mRaysTexture = MakeTexture2D(mHalfWidth, mHalfHeight, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_LINEAR);
+    mRaysFbo = MakeColorFramebuffer("God rays", mRaysTexture.Get());
+    mAoTexture = MakeTexture2D(mHalfWidth, mHalfHeight, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_LINEAR);
+    mAoFbo = MakeColorFramebuffer("Ambient occlusion", mAoTexture.Get());
 
     // Finished picture
-    mFinalTexture = MakeTexture(mWidth, mHeight, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST);
-    glGenFramebuffers(1, &mFinalFbo);
-    glBindFramebuffer(GL_FRAMEBUFFER, mFinalFbo);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, mFinalTexture, 0);
-    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
-        Logging::LogError("PostProcess") << "Final framebuffer incomplete\n";
+    mFinalTexture = MakeTexture2D(mWidth, mHeight, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST);
+    mFinalFbo = MakeColorFramebuffer("Final", mFinalTexture.Get());
 
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    glGenVertexArrays(1, &mVao);
+    mVao = GLVertexArray::Create();
 
     Logging::LogInfo("PostProcess") << "Scene image " << mWidth << "x" << mHeight
         << " samples: " << mSamples << "\n";
 }
 
-PostProcess::~PostProcess()
-{
-    glDeleteVertexArrays(1, &mVao);
-    glDeleteFramebuffers(1, &mFinalFbo);
-    glDeleteTextures(1, &mFinalTexture);
-    glDeleteFramebuffers(1, &mAoFbo);
-    glDeleteFramebuffers(1, &mRaysFbo);
-    glDeleteFramebuffers(1, &mResolveFbo);
-    glDeleteFramebuffers(1, &mSceneFbo);
-    const GLuint textures[] = {mAoTexture, mRaysTexture, mColorTexture, mDepthTexture};
-    glDeleteTextures(4, textures);
-    const GLuint renderbuffers[] = {mSceneColor, mSceneDepth};
-    glDeleteRenderbuffers(2, renderbuffers);
-}
-
-GLuint PostProcess::MakeTexture(int width, int height, GLint internalFormat,
-    GLenum format, GLenum type, GLint filter)
-{
-    GLuint id = 0;
-    glGenTextures(1, &id);
-    glBindTexture(GL_TEXTURE_2D, id);
-    glTexImage2D(GL_TEXTURE_2D, 0, internalFormat, width, height, 0, format, type, nullptr);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glBindTexture(GL_TEXTURE_2D, 0);
-    return id;
-}
-
 void PostProcess::BeginScene()
 {
-    glBindFramebuffer(GL_FRAMEBUFFER, mSceneFbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, mSceneFbo.Get());
     glViewport(0, 0, mWidth, mHeight);
     glClearColor(0, 0, 0, 0);
     glClearDepth(1.0);
@@ -146,32 +98,29 @@ void PostProcess::BeginScene()
 void PostProcess::EndScene(const Effects& effects, glm::ivec4 windowViewport)
 {
     // Resolve the multisampled image into plain textures
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, mSceneFbo);
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, mResolveFbo);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, mSceneFbo.Get());
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, mResolveFbo.Get());
     glBlitFramebuffer(0, 0, mWidth, mHeight, 0, 0, mWidth, mHeight,
         GL_COLOR_BUFFER_BIT, GL_NEAREST);
     glBlitFramebuffer(0, 0, mWidth, mHeight, 0, 0, mWidth, mHeight,
         GL_DEPTH_BUFFER_BIT, GL_NEAREST);
 
-    const GLboolean depthTest = glIsEnabled(GL_DEPTH_TEST);
-    const GLboolean blend = glIsEnabled(GL_BLEND);
-    const GLboolean cull = glIsEnabled(GL_CULL_FACE);
-    glDisable(GL_DEPTH_TEST);
-    glDisable(GL_BLEND);
-    glDisable(GL_CULL_FACE);
+    const auto depthTest = ScopedCapability{GL_DEPTH_TEST, false};
+    const auto blend = ScopedCapability{GL_BLEND, false};
+    const auto cull = ScopedCapability{GL_CULL_FACE, false};
     glDepthMask(GL_FALSE);
-    glBindVertexArray(mVao);
+    glBindVertexArray(mVao.Get());
 
     glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, mColorTexture);
+    glBindTexture(GL_TEXTURE_2D, mColorTexture.Get());
     glActiveTexture(GL_TEXTURE1);
-    glBindTexture(GL_TEXTURE_2D, mDepthTexture);
+    glBindTexture(GL_TEXTURE_2D, mDepthTexture.Get());
 
     // Half resolution passes
     glViewport(0, 0, mHalfWidth, mHalfHeight);
 
     const auto& godRays = effects.mGodRays;
-    glBindFramebuffer(GL_FRAMEBUFFER, mRaysFbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, mRaysFbo.Get());
     mRaysShader.UseProgramGL();
     ShaderProgramHandle::SetUniform(mRaysSceneColor, 0);
     ShaderProgramHandle::SetUniform(mRaysSceneDepth, 1);
@@ -182,7 +131,7 @@ void PostProcess::EndScene(const Effects& effects, glm::ivec4 windowViewport)
     glDrawArrays(GL_TRIANGLES, 0, 3);
 
     const auto& ao = effects.mAmbientOcclusion;
-    glBindFramebuffer(GL_FRAMEBUFFER, mAoFbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, mAoFbo.Get());
     if (ao.mStrength > 0.0f)
     {
         mAoShader.UseProgramGL();
@@ -212,24 +161,21 @@ void PostProcess::EndScene(const Effects& effects, glm::ivec4 windowViewport)
         glBindTexture(GL_TEXTURE_2D, 0);
     }
     glDepthMask(GL_TRUE);
-    if (depthTest) glEnable(GL_DEPTH_TEST);
-    if (blend) glEnable(GL_BLEND);
-    if (cull) glEnable(GL_CULL_FACE);
 }
 
 void PostProcess::Composite(glm::ivec4 windowViewport)
 {
     glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, mColorTexture);
+    glBindTexture(GL_TEXTURE_2D, mColorTexture.Get());
     glActiveTexture(GL_TEXTURE1);
-    glBindTexture(GL_TEXTURE_2D, mDepthTexture);
+    glBindTexture(GL_TEXTURE_2D, mDepthTexture.Get());
     // Composite and grade into the finished picture
-    glBindFramebuffer(GL_FRAMEBUFFER, mFinalFbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, mFinalFbo.Get());
     glViewport(0, 0, mWidth, mHeight);
     glActiveTexture(GL_TEXTURE2);
-    glBindTexture(GL_TEXTURE_2D, mRaysTexture);
+    glBindTexture(GL_TEXTURE_2D, mRaysTexture.Get());
     glActiveTexture(GL_TEXTURE3);
-    glBindTexture(GL_TEXTURE_2D, mAoTexture);
+    glBindTexture(GL_TEXTURE_2D, mAoTexture.Get());
     const auto& grade = mLastEffects.mGrade;
     const auto& ao = mLastEffects.mAmbientOcclusion;
     mCompositeShader.UseProgramGL();
@@ -256,7 +202,7 @@ void PostProcess::CopyToWindow(glm::ivec4 windowViewport)
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glViewport(windowViewport.x, windowViewport.y, windowViewport.z, windowViewport.w);
     glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, mFinalTexture);
+    glBindTexture(GL_TEXTURE_2D, mFinalTexture.Get());
     mCopyShader.UseProgramGL();
     ShaderProgramHandle::SetUniform(mCopyPicture, 0);
     glDrawArrays(GL_TRIANGLES, 0, 3);
@@ -266,21 +212,15 @@ void PostProcess::RedrawLast(glm::ivec4 windowViewport)
 {
     // Just a copy of the finished picture
     if (!mHasFrame) return;
-    const GLboolean depthTest = glIsEnabled(GL_DEPTH_TEST);
-    const GLboolean blend = glIsEnabled(GL_BLEND);
-    const GLboolean cull = glIsEnabled(GL_CULL_FACE);
-    glDisable(GL_DEPTH_TEST);
-    glDisable(GL_BLEND);
-    glDisable(GL_CULL_FACE);
+    const auto depthTest = ScopedCapability{GL_DEPTH_TEST, false};
+    const auto blend = ScopedCapability{GL_BLEND, false};
+    const auto cull = ScopedCapability{GL_CULL_FACE, false};
     glDepthMask(GL_FALSE);
-    glBindVertexArray(mVao);
+    glBindVertexArray(mVao.Get());
     CopyToWindow(windowViewport);
     glBindVertexArray(0);
     glBindTexture(GL_TEXTURE_2D, 0);
     glDepthMask(GL_TRUE);
-    if (depthTest) glEnable(GL_DEPTH_TEST);
-    if (blend) glEnable(GL_BLEND);
-    if (cull) glEnable(GL_CULL_FACE);
 }
 
 }

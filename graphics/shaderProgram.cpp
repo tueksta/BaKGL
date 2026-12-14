@@ -47,8 +47,13 @@ ShaderProgramHandle::ShaderProgramHandle(GLuint handle)
 
 ShaderProgramHandle& ShaderProgramHandle::operator=(ShaderProgramHandle&& other) noexcept
 {
-    mHandle = other.mHandle;
-    other.mHandle = 0;
+    if (this != &other)
+    {
+        // The program this handle had is no longer used
+        glDeleteProgram(mHandle);
+        mHandle = other.mHandle;
+        other.mHandle = 0;
+    }
     return *this;
 }
 

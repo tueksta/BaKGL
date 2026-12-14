@@ -5,6 +5,7 @@ add_library(graphics
     cube.hpp cube.cpp
     framebuffer.hpp framebuffer.cpp
     glfw.hpp glfw.cpp
+    glResources.hpp
     glm.hpp
     guiRenderer.hpp guiRenderer.cpp
     guiTypes.hpp guiTypes.cpp
@@ -16,6 +17,7 @@ add_library(graphics
     quad.hpp quad.cpp
     renderData.hpp renderData.cpp
     shaderProgram.hpp shaderProgram.cpp
+    skyRenderer.hpp skyRenderer.cpp
     sphere.hpp sphere.cpp
     sprites.hpp sprites.cpp
     spriteQuad.hpp spriteQuad.cpp

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "graphics/glResources.hpp"
 #include "graphics/shaderProgram.hpp"
 
 #include <GL/glew.h>
@@ -52,7 +53,6 @@ public:
     };
 
     PostProcess(int width, int height, int samples);
-    ~PostProcess();
 
     PostProcess(const PostProcess&) = delete;
     PostProcess& operator=(const PostProcess&) = delete;
@@ -69,9 +69,6 @@ public:
     glm::ivec2 GetSize() const { return {mWidth, mHeight}; }
 
 private:
-    static GLuint MakeTexture(int width, int height, GLint internalFormat,
-        GLenum format, GLenum type, GLint filter);
-
     void Composite(glm::ivec4 windowViewport);
     void CopyToWindow(glm::ivec4 windowViewport);
 
@@ -81,26 +78,27 @@ private:
     bool mHasFrame{false};
     Effects mLastEffects{};
 
-    // Multisampled image the scene is drawn into
-    GLuint mSceneFbo{0};
-    GLuint mSceneColor{0};
-    GLuint mSceneDepth{0};
-    // Resolved (single sample) colour and depth, read by the passes
-    GLuint mResolveFbo{0};
-    GLuint mColorTexture{0};
-    GLuint mDepthTexture{0};
-    // The finished picture, kept for showing it again while paused
-    GLuint mFinalFbo{0};
-    GLuint mFinalTexture{0};
-    // God rays and ambient occlusion at half resolution
-    GLuint mRaysFbo{0};
-    GLuint mRaysTexture{0};
-    GLuint mAoFbo{0};
-    GLuint mAoTexture{0};
     int mHalfWidth;
     int mHalfHeight;
 
-    GLuint mVao{0};
+    // Multisampled image the scene is drawn into
+    GLRenderbuffer mSceneColor;
+    GLRenderbuffer mSceneDepth;
+    GLFramebuffer mSceneFbo;
+    // Resolved (single sample) colour and depth, read by the passes
+    GLTexture mColorTexture;
+    GLTexture mDepthTexture;
+    GLFramebuffer mResolveFbo;
+    // God rays and ambient occlusion at half resolution
+    GLTexture mRaysTexture;
+    GLFramebuffer mRaysFbo;
+    GLTexture mAoTexture;
+    GLFramebuffer mAoFbo;
+    // The finished picture, kept for showing it again while paused
+    GLTexture mFinalTexture;
+    GLFramebuffer mFinalFbo;
+
+    GLVertexArray mVao;
     ShaderProgramHandle mRaysShader;
     ShaderProgramHandle mAoShader;
     ShaderProgramHandle mCompositeShader;

@@ -260,12 +260,12 @@ inline glm::vec3 HorizonColor(const World& world, glm::vec3 sun, float brightnes
 // Positions and phases of the world's moons and planets.
 // skyAngle: how far the sky has turned (0 sunrise, pi sunset).
 // Returns the bodies for the sky and the light they give (moonLight).
-inline std::vector<Graphics::Renderer::SkyBody> PlaceBodies(
+inline std::vector<Graphics::SkyBody> PlaceBodies(
     const World& world, double days, double skyAngle, glm::vec3 sunDirection,
     float& moonLight)
 {
     constexpr auto twoPi = 2.0 * std::numbers::pi;
-    std::vector<Graphics::Renderer::SkyBody> result{};
+    std::vector<Graphics::SkyBody> result{};
     moonLight = 0.0f;
     const auto sun = glm::normalize(sunDirection);
     for (const auto& body : world.mBodies)
@@ -297,7 +297,7 @@ inline std::vector<Graphics::Renderer::SkyBody> PlaceBodies(
         const auto illuminated = 0.5f * (1.0f - std::cos(static_cast<float>(twoPi * phase)));
         const auto aboveHorizon = glm::smoothstep(-0.05f, 0.1f, direction.y);
         moonLight += body.mBrightness * illuminated * aboveHorizon;
-        result.emplace_back(Graphics::Renderer::SkyBody{
+        result.emplace_back(Graphics::SkyBody{
             direction, body.mRadius, body.mColor,
             static_cast<float>(phase), body.mStyle});
     }

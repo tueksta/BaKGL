@@ -437,7 +437,7 @@ int main(int argc, char** argv)
 
     glm::vec3 skySunDirection{0, 1, 0};
     float skyBrightness = 1.0f;
-    std::vector<Graphics::Renderer::SkyBody> skyBodies{};
+    std::vector<Graphics::SkyBody> skyBodies{};
     float moonLight = 0.0f;
     float skyAngle = 0.0f;
     glm::vec3 companionDirection{0, 1, 0};
@@ -950,7 +950,7 @@ int main(int argc, char** argv)
             // Clouds: the cover changes from day to day, the wind moves them.
             // Their shadows fade out with the sun and are off at night and
             // underground.
-            light.mCloudCover = Celestial::CloudCover(world, days);
+            light.mClouds.mCover = Celestial::CloudCover(world, days);
             if (gameRunner.mZoneData)
             {
                 // The zone's extent from its tiles (64000 game units each,
@@ -967,12 +967,12 @@ int main(int argc, char** argv)
                 if (lo.x <= hi.x)
                 {
                     const auto dome = Celestial::MakeCloudDome(lo, hi, world.mCloudSize);
-                    light.mDomeCentre = dome.mCentre;
-                    light.mDomeRadii = dome.mRadii;
-                    light.mCloudScale = dome.mCloudScale;
+                    light.mClouds.mDomeCentre = dome.mCentre;
+                    light.mClouds.mDomeRadii = dome.mRadii;
+                    light.mClouds.mScale = dome.mCloudScale;
                     // Wind in proportion to the cloud size, so the clouds
                     // seem to move at the same speed on any dome
-                    light.mCloudOffset = -world.mWind * light.mTime * (dome.mCloudScale / 250.0f);
+                    light.mClouds.mOffset = -world.mWind * light.mTime * (dome.mCloudScale / 250.0f);
                 }
             }
             light.mCloudShadow = gameRunner.mGameState.IsUnderground()
@@ -1041,7 +1041,7 @@ int main(int argc, char** argv)
                 {
                     const auto& world = Celestial::ForZone(gameRunner.mZoneData
                         ? gameRunner.mZoneData->mZoneLabel.GetZoneNumber() : 1u);
-                    renderer.DrawSky(GetRenderCamera(), Graphics::Renderer::SkyState{
+                    renderer.DrawSky(GetRenderCamera(), Graphics::SkyState{
                         .mSunDirection = skySunDirection,
                         .mBrightness = skyBrightness,
                         .mBodies = skyBodies,
@@ -1061,11 +1061,7 @@ int main(int argc, char** argv)
                         .mCompanionDirection = companionDirection,
                         .mCompanionRadius = world.mCompanionRadius,
                         .mCompanionColor = world.mCompanionColor,
-                        .mCloudCover = light.mCloudCover,
-                        .mCloudOffset = light.mCloudOffset,
-                        .mCloudScale = light.mCloudScale,
-                        .mDomeCentre = light.mDomeCentre,
-                        .mDomeRadii = light.mDomeRadii});
+                        .mClouds = light.mClouds});
                 }
                 gpuTimers.End(Graphics::GpuTimers::Sky);
                 gpuTimers.Begin(Graphics::GpuTimers::Scene);
