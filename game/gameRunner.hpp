@@ -148,6 +148,8 @@ public:
     void ShowOverheadHidden();
 
     const Graphics::RenderData& GetZoneRenderData() const;
+    // World sprites drawn as 3D models (<GraphicsOverrides>/models/*.glb)
+    Graphics::ModelOverrides& GetModelOverrides() { return mModelOverrides; }
     void OnTimeDelta(double timeDelta);
 
     void LoadTileActors(std::uint8_t tileIndex);
@@ -209,6 +211,7 @@ public:
     glm::vec3 mPartyMarkerScale{};
 
     std::unique_ptr<Graphics::RenderData> mZoneRenderData{};
+    Graphics::ModelOverrides mModelOverrides{};
     EncounterHandler mEncounterHandler;
 
     std::unordered_map<BAK::CombatIndex, std::vector<BAK::EntityIndex>> mCombatActorIds{};

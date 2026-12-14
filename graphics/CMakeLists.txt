@@ -12,6 +12,8 @@ add_library(graphics
     inputHandler.hpp inputHandler.cpp
     line.hpp line.cpp
     meshObject.hpp meshObject.cpp
+    model3d.hpp model3d.cpp
+    modelOverrides.hpp modelOverrides.cpp
     opengl.hpp opengl.cpp
     postProcess.hpp postProcess.cpp
     quad.hpp quad.cpp

@@ -117,6 +117,15 @@ FetchContent_Declare(
 
 FetchContent_MakeAvailable(glm)
 
+# --- cgltf (glTF loader, single header) --- #
+FetchContent_Declare(
+    cgltf
+    GIT_REPOSITORY https://github.com/jkuhlmann/cgltf
+    GIT_TAG v1.15
+)
+FetchContent_MakeAvailable(cgltf)
+include_directories(${cgltf_SOURCE_DIR})
+
 # --- GLFW --- #
 FetchContent_Declare(
         glfw

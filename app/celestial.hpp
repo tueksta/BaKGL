@@ -213,6 +213,13 @@ inline Graphics::PostProcess::Grade GradeFor(const World& world, float sunHeight
     return grade;
 }
 
+// Snow on the land's 3D models (0 to 1): zone 6 is winter, its palette
+// turns the tree sprites snow covered
+inline float SnowCover(unsigned zoneNumber)
+{
+    return zoneNumber == 6 ? 1.0f : 0.0f;
+}
+
 inline const World& ForZone(unsigned zoneNumber)
 {
     return zoneNumber == 9 ? Timirianya() : Midkemia();

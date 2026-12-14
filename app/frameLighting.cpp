@@ -137,6 +137,7 @@ FrameLighting ComputeFrameLighting(const FrameLightingInput& input)
         light.mClouds.mOffset = -world.mWind * light.mTime * (dome.mCloudScale / 250.0f);
     }
     light.mCloudShadow = input.mUnderground ? 0.0f : glm::smoothstep(0.05f, 0.25f, sunY);
+    light.mSnow = input.mSnow;
 
     // Distance haze has the colour of the horizon (seen side on to the
     // sun), so far hills fade into the sky

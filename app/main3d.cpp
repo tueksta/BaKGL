@@ -372,6 +372,7 @@ int main(int argc, char** argv)
         config.mGame.mNonRotatingMap};
 
     gameRunner.GetMovementManager().SetClipEnabled(config.mGame.mClipEnabled);
+    renderer.SetModelOverrides(&gameRunner.GetModelOverrides());
 
     // Remember the map orientation chosen in the game (click on the compass)
     gameRunner.SetNonRotatingMapChangedCallback([](bool nonRotatingMap){
@@ -847,6 +848,7 @@ int main(int argc, char** argv)
                 .mSkyTint = gameRunner.mZoneData && world.mUsePaletteTint
                     ? Celestial::PaletteSkyTint(gameRunner.mZoneData->mPalette)
                     : glm::vec3{1},
+                .mSnow = Celestial::SnowCover(zoneNumber),
                 .mDome = config.mGraphics.mClouds ? cloudDome : std::nullopt});
             {
                 // The fog strength is a setting of its own

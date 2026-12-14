@@ -28,6 +28,7 @@ struct FrameLightingInput
     double mSeconds;                // real time, for the wind and heat shimmer
     bool mUnderground;
     glm::vec3 mSkyTint{1.0f};       // see PaletteSkyTint, 1 = none
+    float mSnow{0.0f};              // see SnowCover
     std::optional<CloudDome> mDome; // none: no clouds
 };
 

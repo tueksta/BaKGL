@@ -1,7 +1,8 @@
 #pragma once
 
 // Small helpers for raw OpenGL objects and state:
-//  - GLObject: owns one texture, framebuffer, renderbuffer or vertex array
+//  - GLObject: owns one texture, framebuffer, renderbuffer, vertex array or
+//    buffer
 //    and deletes it when it goes (movable, not copyable)
 //  - MakeTexture2D / MakeColorFramebuffer: the usual set up in one call
 //  - ScopedFramebuffer, ScopedCapability: put GL state back at the end of
@@ -21,7 +22,8 @@ enum class GLObjectType
     Texture,
     Framebuffer,
     Renderbuffer,
-    VertexArray
+    VertexArray,
+    Buffer
 };
 
 template <GLObjectType Type>
@@ -40,6 +42,7 @@ public:
         case GLObjectType::Framebuffer: glGenFramebuffers(1, &object.mId); break;
         case GLObjectType::Renderbuffer: glGenRenderbuffers(1, &object.mId); break;
         case GLObjectType::VertexArray: glGenVertexArrays(1, &object.mId); break;
+        case GLObjectType::Buffer: glGenBuffers(1, &object.mId); break;
         }
         return object;
     }
@@ -76,6 +79,7 @@ public:
         case GLObjectType::Framebuffer: glDeleteFramebuffers(1, &mId); break;
         case GLObjectType::Renderbuffer: glDeleteRenderbuffers(1, &mId); break;
         case GLObjectType::VertexArray: glDeleteVertexArrays(1, &mId); break;
+        case GLObjectType::Buffer: glDeleteBuffers(1, &mId); break;
         }
         mId = 0;
     }
@@ -88,6 +92,7 @@ using GLTexture = GLObject<GLObjectType::Texture>;
 using GLFramebuffer = GLObject<GLObjectType::Framebuffer>;
 using GLRenderbuffer = GLObject<GLObjectType::Renderbuffer>;
 using GLVertexArray = GLObject<GLObjectType::VertexArray>;
+using GLBufferObject = GLObject<GLObjectType::Buffer>;
 
 // A 2D texture without mip maps, clamped at the edges
 inline GLTexture MakeTexture2D(int width, int height, GLint internalFormat,

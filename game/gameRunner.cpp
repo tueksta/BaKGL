@@ -12,6 +12,7 @@
 #include "bak/camera.hpp"
 #include "bak/combat/mechanics.hpp"
 #include "bak/constants.hpp"
+#include "com/path.hpp"
 #include "bak/movement.hpp"
 
 #include "bak/chapterTransitions.hpp"
@@ -323,6 +324,10 @@ void GameRunner::DoTransition(
 void GameRunner::LoadSystems()
 {
     mSystems = std::make_unique<Systems>();
+    // Sprites that have a 3D model in the overrides are drawn as models
+    mModelOverrides.BeginZone(
+        mZoneRenderData.get(),
+        Paths::Get().GetModDirectoryPath() / "models");
     mCombatStage.SetSystems(mSystems.get());
     mWorldActorStore.SetSystems(mSystems.get());
     mMovementManager.SetSystems(mSystems.get());
@@ -439,7 +444,14 @@ void GameRunner::LoadSystems()
                     glm::vec3{static_cast<float>(zoneItem.GetScale())}};
 
                 if (item.GetZoneItem().IsSprite())
+                {
                     mSystems->AddSprite(renderable);
+                    // (sprite vertices: the first is a top corner)
+                    mModelOverrides.TryReplace(
+                        objectName,
+                        objectOffset.first,
+                        static_cast<float>(zoneItem.GetVertices()[0].y) / BAK::gWorldScale);
+                }
                 else
                     mSystems->AddRenderable(renderable);
 
