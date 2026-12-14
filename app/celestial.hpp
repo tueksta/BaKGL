@@ -5,6 +5,7 @@
 // sun" world (zone 9), orbits a gas giant under a hotter blue-white sun
 // with an orange companion star.
 
+#include "graphics/postProcess.hpp"
 #include "graphics/renderer.hpp"
 
 #include <glm/glm.hpp>
@@ -57,6 +58,8 @@ struct World
     // How far the sun's path leans south (radians): noon height is 90
     // degrees minus this
     float mSunTilt{0.785f};
+    // Colour of the light in the graded image (1 = neutral)
+    glm::vec3 mGradeTint{1.0f};
     float mCloudCover{0.0f};
     float mCloudVariation{0.0f};
     float mCloudSize{1.0f};
@@ -138,6 +141,8 @@ inline const World& Timirianya()
         .mUsePaletteTint = false,
         // Hot world: the sun stands higher, 70 degrees at noon
         .mSunTilt = glm::radians(20.0f),
+        // A warmer, redder cast over everything
+        .mGradeTint = {1.06f, 0.97f, 0.93f},
         // Fewer clouds under the hot sun (tune against the chapter 8 painting)
         .mCloudCover = 0.3f,
         .mCloudVariation = 0.2f,
@@ -187,6 +192,26 @@ inline CloudDome MakeCloudDome(glm::vec2 lo, glm::vec2 hi, float cloudSize)
         glm::vec3{centre.x, 0.0f, centre.y},
         glm::vec2{across, up},
         1.0f * up * cloudSize};
+}
+
+// Colour grading for the time of day: a little richer by day, warm golden
+// light with cooler shade while the sun is low, cool, pale blue at night.
+// sunHeight: sine of the sun's true elevation; dayAmount: 1 day, 0 night.
+inline Graphics::PostProcess::Grade GradeFor(const World& world, float sunHeight, float dayAmount)
+{
+    const auto night = 1.0f - dayAmount;
+    const auto golden = (1.0f - glm::smoothstep(0.05f, 0.45f, sunHeight)) * dayAmount;
+    auto grade = Graphics::PostProcess::Grade{};
+    grade.mSaturation = glm::mix(1.08f, 1.18f, golden);
+    grade.mSaturation = glm::mix(grade.mSaturation, 0.65f, night);
+    grade.mContrast = glm::mix(0.15f, 0.05f, night);
+    grade.mHighlightTint = glm::mix(glm::vec3{1.0f}, glm::vec3{1.08f, 1.0f, 0.86f}, golden);
+    grade.mShadowTint = glm::mix(glm::vec3{1.0f}, glm::vec3{0.94f, 0.97f, 1.06f}, golden);
+    grade.mHighlightTint = glm::mix(grade.mHighlightTint, glm::vec3{0.9f, 1.0f, 1.15f}, night);
+    grade.mShadowTint = glm::mix(grade.mShadowTint, glm::vec3{0.85f, 0.95f, 1.2f}, night);
+    grade.mHighlightTint *= world.mGradeTint;
+    grade.mShadowTint *= world.mGradeTint;
+    return grade;
 }
 
 inline const World& ForZone(unsigned zoneNumber)

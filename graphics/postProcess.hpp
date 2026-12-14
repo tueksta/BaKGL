@@ -10,12 +10,13 @@ namespace Graphics {
 // Post processing for the 3D view. The scene is drawn into an off-screen,
 // multisampled image (same anti-aliasing as the window), resolved into
 // colour and depth textures, and then drawn into the window by passes that
-// can read the whole image: for now god rays.
+// can read the whole image: ambient occlusion, god rays and colour grading.
 //
 //   BeginScene()  bind the off-screen image (viewport = whole image)
 //   ... draw sky and world as before ...
-//   EndScene()    resolve, god rays at half resolution, composite into the
-//                 window at the 3D view's viewport
+//   EndScene()    resolve; ambient occlusion and god rays at half
+//                 resolution; composite and grade into the window at the 3D
+//                 view's viewport
 class PostProcess
 {
 public:
@@ -25,6 +26,31 @@ public:
         float mStrength{0.0f};          // 0 = off
     };
 
+    struct AmbientOcclusion
+    {
+        glm::mat4 mProjection{1.0f};    // of the camera the scene was drawn with
+        float mStrength{0.0f};          // 0 = off, 1 = full
+        float mRadius{3.0f};            // world units
+        float mMaxDistance{250.0f};     // fades out towards this distance
+    };
+
+    // Colour grading: see composite.frag.glsl
+    struct Grade
+    {
+        float mSaturation{1.0f};
+        float mContrast{0.0f};
+        glm::vec3 mShadowTint{1.0f};
+        glm::vec3 mHighlightTint{1.0f};
+        float mExposure{1.0f};
+    };
+
+    struct Effects
+    {
+        GodRays mGodRays{};
+        AmbientOcclusion mAmbientOcclusion{};
+        Grade mGrade{};
+    };
+
     PostProcess(int width, int height, int samples);
     ~PostProcess();
 
@@ -32,7 +58,7 @@ public:
     PostProcess& operator=(const PostProcess&) = delete;
 
     void BeginScene();
-    void EndScene(const GodRays& godRays, glm::ivec4 windowViewport);
+    void EndScene(const Effects& effects, glm::ivec4 windowViewport);
 
     glm::ivec2 GetSize() const { return {mWidth, mHeight}; }
 
@@ -52,17 +78,23 @@ private:
     GLuint mResolveFbo{0};
     GLuint mColorTexture{0};
     GLuint mDepthTexture{0};
-    // God rays at half resolution
+    // God rays and ambient occlusion at half resolution
     GLuint mRaysFbo{0};
     GLuint mRaysTexture{0};
-    int mRaysWidth;
-    int mRaysHeight;
+    GLuint mAoFbo{0};
+    GLuint mAoTexture{0};
+    int mHalfWidth;
+    int mHalfHeight;
 
     GLuint mVao{0};
     ShaderProgramHandle mRaysShader;
+    ShaderProgramHandle mAoShader;
     ShaderProgramHandle mCompositeShader;
     GLuint mRaysSceneColor, mRaysSceneDepth, mRaysSunPosition, mRaysAspect, mRaysStrength;
-    GLuint mCompositeSceneColor, mCompositeGodRays;
+    GLuint mAoSceneDepth, mAoProjection, mAoInverseProjection, mAoRadius, mAoMaxDistance;
+    GLuint mCompositeSceneColor, mCompositeGodRays, mCompositeAo, mCompositeDepth,
+        mCompositeAoTexel, mCompositeAoStrength, mCompositeSaturation, mCompositeContrast,
+        mCompositeShadowTint, mCompositeHighlightTint, mCompositeExposure;
 };
 
 }

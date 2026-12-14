@@ -156,6 +156,8 @@ Config::Config LoadConfigFile(std::string configPath)
 
 // Brightness of the light shafts from the sun (0 = off)
 static constexpr auto sGodRayStrength = 3.0f;
+// How much the ambient occlusion darkens corners and contact points (0 = off)
+static constexpr auto sAmbientOcclusionStrength = 0.8f;
 
 int main(int argc, char** argv)
 {
@@ -1097,7 +1099,8 @@ int main(int argc, char** argv)
             // God rays: where the sun is on the screen, strongest with the
             // sun in view, fading as it leaves the screen and with the
             // direct sunlight (none at night or underground)
-            auto godRays = Graphics::PostProcess::GodRays{};
+            auto effects = Graphics::PostProcess::Effects{};
+            auto& godRays = effects.mGodRays;
             const auto& camera = GetRenderCamera();
             const auto sunClip = camera.GetProjectionMatrix() * camera.GetViewMatrix()
                 * glm::vec4{skySunDirection, 0.0f};
@@ -1110,7 +1113,13 @@ int main(int argc, char** argv)
                 godRays.mStrength = sGodRayStrength * directLight
                     * (1.0f - glm::smoothstep(0.0f, 0.4f, outside));
             }
-            postProcess.EndScene(godRays, zoneViewportScreen);
+            // Ambient occlusion: darker where things meet (objects on the
+            // ground, corners); none in the map view from above
+            effects.mAmbientOcclusion.mProjection = camera.GetProjectionMatrix();
+            effects.mAmbientOcclusion.mStrength =
+                gameRunner.mGameState.GetOverheadView() ? 0.0f : sAmbientOcclusionStrength;
+            effects.mGrade = Celestial::GradeFor(sunWorld, sunY, dayAmount);
+            postProcess.EndScene(effects, zoneViewportScreen);
         }
 
         gpuTimers.End(Graphics::GpuTimers::Scene);

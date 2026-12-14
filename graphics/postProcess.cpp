@@ -19,17 +19,32 @@ PostProcess::PostProcess(int width, int height, int samples)
     mWidth{std::max(width, 1)},
     mHeight{std::max(height, 1)},
     mSamples{std::max(samples, 1)},
-    mRaysWidth{std::max(mWidth / 2, 1)},
-    mRaysHeight{std::max(mHeight / 2, 1)},
+    mHalfWidth{std::max(mWidth / 2, 1)},
+    mHalfHeight{std::max(mHeight / 2, 1)},
     mRaysShader{Compile("godRays.vert.glsl", "godRays.frag.glsl")},
+    mAoShader{Compile("ambientOcclusion.vert.glsl", "ambientOcclusion.frag.glsl")},
     mCompositeShader{Compile("composite.vert.glsl", "composite.frag.glsl")},
     mRaysSceneColor{mRaysShader.GetUniformLocation("sceneColor")},
     mRaysSceneDepth{mRaysShader.GetUniformLocation("sceneDepth")},
     mRaysSunPosition{mRaysShader.GetUniformLocation("sunPosition")},
     mRaysAspect{mRaysShader.GetUniformLocation("aspect")},
     mRaysStrength{mRaysShader.GetUniformLocation("strength")},
+    mAoSceneDepth{mAoShader.GetUniformLocation("sceneDepth")},
+    mAoProjection{mAoShader.GetUniformLocation("projection")},
+    mAoInverseProjection{mAoShader.GetUniformLocation("inverseProjection")},
+    mAoRadius{mAoShader.GetUniformLocation("radius")},
+    mAoMaxDistance{mAoShader.GetUniformLocation("maxDistance")},
     mCompositeSceneColor{mCompositeShader.GetUniformLocation("sceneColor")},
-    mCompositeGodRays{mCompositeShader.GetUniformLocation("godRays")}
+    mCompositeGodRays{mCompositeShader.GetUniformLocation("godRays")},
+    mCompositeAo{mCompositeShader.GetUniformLocation("ambientOcclusion")},
+    mCompositeDepth{mCompositeShader.GetUniformLocation("sceneDepth")},
+    mCompositeAoTexel{mCompositeShader.GetUniformLocation("aoTexel")},
+    mCompositeAoStrength{mCompositeShader.GetUniformLocation("aoStrength")},
+    mCompositeSaturation{mCompositeShader.GetUniformLocation("saturation")},
+    mCompositeContrast{mCompositeShader.GetUniformLocation("contrast")},
+    mCompositeShadowTint{mCompositeShader.GetUniformLocation("shadowTint")},
+    mCompositeHighlightTint{mCompositeShader.GetUniformLocation("highlightTint")},
+    mCompositeExposure{mCompositeShader.GetUniformLocation("exposure")}
 {
     // Multisampled scene image
     glGenRenderbuffers(1, &mSceneColor);
@@ -57,13 +72,19 @@ PostProcess::PostProcess(int width, int height, int samples)
     if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
         Logging::LogError("PostProcess") << "Resolve framebuffer incomplete\n";
 
-    // God rays, half resolution
-    mRaysTexture = MakeTexture(mRaysWidth, mRaysHeight, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_LINEAR);
+    // God rays and ambient occlusion, half resolution
+    mRaysTexture = MakeTexture(mHalfWidth, mHalfHeight, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_LINEAR);
     glGenFramebuffers(1, &mRaysFbo);
     glBindFramebuffer(GL_FRAMEBUFFER, mRaysFbo);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, mRaysTexture, 0);
     if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
         Logging::LogError("PostProcess") << "God rays framebuffer incomplete\n";
+    mAoTexture = MakeTexture(mHalfWidth, mHalfHeight, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_LINEAR);
+    glGenFramebuffers(1, &mAoFbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, mAoFbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, mAoTexture, 0);
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+        Logging::LogError("PostProcess") << "Ambient occlusion framebuffer incomplete\n";
 
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glGenVertexArrays(1, &mVao);
@@ -75,11 +96,12 @@ PostProcess::PostProcess(int width, int height, int samples)
 PostProcess::~PostProcess()
 {
     glDeleteVertexArrays(1, &mVao);
+    glDeleteFramebuffers(1, &mAoFbo);
     glDeleteFramebuffers(1, &mRaysFbo);
     glDeleteFramebuffers(1, &mResolveFbo);
     glDeleteFramebuffers(1, &mSceneFbo);
-    const GLuint textures[] = {mRaysTexture, mColorTexture, mDepthTexture};
-    glDeleteTextures(3, textures);
+    const GLuint textures[] = {mAoTexture, mRaysTexture, mColorTexture, mDepthTexture};
+    glDeleteTextures(4, textures);
     const GLuint renderbuffers[] = {mSceneColor, mSceneDepth};
     glDeleteRenderbuffers(2, renderbuffers);
 }
@@ -108,7 +130,7 @@ void PostProcess::BeginScene()
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 }
 
-void PostProcess::EndScene(const GodRays& godRays, glm::ivec4 windowViewport)
+void PostProcess::EndScene(const Effects& effects, glm::ivec4 windowViewport)
 {
     // Resolve the multisampled image into plain textures
     glBindFramebuffer(GL_READ_FRAMEBUFFER, mSceneFbo);
@@ -132,9 +154,11 @@ void PostProcess::EndScene(const GodRays& godRays, glm::ivec4 windowViewport)
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, mDepthTexture);
 
-    // God rays at half resolution
+    // Half resolution passes
+    glViewport(0, 0, mHalfWidth, mHalfHeight);
+
+    const auto& godRays = effects.mGodRays;
     glBindFramebuffer(GL_FRAMEBUFFER, mRaysFbo);
-    glViewport(0, 0, mRaysWidth, mRaysHeight);
     mRaysShader.UseProgramGL();
     ShaderProgramHandle::SetUniform(mRaysSceneColor, 0);
     ShaderProgramHandle::SetUniform(mRaysSceneDepth, 1);
@@ -144,20 +168,54 @@ void PostProcess::EndScene(const GodRays& godRays, glm::ivec4 windowViewport)
     ShaderProgramHandle::SetUniform(mRaysStrength, Float{godRays.mStrength});
     glDrawArrays(GL_TRIANGLES, 0, 3);
 
-    // Composite into the window
+    const auto& ao = effects.mAmbientOcclusion;
+    glBindFramebuffer(GL_FRAMEBUFFER, mAoFbo);
+    if (ao.mStrength > 0.0f)
+    {
+        mAoShader.UseProgramGL();
+        ShaderProgramHandle::SetUniform(mAoSceneDepth, 1);
+        ShaderProgramHandle::SetUniform(mAoProjection, ao.mProjection);
+        ShaderProgramHandle::SetUniform(mAoInverseProjection, glm::inverse(ao.mProjection));
+        ShaderProgramHandle::SetUniform(mAoRadius, Float{ao.mRadius});
+        ShaderProgramHandle::SetUniform(mAoMaxDistance, Float{ao.mMaxDistance});
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+    }
+    else
+    {
+        glClearColor(1, 1, 1, 1);
+        glClear(GL_COLOR_BUFFER_BIT);
+        glClearColor(0, 0, 0, 0);
+    }
+
+    // Composite and grade into the window
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glViewport(windowViewport.x, windowViewport.y, windowViewport.z, windowViewport.w);
-    glActiveTexture(GL_TEXTURE1);
+    glActiveTexture(GL_TEXTURE2);
     glBindTexture(GL_TEXTURE_2D, mRaysTexture);
+    glActiveTexture(GL_TEXTURE3);
+    glBindTexture(GL_TEXTURE_2D, mAoTexture);
+    const auto& grade = effects.mGrade;
     mCompositeShader.UseProgramGL();
     ShaderProgramHandle::SetUniform(mCompositeSceneColor, 0);
-    ShaderProgramHandle::SetUniform(mCompositeGodRays, 1);
+    ShaderProgramHandle::SetUniform(mCompositeDepth, 1);
+    ShaderProgramHandle::SetUniform(mCompositeGodRays, 2);
+    ShaderProgramHandle::SetUniform(mCompositeAo, 3);
+    ShaderProgramHandle::SetUniform(mCompositeAoTexel,
+        glm::vec2{1.0f / static_cast<float>(mHalfWidth), 1.0f / static_cast<float>(mHalfHeight)});
+    ShaderProgramHandle::SetUniform(mCompositeAoStrength, Float{ao.mStrength});
+    ShaderProgramHandle::SetUniform(mCompositeSaturation, Float{grade.mSaturation});
+    ShaderProgramHandle::SetUniform(mCompositeContrast, Float{grade.mContrast});
+    ShaderProgramHandle::SetUniform(mCompositeShadowTint, grade.mShadowTint);
+    ShaderProgramHandle::SetUniform(mCompositeHighlightTint, grade.mHighlightTint);
+    ShaderProgramHandle::SetUniform(mCompositeExposure, Float{grade.mExposure});
     glDrawArrays(GL_TRIANGLES, 0, 3);
 
     glBindVertexArray(0);
-    glBindTexture(GL_TEXTURE_2D, 0);
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, 0);
+    for (GLenum unit : {GL_TEXTURE3, GL_TEXTURE2, GL_TEXTURE1, GL_TEXTURE0})
+    {
+        glActiveTexture(unit);
+        glBindTexture(GL_TEXTURE_2D, 0);
+    }
     glDepthMask(GL_TRUE);
     if (depthTest) glEnable(GL_DEPTH_TEST);
     if (blend) glEnable(GL_BLEND);
