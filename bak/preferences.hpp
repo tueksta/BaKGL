@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 
 namespace BAK {
 
@@ -54,7 +55,17 @@ struct Preferences
 // The preferences currently in effect. Loaded from KRONDOR.CFG on first use.
 const Preferences& GetPreferences();
 
-// Make prefs the current preferences and write them to KRONDOR.CFG
+// Make prefs the current preferences and write them to KRONDOR.CFG.
+// Notifies the listener so the game can apply them right away.
 void SetPreferences(const Preferences& prefs);
+
+// Called with the new preferences whenever they change
+void SetPreferencesChangedListener(std::function<void(const Preferences&)>&& listener);
+
+// Speed multipliers for the step size and turn size settings
+float GetMoveFactor(StepTurnSize);
+float GetTurnFactor(StepTurnSize);
+// Fraction of the configured draw distance for the detail setting
+float GetDrawDistanceFactor(Detail);
 
 }

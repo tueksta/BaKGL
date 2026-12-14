@@ -930,6 +930,11 @@ public:
         mPickReadbackIssued = true;
     }
 
+    void SetDrawDistance(int drawDistance)
+    {
+        mDrawDistance = drawDistance;
+    }
+
     void BeginDepthMapDraw()
     {
         mDepthFB.BindGL();

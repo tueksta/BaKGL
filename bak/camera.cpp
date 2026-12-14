@@ -144,6 +144,16 @@ void Camera::SetDeltaTime(double dt)
     mDeltaTime = dt;
 }
 
+void Camera::SetMoveFactor(float factor)
+{
+    mMoveFactor = factor;
+}
+
+void Camera::SetTurnFactor(float factor)
+{
+    mTurnFactor = factor;
+}
+
 void Camera::SetSpeedScale(float scale)
 {
     mSpeedScale = scale;
@@ -151,37 +161,37 @@ void Camera::SetSpeedScale(float scale)
 
 float Camera::GetScaledMoveSpeed() const
 {
-    return mMoveSpeed * mSpeedScale;
+    return mMoveSpeed * mMoveFactor * mSpeedScale;
 }
 
 void Camera::MoveForward()
 {
-    mPendingDelta += GetDirection() * (mMoveSpeed * mSpeedScale * mDeltaTime);
+    mPendingDelta += GetDirection() * (mMoveSpeed * mMoveFactor * mSpeedScale * mDeltaTime);
 }
 
 void Camera::MoveBackward()
 {
-    mPendingDelta -= GetDirection() * (mMoveSpeed * mSpeedScale * mDeltaTime);
+    mPendingDelta -= GetDirection() * (mMoveSpeed * mMoveFactor * mSpeedScale * mDeltaTime);
 }
 
 void Camera::StrafeForward()
 {
-    mPendingDelta += GetForward() * (mMoveSpeed * mSpeedScale * mDeltaTime);
+    mPendingDelta += GetForward() * (mMoveSpeed * mMoveFactor * mSpeedScale * mDeltaTime);
 }
 
 void Camera::StrafeBackward()
 {
-    mPendingDelta -= GetForward() * (mMoveSpeed * mSpeedScale * mDeltaTime);
+    mPendingDelta -= GetForward() * (mMoveSpeed * mMoveFactor * mSpeedScale * mDeltaTime);
 }
 
 void Camera::StrafeRight()
 {
-    mPendingDelta += GetRight() * (mMoveSpeed * mDeltaTime);
+    mPendingDelta += GetRight() * (mMoveSpeed * mMoveFactor * mDeltaTime);
 }
 
 void Camera::StrafeLeft()
 {
-    mPendingDelta -= GetRight() * (mMoveSpeed * mDeltaTime);
+    mPendingDelta -= GetRight() * (mMoveSpeed * mMoveFactor * mDeltaTime);
 }
 
 void Camera::StrafeUp()
@@ -239,7 +249,7 @@ void Camera::RotateLeft()
 {
     SetAngle(
         glm::vec2{
-            mAngle.x + mTurnSpeed * mSpeedScale * mDeltaTime,
+            mAngle.x + mTurnSpeed * mTurnFactor * mSpeedScale * mDeltaTime,
             mAngle.y});
 }
 
@@ -247,7 +257,7 @@ void Camera::RotateRight()
 {
     SetAngle(
         glm::vec2{
-            mAngle.x - mTurnSpeed * mSpeedScale * mDeltaTime,
+            mAngle.x - mTurnSpeed * mTurnFactor * mSpeedScale * mDeltaTime,
             mAngle.y});
 }
 

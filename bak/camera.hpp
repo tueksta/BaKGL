@@ -22,6 +22,9 @@ public:
     void UsePerspectiveMatrix();
 
     void SetGameLocation(const BAK::GamePositionAndHeading& location);
+    // Player preferences (step size / turn size), on top of SetSpeedScale
+    void SetMoveFactor(float factor);
+    void SetTurnFactor(float factor);
     void SetSpeedScale(float scale);
     float GetScaledMoveSpeed() const;
     BAK::GamePositionAndHeading GetGameLocation() const;
@@ -81,6 +84,9 @@ private:
     float mMoveSpeed;
     float mTurnSpeed;
     float mSpeedScale{1.0f};
+    // From the player's step size and turn size preferences
+    float mMoveFactor{1.0f};
+    float mTurnFactor{1.0f};
     float mDeltaTime;
 
     float mOrthoZoom{1.0};

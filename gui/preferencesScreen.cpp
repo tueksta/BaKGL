@@ -1,7 +1,5 @@
 #include "gui/preferencesScreen.hpp"
 
-#include "audio/audio.hpp"
-
 #include "bak/labels.hpp"
 
 #include "gui/IGuiManager.hpp"
@@ -241,12 +239,8 @@ void PreferencesScreen::RefreshChoices()
 
 void PreferencesScreen::Confirm()
 {
+    // Saves them and lets the game apply them right away
     BAK::SetPreferences(mPreferences);
-
-    // Sound and music switch on or off right away
-    auto& audioManager = AudioA::GetAudioManager();
-    audioManager.SetSoundEnabled(mPreferences.mSound);
-    audioManager.SetMusicEnabled(mPreferences.mMusic);
 
     std::invoke(mLeavePreferencesFn);
 }

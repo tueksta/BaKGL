@@ -120,6 +120,12 @@ Preferences LoadPreferences()
     return Preferences::Defaults();
 }
 
+std::function<void(const Preferences&)>& Listener()
+{
+    static std::function<void(const Preferences&)> listener{};
+    return listener;
+}
+
 Preferences& CurrentPreferences()
 {
     static Preferences prefs = LoadPreferences();
@@ -138,11 +144,59 @@ const Preferences& GetPreferences()
     return CurrentPreferences();
 }
 
+void SetPreferencesChangedListener(std::function<void(const Preferences&)>&& listener)
+{
+    Listener() = std::move(listener);
+}
+
+float GetMoveFactor(StepTurnSize size)
+{
+    switch (size)
+    {
+    case StepTurnSize::Small:  return 0.6f;
+    case StepTurnSize::Medium: return 1.0f;
+    case StepTurnSize::Large:  return 1.5f;
+    }
+    return 1.0f;
+}
+
+float GetTurnFactor(StepTurnSize size)
+{
+    return GetMoveFactor(size);
+}
+
+float GetDrawDistanceFactor(Detail detail)
+{
+    switch (detail)
+    {
+    case Detail::Minimum: return 0.25f;
+    case Detail::Low:     return 0.5f;
+    case Detail::High:    return 0.75f;
+    case Detail::Maximum: return 1.0f;
+    }
+    return 1.0f;
+}
+
 void SetPreferences(const Preferences& prefs)
 {
     CurrentPreferences() = prefs;
+    if (Listener())
+    {
+        Listener()(prefs);
+    }
 
     const auto path = GetConfigPath();
+    // The BaK directory may not exist yet, e.g. when the game data
+    // is found elsewhere
+    auto ec = std::error_code{};
+    std::filesystem::create_directories(path.parent_path(), ec);
+    if (ec)
+    {
+        Logging::LogError("Preferences") << "Could not create "
+            << path.parent_path() << ": " << ec.message() << "\n";
+        return;
+    }
+
     auto out = std::ofstream{path, std::ios::binary | std::ios::trunc};
     if (!out)
     {

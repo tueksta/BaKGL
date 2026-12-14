@@ -255,13 +255,6 @@ int main(int argc, char** argv)
         provider.SetAudioManager(std::move(audioManager));
     }
 
-    // Apply the player's sound and music preferences (KRONDOR.CFG)
-    {
-        const auto& prefs = BAK::GetPreferences();
-        auto& audioManager = AudioA::GetAudioManager();
-        audioManager.SetSoundEnabled(prefs.mSound);
-        audioManager.SetMusicEnabled(prefs.mMusic);
-    }
 
     bool showImgui = config.mGraphics.mEnableImGui;
     auto guiScalar = config.mGraphics.mResolutionScale;
@@ -393,6 +386,26 @@ int main(int argc, char** argv)
         }
         Config::SaveNonRotatingMap(gLoadedConfigPath, nonRotatingMap);
     });
+
+    // Apply the player's preferences (KRONDOR.CFG): now, and again
+    // whenever they are changed on the preferences screen
+    const auto ApplyPreferences = [&](const BAK::Preferences& prefs)
+    {
+        auto& audioManager = AudioA::GetAudioManager();
+        audioManager.SetSoundEnabled(prefs.mSound);
+        audioManager.SetMusicEnabled(prefs.mMusic);
+
+        for (auto* camera : {&partyCamera, &viewCamera})
+        {
+            camera->SetMoveFactor(BAK::GetMoveFactor(prefs.mStepSize));
+            camera->SetTurnFactor(BAK::GetTurnFactor(prefs.mTurnSize));
+        }
+
+        renderer.SetDrawDistance(static_cast<int>(
+            config.mGraphics.mDrawDistance * BAK::GetDrawDistanceFactor(prefs.mDetail)));
+    };
+    ApplyPreferences(BAK::GetPreferences());
+    BAK::SetPreferencesChangedListener(ApplyPreferences);
     gameRunner.GetMovementManager().SetWallSlide(config.mGame.mWallSlide);
 
     // Wire up the zone loader to the GUI manager

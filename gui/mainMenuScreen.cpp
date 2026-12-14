@@ -2,6 +2,8 @@
 
 #include "audio/audio.hpp"
 
+#include "bak/preferences.hpp"
+
 #include "gui/IGuiManager.hpp"
 #include "gui/backgrounds.hpp"
 #include "gui/colors.hpp"
@@ -253,11 +255,20 @@ void MainMenuScreen::EnterMainView()
 void MainMenuScreen::StartNewGame()
 {
     AudioA::GetAudioManager().PopTrack();
-    auto start = BAK::CutsceneList::GetStartScene(BAK::Chapter{1});
-    mGuiManager.PlayCutscene(start , [&]{ 
+    // The "Introduction" preference decides whether the opening cutscene plays
+    if (BAK::GetPreferences().mIntroduction)
+    {
+        auto start = BAK::CutsceneList::GetStartScene(BAK::Chapter{1});
+        mGuiManager.PlayCutscene(start , [&]{ 
+            mGuiManager.ShowGameStartMap();
+        });
+        mGuiManager.LoadGame("startup.gam", std::make_optional(BAK::Chapter{1}));
+    }
+    else
+    {
+        mGuiManager.LoadGame("startup.gam", std::make_optional(BAK::Chapter{1}));
         mGuiManager.ShowGameStartMap();
-    });
-    mGuiManager.LoadGame("startup.gam", std::make_optional(BAK::Chapter{1}));
+    }
 }
 
 void MainMenuScreen::Load(std::string file)

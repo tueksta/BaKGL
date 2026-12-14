@@ -318,6 +318,10 @@ def write_preview(name, font, path, args):
 
 
 def update_config(path, overrides):
+    if not path.is_file():
+        sys.exit(f"{path} does not exist. BaKGL reads config.json from the folder it is "
+                 f"started in (or ~/bak), so copy the example there first, e.g.\n"
+                 f"    cp config.json {path}")
     text = path.read_text()
     value = json.dumps(str(overrides))
     pattern = r'("GraphicsOverrides"\s*:\s*)"[^"]*"'
