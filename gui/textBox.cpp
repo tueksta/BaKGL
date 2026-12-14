@@ -302,20 +302,22 @@ std::pair<glm::vec2, std::string_view> TextBox::SetText(
             {
                 DrawBold(charPos, c, Color::black, Color::fontWhiteHighlight);
             }
+            // In bold text (shadow one pixel below), emphasised and italic
+            // words get the shadow too, or they look a pixel higher
             else if (emphasis)
             {
-                Draw(
-                    charPos,
-                    c,
-                    Color::fontEmphasis);
+                if (isBold)
+                    DrawBold(charPos, c, Color::buttonShadow, Color::fontEmphasis);
+                else
+                    Draw(charPos, c, Color::fontEmphasis);
             }
             else if (italic)
             {
-                Draw(
-                    charPos,
-                    c,
-                    Color::fontLowlight);
                 // Draw italic...
+                if (isBold)
+                    DrawBold(charPos, c, Color::buttonShadow, Color::fontLowlight);
+                else
+                    Draw(charPos, c, Color::fontLowlight);
             }
             else
             {
