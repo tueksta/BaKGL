@@ -75,6 +75,8 @@ public:
 
     // Adds the given item with no checks
     void AddItem(const InventoryItem& item);
+    // Clear the equipped flag of every item (containers hold no equipped items)
+    void UnequipAll();
 
     bool RemoveItem(const InventoryItem& item);
     bool RemoveItem(BAK::InventoryIndex);

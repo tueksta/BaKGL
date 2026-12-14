@@ -165,6 +165,12 @@ unsigned Inventory::CalculateModifiers(SkillType skill) const
     return mods;
 }
 
+void Inventory::UnequipAll()
+{
+    for (auto& item : mItems)
+        item.SetEquipped(false);
+}
+
 void Inventory::CopyFrom(Inventory& other)
 {
     for (const auto& item : other.GetItems())

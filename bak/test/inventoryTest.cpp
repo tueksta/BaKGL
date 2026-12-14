@@ -1,5 +1,6 @@
 #include "gtest/gtest.h"
 
+#include "bak/container.hpp"
 #include "bak/inventory.hpp"
 #include "bak/inventoryItem.hpp"
 
@@ -512,6 +513,24 @@ TEST_F(InventoryTestFixture, CanAddContainerGridNeedsGridPlace)
     EXPECT_EQ(inventory.CanAddContainer(MakeItem("Sword", 99)), 1);
     EXPECT_EQ(inventory.CanAddContainerGrid(MakeItem("Sword", 99)), 0);
     EXPECT_EQ(inventory.CanAddContainerGrid(MakeItem("Normal", 1)), 1);
+}
+
+TEST_F(InventoryTestFixture, ContainerNeverHoldsEquippedItems)
+{
+    // Loaded with an equipped sword (as in the game data or an old save)
+    auto equippedSword = MakeItem("Sword", 50);
+    equippedSword.SetEquipped(true);
+    auto items = std::vector<InventoryItem>{equippedSword};
+    auto container = GenericContainer{
+        ContainerHeader{}, {}, {}, {}, {}, {}, {},
+        Inventory{5, std::move(items)}};
+    EXPECT_FALSE(container.GetInventory().GetAtIndex(InventoryIndex{0}).IsEquipped());
+
+    // Given an equipped armour
+    auto equippedArmor = MakeItem("Armor", 50);
+    equippedArmor.SetEquipped(true);
+    EXPECT_TRUE(container.GiveItem(equippedArmor));
+    EXPECT_FALSE(container.GetInventory().GetAtIndex(InventoryIndex{1}).IsEquipped());
 }
 
 }

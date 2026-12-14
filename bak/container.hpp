@@ -160,6 +160,9 @@ public:
         mLastAccessed{lastAccessed},
         mInventory{std::move(inventory)}
     {
+        // Items in containers are never equipped; the game data and old
+        // saves can carry the flag from whoever had the item before
+        mInventory.UnequipAll();
     }
 
     GenericContainer(GenericContainer&&) noexcept                 = default;
@@ -216,7 +219,9 @@ public:
             mInventory.RemoveItem(BAK::InventoryIndex(mInventory.GetCapacity() - sTypicalShopBuffer));
         }
 
-        mInventory.AddItem(item);
+        auto unequipped = item;
+        unequipped.SetEquipped(false);
+        mInventory.AddItem(unequipped);
         return true;
     }
 

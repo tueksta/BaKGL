@@ -360,10 +360,7 @@ void InventoryScreen::TransferItemFromCharacterToCharacter(
     }
     else
     {
-        mGameState.SetDialogContext_7530(1);
-        mGameState.SetActiveCharacter(
-            GetCharacter(dest).mCharacterIndex);
-        StartDialog(BAK::DialogSources::mContainerHasNoRoomForItem);
+        ShowNoRoomDialog(BAK::sNoRoomCharacterDialogContext, dest);
     }
 
     mLogger.Debug() << __FUNCTION__ << " Source: " 
@@ -402,6 +399,7 @@ void InventoryScreen::TransferItemFromContainerToCharacter(
     }
     else
     {
+        ShowNoRoomDialog(BAK::sNoRoomCharacterDialogContext, character);
     }
 }
 
@@ -491,10 +489,7 @@ void InventoryScreen::TransferItemToShop(
     }
     else if (false) // Shop has no room for item, what triggers this??
     {
-        mGameState.SetDialogContext_7530(0xa);
-        mGameState.SetActiveCharacter(
-            GetCharacter(character).mCharacterIndex);
-        StartDialog(BAK::DialogSources::mContainerHasNoRoomForItem);
+        ShowNoRoomDialog(0xa, character);
     }
     else
     {
@@ -550,10 +545,7 @@ void InventoryScreen::TransferItemFromShopToCharacter(
     }
     else
     {
-        mGameState.SetDialogContext_7530(0xb);
-        mGameState.SetActiveCharacter(
-            GetCharacter(character).mCharacterIndex);
-        StartDialog(BAK::DialogSources::mContainerHasNoRoomForItem);
+        ShowNoRoomDialog(0xb, character);
     }
 }
 
@@ -886,7 +878,7 @@ void InventoryScreen::MoveItemToContainer(
     }
     else if (mContainer && mContainer->CanAddItem(item))
     {
-        mContainer->GetInventory().AddItem(item);
+        mContainer->GiveItem(item);
         if (item.IsStackable())
             GetCharacter(*mSelectedCharacter).GetInventory()
                 .RemoveItem(item);
@@ -896,11 +888,9 @@ void InventoryScreen::MoveItemToContainer(
     }
     else
     {
-        mGameState.SetDialogContext_7530(
-            BAK::GetNoRoomDialogContext(mContainerEntityType));
-        mGameState.SetActiveCharacter(
-            GetCharacter(*mSelectedCharacter).mCharacterIndex);
-        StartDialog(BAK::DialogSources::mContainerHasNoRoomForItem);
+        ShowNoRoomDialog(
+            BAK::GetNoRoomDialogContext(mContainerEntityType),
+            *mSelectedCharacter);
     }
 
     GetCharacter(*mSelectedCharacter).CheckPostConditions();
@@ -1002,6 +992,13 @@ void InventoryScreen::ShowItemDescription(const BAK::InventoryItem& item)
     mNeedRefresh = true;
 }
 
+void InventoryScreen::ShowNoRoomDialog(unsigned context, BAK::ActiveCharIndex character)
+{
+    mGameState.SetDialogContext_7530(context);
+    mGameState.SetActiveCharacter(GetCharacter(character).mCharacterIndex);
+    StartDialog(BAK::DialogSources::mContainerHasNoRoomForItem);
+}
+
 void InventoryScreen::HighlightValidDrops(const InventorySlot& slot)
 {
     const auto& party = mGameState.GetParty();
@@ -1011,7 +1008,10 @@ void InventoryScreen::HighlightValidDrops(const InventorySlot& slot)
         if (person != mSelectedCharacter)
         {
             const auto& item = slot.GetItem();
-            const auto mustSwap = item.IsEquipped() 
+            // An equipped weapon dragged off a character is swapped with
+            // the receiver's; container items are never equipped
+            const auto fromCharacter = !mDisplayContainer;
+            const auto mustSwap = fromCharacter && item.IsEquipped()
                 && (item.IsItemType(BAK::ItemType::Sword)
                     || item.IsItemType(BAK::ItemType::Staff));
             const auto giveable = GetCharacter(person)

@@ -177,6 +177,9 @@ private:
     
     void ShowItemDescription(const BAK::InventoryItem& item);
 
+    // The "no room" dialog; the context picks its text (see
+    // BAK::GetNoRoomDialogContext), the character is the one who speaks
+    void ShowNoRoomDialog(unsigned context, BAK::ActiveCharIndex character);
     void HighlightValidDrops(const InventorySlot& slot);
     void DimIfNotSelected(BAK::ActiveCharIndex person);
     void UnhighlightDrops();
