@@ -820,19 +820,26 @@ bool MovementManager::Update()
         return false;
     }
 
-    const auto openHeading = GetOpenDirection(
-        gameLocation, BAK::gRotationSearchDistance, false);
-
-    if (openHeading && GetWallSlide())
+    if (GetWallSlide())
     {
+        // Slide along the obstacle in the direction of the move (forward,
+        // backwards or sideways), without turning the view
+        auto moveLocation = gameLocation;
+        moveLocation.mHeading = BAK::GetHeadingBetween(
+            gameLocation.mPosition, bakTargetPos);
+        const auto openHeading = GetOpenDirection(
+            moveLocation, BAK::gRotationSearchDistance, false);
+
         const auto originalDelta = mCamera.GetPendingPosition() - mCamera.GetPosition();
+        mCamera.RejectPendingMove();
+        if (!openHeading)
+        {
+            return false;
+        }
+
         auto [projected, bakProjectedPos] = BAK::ProjectSlide(
             originalDelta, mCamera.GetPosition(), *openHeading,
             BAK::gRotationSearchDistance);
-
-        mCamera.RejectPendingMove();
-        RotateTowardOpenHeading(*openHeading, gameLocation.mHeading);
-
         if (!CannotMoveHere(bakProjectedPos))
         {
             mCamera.SetPendingDelta(projected);
@@ -841,6 +848,10 @@ bool MovementManager::Update()
         }
         return false;
     }
+
+    // Without wall slide: turn toward the open direction, as the original
+    const auto openHeading = GetOpenDirection(
+        gameLocation, BAK::gRotationSearchDistance, false);
 
     if (openHeading)
     {

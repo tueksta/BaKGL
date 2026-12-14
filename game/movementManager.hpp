@@ -102,7 +102,7 @@ private:
     const DoorLocationMap* mDoorLocations{nullptr};
     float mDefaultHeight{BAK::gBakCameraHeight};
     bool mClipEnabled{false};
-    bool mWallSlide{false};
+    bool mWallSlide{true};
 
     std::optional<BAK::GameHeading> mPendingTurnHeading;
     BAK::CardinalDirection mPendingTurnDirection{};

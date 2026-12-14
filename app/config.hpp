@@ -56,7 +56,7 @@ struct Game
     bool mAdvanceTime{true};
     double mCombatSpeed{1.0};
     bool mClipEnabled{false};
-    bool mWallSlide{false};
+    bool mWallSlide{true};
     bool mNonRotatingMap{false};
     // Field of view relative to the zone's own (scroll wheel), widest by default
     double mFovZoom{1.8};
