@@ -1085,7 +1085,8 @@ void GameRunner::EnterCombatFromEncounter()
         return BAK::Loop::Continue;
     });
 
-    mCombatManager.BeginCombat();
+    mCombatManager.BeginCombat(
+        mEncounterHandler.GetCombatHandler().GetInitiative() == CombatInitiative::Party);
 
     if (mGridVisible)
     {
@@ -1371,6 +1372,11 @@ bool GameRunner::IsWithinReach(BAK::EntityIndex entityId, const ClickableEntity&
     // large objects such as buildings.
     static constexpr auto sMaxReach = 4800.0f;
     assert(clickable.mContainer);
+
+    // Enemies seen on the map can be clicked from afar, to plan an attack
+    // (a surprise attack when the party reaches them)
+    if (clickable.mEntityType == BAK::EntityType::LIVING_COMBATANT)
+        return true;
 
     // Measured to where the object is drawn (game x, y = GL x, -z):
     // combatants (living or dead) by their actor, world objects by their

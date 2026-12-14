@@ -57,7 +57,9 @@ public:
 
     void AddCombatant(Combatant combatant);
 
-    void BeginCombat();
+    // partyFirst: the party surprised the enemies. Not used yet: until
+    // enemies take turns, the fastest party member always starts.
+    void BeginCombat(bool partyFirst);
 
     void DisableCells(const std::vector<GridPos>& cells);
 

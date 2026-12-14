@@ -23,6 +23,14 @@ class DynamicDialogScene;
 
 namespace Game {
 
+// Who moves first in a combat: the party after a successful surprise
+// attack (enemy clicked on the map, then sneaked up on), else the enemies
+enum class CombatInitiative
+{
+    Party,
+    Enemies
+};
+
 struct CombatCheckResult
 {
     bool mCombatActive;
@@ -60,11 +68,15 @@ public:
         const BAK::Encounter::Encounter& encounter,
         const BAK::Encounter::Combat& combat);
 
+    // Of the combat entered last (CheckAndDoCombatEncounter)
+    CombatInitiative GetInitiative() const { return mInitiative; }
+
 private:
     BAK::GameState& mGameState;
     Gui::IGuiManager& mGuiManager;
     Gui::DynamicDialogScene& mDynamicDialogScene;
     std::function<void()> mEnterCombatCallback;
+    CombatInitiative mInitiative;
     const Logging::Logger& mLogger;
 };
 

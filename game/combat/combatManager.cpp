@@ -156,9 +156,10 @@ std::vector<Combatant> CombatManager::GetCombatants()
     return mCombatants;
 }
 
-void CombatManager::BeginCombat()
+void CombatManager::BeginCombat(bool partyFirst)
 {
     mCombatActive = true;
+    mLogger.Debug() << __FUNCTION__ << " party first: " << partyFirst << "\n";
 
     auto it = SelectNextCombatantForTurn(true);
     assert(it != mCombatants.end());
