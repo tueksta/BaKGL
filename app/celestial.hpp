@@ -227,7 +227,6 @@ inline glm::vec3 HorizonColor(const World& world, glm::vec3 sun, float brightnes
     const auto betaRayleigh = world.mBetaRayleigh;
     const auto betaMie = world.mBetaMie;
     const auto betaOzone = world.mBetaOzone;
-    const auto airMass = [](float h){ return 1.0f / (std::max(h, 0.0f) + 0.035f); };
     const auto viewAir = 1.0f / (std::max(ray.y, 0.0f) + 0.08f);
     const auto sunAir = 1.0f / (std::max(sun.y, 0.0f) + world.mSunAirOffset);
     const auto extinction = betaRayleigh + betaMie;

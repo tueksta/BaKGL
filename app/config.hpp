@@ -23,6 +23,14 @@ struct Graphics
     bool mDebugDisableFades{false};
     bool mDebugRenderEncounters{false};
     int mDrawDistance{128000};
+    // Clouds in the sky and their shadows on the land
+    bool mClouds{true};
+    // Brightness of the light shafts from the sun, 0 = off
+    float mGodRays{3.0f};
+    // How much corners and contact points darken, 0 = off, 1 = full
+    float mAmbientOcclusion{0.8f};
+    // Colour grading by time of day (golden hour, blue night)
+    bool mColorGrading{true};
 };
 
 struct Logging

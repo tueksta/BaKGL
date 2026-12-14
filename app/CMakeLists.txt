@@ -1,8 +1,10 @@
 add_library(app
+    celestial.hpp
     config.hpp config.cpp
+    frameLighting.hpp frameLighting.cpp
 )
 
-target_link_libraries(app com)
+target_link_libraries(app com bak graphics)
 
 list(APPEND APP_BINARIES
     #decomp_ttm

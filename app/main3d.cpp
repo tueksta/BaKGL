@@ -1,4 +1,5 @@
 #include "app/celestial.hpp"
+#include "app/frameLighting.hpp"
 #include "app/config.hpp"
 
 #include "bak/preferences.hpp"
@@ -153,11 +154,6 @@ Config::Config LoadConfigFile(std::string configPath)
 
     return config;
 }
-
-// Brightness of the light shafts from the sun (0 = off)
-static constexpr auto sGodRayStrength = 3.0f;
-// How much the ambient occlusion darkens corners and contact points (0 = off)
-static constexpr auto sAmbientOcclusionStrength = 0.8f;
 
 int main(int argc, char** argv)
 {
@@ -435,30 +431,11 @@ int main(int argc, char** argv)
         return partyCamera;
     };
 
-    glm::vec3 skySunDirection{0, 1, 0};
-    float skyBrightness = 1.0f;
-    std::vector<Graphics::SkyBody> skyBodies{};
-    float moonLight = 0.0f;
-    float skyAngle = 0.0f;
-    glm::vec3 companionDirection{0, 1, 0};
-
-    // Each zone's palette holds its sky colours at indices 232 to 238. All
-    // Midkemian zones share Krondor's blue; the sky is tinted by how the
-    // zone's sky hue differs from zone 1's (none for the Midkemian zones).
-    const auto ZoneSkyTint = [](const BAK::Palette& palette) -> glm::vec3 {
-        // Average of indices 232 to 238 in Z01.PAL, as 8 bit colour
-        constexpr auto zone1Sky = glm::vec3{13.4f, 89.7f, 133.7f} / 255.0f;
-        auto zoneSky = glm::vec3{0};
-        for (unsigned i = 232; i <= 238; ++i)
-            zoneSky += glm::vec3{palette.GetColor(i)};
-        zoneSky /= 7.0f;
-        if (glm::length(zoneSky) < 0.01f) return glm::vec3{1};
-        const auto ratio = (zoneSky / glm::length(zoneSky))
-            / (zone1Sky / glm::length(zone1Sky));
-        // Keep the physical sky recognisable: limit and soften the shift
-        return glm::vec3{1} + 0.7f * (glm::clamp(ratio, glm::vec3{0.5f}, glm::vec3{2.0f}) - glm::vec3{1});
-    };
-    glm::vec3 skyTint{1};
+    // This frame's light levels and sky (see Celestial::ComputeFrameLighting)
+    auto frameLighting = Celestial::FrameLighting{};
+    // The cloud dome over the current zone, worked out when the zone changes
+    auto cloudDomeZone = std::optional<unsigned>{};
+    auto cloudDome = std::optional<Celestial::CloudDome>{};
 
     const auto UpdateLightCamera = [&]{
         // Centre the shadow map ahead of the camera instead of on it, so its
@@ -841,169 +818,59 @@ int main(int argc, char** argv)
         {
             // { *** Draw 3D World ***
             gameRunner.UpdateViewCamera();
-            UpdateLightCamera();
 
             glEnable(GL_BLEND);
             glEnable(GL_MULTISAMPLE);  
 
-            double bakTimeOfDay = (gameState.GetWorldTime().GetTime().mTime % 43200);
-            auto twoPi = std::numbers::pi_v<double> * 2.0;
-            // light starts at 6 after midnight
-            auto sixHours = 7200.0;
-            auto beginDay = bakTimeOfDay - sixHours;
-            bool isNight = bakTimeOfDay < 7200 || bakTimeOfDay > 36000;
-            // The sun crosses the sky in a real arc, like in spring: it rises
-            // due east, stands in the south at noon (as high as 90 degrees
-            // minus the world's sun tilt) and sets due west. The arc is a
-            // circle tilted towards the south (+z) by that angle.
-            const auto& sunWorld = Celestial::ForZone(gameRunner.mZoneData
-                ? gameRunner.mZoneData->mZoneLabel.GetZoneNumber() : 1u);
-            const auto sunArc = beginDay * (twoPi / (28800 * 2));
-            const auto sunTilt = static_cast<double>(sunWorld.mSunTilt);
-            // Towards the sun, true position (below the horizon at night)
-            const auto trueSun = glm::vec3{
-                std::cos(sunArc),
-                std::sin(sunArc) * std::cos(sunTilt),
-                std::sin(sunArc) * std::sin(sunTilt)};
-            // For the lighting the sun stays at least 10 degrees high, so
-            // slopes never get grazing light with long, jagged shadows
-            auto lightSun = trueSun;
-            constexpr auto sMinLightHeight = 0.17365f; // sin 10 degrees
-            if (lightSun.y < sMinLightHeight)
-            {
-                auto flat = glm::vec2{lightSun.x, lightSun.z};
-                flat = glm::length(flat) > 1e-4f ? glm::normalize(flat) : glm::vec2{1, 0};
-                const auto across = std::sqrt(1.0f - sMinLightHeight * sMinLightHeight);
-                lightSun = glm::vec3{flat.x * across, sMinLightHeight, flat.y * across};
-            }
-            // Day and night blend smoothly with the sun's true height
-            // (sine of its elevation, below 0 under the horizon) instead of
-            // switching at 6:00 and 20:00:
-            //  - direct sunlight fades in and out around sunrise and sunset
-            //  - the light from the sky never drops below a twilight level
-            //    while the sun is up, and crossfades to moonlight while the
-            //    sun sinks to about 12 degrees below the horizon
-            const auto sunHeight = static_cast<float>(std::sin(sunArc));
-            const auto sunY = trueSun.y;
-            const auto directLight = glm::smoothstep(-0.02f, 0.12f, sunY);
-            const auto dayAmount = glm::smoothstep(-0.2f, 0.0f, sunY);
-            const auto nightAmount = 1.0f - dayAmount;
-            constexpr auto sTwilight = 0.22f;
-
-            // x points east. Morning light travels west (-x), so the sun
-            // rises in the east and sets in the west. (Once the sun is down
-            // there is no direct light, the direction no longer matters.)
-            light.mDirection = sunY < -0.05f
-                ? glm::vec3{-std::cos(sunArc), .1, 0}
-                : -lightSun;
-            // Daylight level (scales the sky, fog and direct light)
-            float ambient = std::max(sunHeight, sTwilight) * dayAmount;
-
-            // How far the sky has turned: 0 at sunrise, pi at sunset, 2 pi
-            // at the next sunrise (the night is shorter than the day)
-            skyAngle = static_cast<float>(isNight
-                ? std::numbers::pi + std::numbers::pi
-                    * std::fmod(bakTimeOfDay - 36000.0 + 43200.0, 43200.0) / 14400.0
-                : std::numbers::pi * beginDay / 28800.0);
-
-            // Sun position for the sky, with its true height
-            skySunDirection = trueSun;
-
-            // This world's sky: Midkemia, or Timirianya (zone 9)
+            // Light, sky and clouds for the time of day in this world:
+            // Midkemia, or Timirianya (zone 9)
             const auto zoneNumber = gameRunner.mZoneData
                 ? gameRunner.mZoneData->mZoneLabel.GetZoneNumber()
                 : 1u;
             const auto& world = Celestial::ForZone(zoneNumber);
-            const double days = gameState.GetWorldTime().GetTime().mTime / 43200.0;
-            skyBodies = Celestial::PlaceBodies(world, days, skyAngle, skySunDirection, moonLight);
-            companionDirection = Celestial::CompanionDirection(skySunDirection, days);
-
-            // Moonlight: cool and blue, no shadows at night, dimmer than the
-            // twilight before it. Harsher light under a hotter sun: darker
-            // shade by day.
-            const auto moonAmbient = (0.03f + 0.07f * moonLight) * world.mNightTint;
-            light.mAmbientColor = glm::mix(
-                moonAmbient,
-                glm::vec3{std::max(sunHeight, sTwilight) * world.mAmbientScale},
-                dayAmount);
-            light.mDiffuseColor = ambient * directLight * glm::vec3{
-                1.,
-                std::sin(beginDay * (twoPi / (57600 * 2))),
-                std::sin(beginDay * (twoPi / (57600 * 2)))
-            };
-            // Harsher light under a hotter sun: cooler direct light
-            light.mDiffuseColor *= world.mDaylightTint * (2.0f - world.mAmbientScale);
-            if (world.mDuskStrength > 0.0f)
+            if (!gameRunner.mZoneData)
             {
-                // Blood red light on the land while the sun is low
-                const auto low = (1.0f - glm::smoothstep(0.0f, 0.4f, skySunDirection.y))
-                    * (1.0f - nightAmount);
-                const auto red = glm::vec3{1.0f, 0.45f, 0.35f};
-                light.mDiffuseColor *= glm::mix(glm::vec3{1.0f}, red, low);
-                light.mAmbientColor *= glm::mix(glm::vec3{1.0f}, red, low * 0.7f);
+                cloudDomeZone.reset();
+                cloudDome.reset();
             }
-            // Heat shimmer at midday
-            light.mHeatShimmer = world.mHeatShimmer
-                * glm::smoothstep(0.3f, 0.7f, skySunDirection.y);
-            light.mTime = static_cast<float>(glfwGetTime());
-
-            // Clouds: the cover changes from day to day, the wind moves them.
-            // Their shadows fade out with the sun and are off at night and
-            // underground.
-            light.mClouds.mCover = Celestial::CloudCover(world, days);
-            if (gameRunner.mZoneData)
+            else if (cloudDomeZone != zoneNumber)
             {
-                // The zone's extent from its tiles (64000 game units each,
-                // world x = game x / 100, world z = -game y / 100)
-                auto lo = glm::vec2{std::numeric_limits<float>::max()};
-                auto hi = glm::vec2{std::numeric_limits<float>::lowest()};
-                for (const auto& tile : gameRunner.mZoneData->mWorldTiles.GetTiles())
-                {
-                    const auto t = glm::vec2{tile.GetTile()} * (BAK::gTileSize / BAK::gWorldScale);
-                    const auto size = BAK::gTileSize / BAK::gWorldScale;
-                    lo = glm::min(lo, glm::vec2{t.x, -(t.y + size)});
-                    hi = glm::max(hi, glm::vec2{t.x + size, -t.y});
-                }
-                if (lo.x <= hi.x)
-                {
-                    const auto dome = Celestial::MakeCloudDome(lo, hi, world.mCloudSize);
-                    light.mClouds.mDomeCentre = dome.mCentre;
-                    light.mClouds.mDomeRadii = dome.mRadii;
-                    light.mClouds.mScale = dome.mCloudScale;
-                    // Wind in proportion to the cloud size, so the clouds
-                    // seem to move at the same speed on any dome
-                    light.mClouds.mOffset = -world.mWind * light.mTime * (dome.mCloudScale / 250.0f);
-                }
+                cloudDomeZone = zoneNumber;
+                cloudDome = Celestial::CloudDomeForZone(
+                    gameRunner.mZoneData->mWorldTiles, world.mCloudSize);
             }
-            light.mCloudShadow = gameRunner.mGameState.IsUnderground()
-                ? 0.0f
-                : glm::smoothstep(0.05f, 0.25f, sunY);
-
-            light.mSpecularColor = ambient * directLight * glm::vec3{
-                1.,
-                std::sin(beginDay * (twoPi / (57600 * 2))),
-                std::sin(beginDay * (twoPi / (57600 * 2)))
-            };
-            // Distance haze has the colour of the horizon (seen side on to
-            // the sun), so far hills fade into the sky
-            skyBrightness = std::sqrt(std::clamp(ambient, 0.0f, 1.0f));
-            skyTint = gameRunner.mZoneData && world.mUsePaletteTint
-                ? ZoneSkyTint(gameRunner.mZoneData->mPalette)
-                : glm::vec3{1};
-            light.mFogColor = glm::min(
-                Celestial::HorizonColor(world, skySunDirection, skyBrightness) * skyTint,
-                glm::vec3{1});
+            frameLighting = Celestial::ComputeFrameLighting(Celestial::FrameLightingInput{
+                .mWorld = world,
+                .mWorldTime = gameState.GetWorldTime().GetTime().mTime,
+                .mSeconds = glfwGetTime(),
+                .mUnderground = gameRunner.mGameState.IsUnderground(),
+                .mSkyTint = gameRunner.mZoneData && world.mUsePaletteTint
+                    ? Celestial::PaletteSkyTint(gameRunner.mZoneData->mPalette)
+                    : glm::vec3{1},
+                .mDome = config.mGraphics.mClouds ? cloudDome : std::nullopt});
+            {
+                // The fog strength is a setting of its own
+                const auto fogStrength = light.mFogStrength;
+                light = frameLighting.mLight;
+                light.mFogStrength = fogStrength;
+            }
+            // The shadow map follows this frame's sun (not the last frame's)
+            UpdateLightCamera();
 
             if (drawWorld && gameRunner.GetClipDisplayMode() != Game::ClipDisplayMode::OnlyClips)
             {
                 gpuTimers.Begin(Graphics::GpuTimers::Shadow);
+                // (cleared only, with shadows off in config.json: all lit)
                 renderer.BeginDepthMapDraw();
-                renderer.DrawDepthMap(
-                    gameRunner.GetZoneRenderData(),
-                    gameRunner.mSystems->GetRenderables(),
-                    lightCamera,
-                    &gameRunner.mSystems->GetRenderableGrid(gameRunner.GetZoneRenderData()));
-                if (!gameRunner.mGameState.GetOverheadView())
+                if (config.mGraphics.mShadows)
+                {
+                    renderer.DrawDepthMap(
+                        gameRunner.GetZoneRenderData(),
+                        gameRunner.mSystems->GetRenderables(),
+                        lightCamera,
+                        &gameRunner.mSystems->GetRenderableGrid(gameRunner.GetZoneRenderData()));
+                }
+                if (config.mGraphics.mShadows && !gameRunner.mGameState.GetOverheadView())
                 {
                     renderer.DrawDepthMap(
                         gameRunner.GetZoneRenderData(),
@@ -1039,29 +906,7 @@ int main(int argc, char** argv)
                 postProcess.BeginScene();
                 if (!gameRunner.mGameState.IsUnderground())
                 {
-                    const auto& world = Celestial::ForZone(gameRunner.mZoneData
-                        ? gameRunner.mZoneData->mZoneLabel.GetZoneNumber() : 1u);
-                    renderer.DrawSky(GetRenderCamera(), Graphics::SkyState{
-                        .mSunDirection = skySunDirection,
-                        .mBrightness = skyBrightness,
-                        .mBodies = skyBodies,
-                        .mMoonLight = moonLight,
-                        .mSkyAngle = skyAngle,
-                        .mTint = skyTint,
-                        .mBetaRayleigh = world.mBetaRayleigh,
-                        .mBetaOzone = world.mBetaOzone,
-                        .mBetaMie = world.mBetaMie,
-                        .mSunAirOffset = world.mSunAirOffset,
-                        .mDuskColor = world.mDuskColor,
-                        .mDuskStrength = world.mDuskStrength,
-                        .mExoticNight = world.mExoticNight,
-                        .mSunRadius = world.mSunRadius,
-                        .mSunColor = world.mSunColor,
-                        .mCoronaColor = world.mCoronaColor,
-                        .mCompanionDirection = companionDirection,
-                        .mCompanionRadius = world.mCompanionRadius,
-                        .mCompanionColor = world.mCompanionColor,
-                        .mClouds = light.mClouds});
+                    renderer.DrawSky(GetRenderCamera(), frameLighting.mSky);
                 }
                 gpuTimers.End(Graphics::GpuTimers::Sky);
                 gpuTimers.Begin(Graphics::GpuTimers::Scene);
@@ -1140,22 +985,26 @@ int main(int argc, char** argv)
                 auto& godRays = effects.mGodRays;
                 const auto& camera = GetRenderCamera();
                 const auto sunClip = camera.GetProjectionMatrix() * camera.GetViewMatrix()
-                    * glm::vec4{skySunDirection, 0.0f};
+                    * glm::vec4{frameLighting.mSky.mSunDirection, 0.0f};
                 if (sunClip.w > 0.0f && !gameRunner.mGameState.IsUnderground())
                 {
                     godRays.mSunPosition = glm::vec2{sunClip} / sunClip.w * 0.5f + 0.5f;
                     const auto outside = std::max(
                         std::max(-godRays.mSunPosition.x, godRays.mSunPosition.x - 1.0f),
                         std::max(-godRays.mSunPosition.y, godRays.mSunPosition.y - 1.0f));
-                    godRays.mStrength = sGodRayStrength * directLight
+                    godRays.mStrength = config.mGraphics.mGodRays * frameLighting.mDirectLight
                         * (1.0f - glm::smoothstep(0.0f, 0.4f, outside));
                 }
                 // Ambient occlusion: darker where things meet (objects on the
                 // ground, corners); none in the map view from above
                 effects.mAmbientOcclusion.mProjection = camera.GetProjectionMatrix();
                 effects.mAmbientOcclusion.mStrength =
-                    gameRunner.mGameState.GetOverheadView() ? 0.0f : sAmbientOcclusionStrength;
-                effects.mGrade = Celestial::GradeFor(sunWorld, sunY, dayAmount);
+                    gameRunner.mGameState.GetOverheadView() ? 0.0f : config.mGraphics.mAmbientOcclusion;
+                if (config.mGraphics.mColorGrading)
+                {
+                    effects.mGrade = Celestial::GradeFor(
+                        world, frameLighting.mSunHeight, frameLighting.mDayAmount);
+                }
                 gpuTimers.End(Graphics::GpuTimers::Scene);
                 gpuTimers.Begin(Graphics::GpuTimers::Post);
                 postProcess.EndScene(effects, zoneViewportScreen);

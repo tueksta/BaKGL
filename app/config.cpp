@@ -38,6 +38,10 @@ Graphics LoadGraphics(const nlohmann::json& config)
         graphics.mDebugDisableFades = c.value("DebugDisableFades", false);
         graphics.mDebugRenderEncounters = c.value("DebugRenderEncounters", false);
         graphics.mDrawDistance = c.value("DrawDistance", 128000);
+        graphics.mClouds = c.value("Clouds", true);
+        graphics.mGodRays = c.value("GodRays", 3.0f);
+        graphics.mAmbientOcclusion = c.value("AmbientOcclusion", 0.8f);
+        graphics.mColorGrading = c.value("ColorGrading", true);
     }
     return graphics;
 }
