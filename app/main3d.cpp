@@ -813,14 +813,30 @@ int main(int argc, char** argv)
             auto sixHours = 7200.0;
             auto beginDay = bakTimeOfDay - sixHours;
             bool isNight = bakTimeOfDay < 7200 || bakTimeOfDay > 36000;
-            // The sun crosses the sky from east to west in a real arc: low at
-            // sunrise and sunset, 60 degrees high at noon. (It used to stay at
-            // 14 to 20 degrees most of the day, so every slope got grazing
-            // light and long, jagged shadows.)
+            // The sun crosses the sky in a real arc, like in spring: it rises
+            // due east, stands in the south at noon (as high as 90 degrees
+            // minus the world's sun tilt) and sets due west. The arc is a
+            // circle tilted towards the south (+z) by that angle.
+            const auto& sunWorld = Celestial::ForZone(gameRunner.mZoneData
+                ? gameRunner.mZoneData->mZoneLabel.GetZoneNumber() : 1u);
             const auto sunArc = beginDay * (twoPi / (28800 * 2));
-            const auto elevation = std::max(
-                std::sin(sunArc) * glm::radians(60.0),
-                glm::radians(10.0));
+            const auto sunTilt = static_cast<double>(sunWorld.mSunTilt);
+            // Towards the sun, true position (below the horizon at night)
+            const auto trueSun = glm::vec3{
+                std::cos(sunArc),
+                std::sin(sunArc) * std::cos(sunTilt),
+                std::sin(sunArc) * std::sin(sunTilt)};
+            // For the lighting the sun stays at least 10 degrees high, so
+            // slopes never get grazing light with long, jagged shadows
+            auto lightSun = trueSun;
+            constexpr auto sMinLightHeight = 0.17365f; // sin 10 degrees
+            if (lightSun.y < sMinLightHeight)
+            {
+                auto flat = glm::vec2{lightSun.x, lightSun.z};
+                flat = glm::length(flat) > 1e-4f ? glm::normalize(flat) : glm::vec2{1, 0};
+                const auto across = std::sqrt(1.0f - sMinLightHeight * sMinLightHeight);
+                lightSun = glm::vec3{flat.x * across, sMinLightHeight, flat.y * across};
+            }
             // Day and night blend smoothly with the sun's true height
             // (sine of its elevation, below 0 under the horizon) instead of
             // switching at 6:00 and 20:00:
@@ -829,8 +845,7 @@ int main(int argc, char** argv)
             //    while the sun is up, and crossfades to moonlight while the
             //    sun sinks to about 12 degrees below the horizon
             const auto sunHeight = static_cast<float>(std::sin(sunArc));
-            const auto sunY = static_cast<float>(
-                std::sin(std::sin(sunArc) * glm::radians(60.0)));
+            const auto sunY = trueSun.y;
             const auto directLight = glm::smoothstep(-0.02f, 0.12f, sunY);
             const auto dayAmount = glm::smoothstep(-0.2f, 0.0f, sunY);
             const auto nightAmount = 1.0f - dayAmount;
@@ -841,10 +856,7 @@ int main(int argc, char** argv)
             // there is no direct light, the direction no longer matters.)
             light.mDirection = sunY < -0.05f
                 ? glm::vec3{-std::cos(sunArc), .1, 0}
-                : glm::vec3{
-                    -std::cos(sunArc) * std::cos(elevation),
-                    -std::sin(elevation),
-                    0};
+                : -lightSun;
             // Daylight level (scales the sky, fog and direct light)
             float ambient = std::max(sunHeight, sTwilight) * dayAmount;
 
@@ -855,13 +867,8 @@ int main(int argc, char** argv)
                     * std::fmod(bakTimeOfDay - 36000.0 + 43200.0, 43200.0) / 14400.0
                 : std::numbers::pi * beginDay / 28800.0);
 
-            // Sun position for the sky, with its true height (it may be below
-            // the horizon), pointing towards the sun. Rises in the east (+x).
-            const auto skyElevation = std::sin(sunArc) * glm::radians(60.0);
-            skySunDirection = glm::vec3{
-                std::cos(sunArc) * std::cos(skyElevation),
-                std::sin(skyElevation),
-                0};
+            // Sun position for the sky, with its true height
+            skySunDirection = trueSun;
 
             // This world's sky: Midkemia, or Timirianya (zone 9)
             const auto zoneNumber = gameRunner.mZoneData

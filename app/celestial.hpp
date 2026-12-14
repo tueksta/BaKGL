@@ -54,6 +54,9 @@ struct World
     // Clouds: average cover (0 clear, 1 nearly overcast), how much it changes
     // from day to day, size (1 = normal) and the wind (+x = east; 1 = a
     // gentle breeze)
+    // How far the sun's path leans south (radians): noon height is 90
+    // degrees minus this
+    float mSunTilt{0.785f};
     float mCloudCover{0.0f};
     float mCloudVariation{0.0f};
     float mCloudSize{1.0f};
@@ -87,6 +90,8 @@ inline const World& Midkemia()
         .mAmbientScale = 1.0f,
         .mHeatShimmer = 0.0f,
         .mUsePaletteTint = true,
+        // Spring: 45 degrees high at noon, in the south
+        .mSunTilt = glm::radians(45.0f),
         .mCloudCover = 0.4f,
         .mCloudVariation = 0.3f,
         .mCloudSize = 1.0f,
@@ -131,6 +136,8 @@ inline const World& Timirianya()
         .mAmbientScale = 0.8f,
         .mHeatShimmer = 1.0f,
         .mUsePaletteTint = false,
+        // Hot world: the sun stands higher, 70 degrees at noon
+        .mSunTilt = glm::radians(20.0f),
         // Fewer clouds under the hot sun (tune against the chapter 8 painting)
         .mCloudCover = 0.3f,
         .mCloudVariation = 0.2f,
