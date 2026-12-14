@@ -589,6 +589,21 @@ Graphics::MeshObject ZoneItemToMeshObject(
                 TextureBlend(0.0);
             }
 
+            // A face that asks for a texture the zone does not have: draw
+            // it in its colour. (It used to sample an empty layer of a
+            // 256 layer texture array and vanish; with only as many layers
+            // as textures it would get the last texture, e.g. an orange
+            // field on a mountain.)
+            if (textureBlends.back() > 0.0f && textureIndex >= store.GetTextures().size())
+            {
+                logger.Debug() << "Object " << item.GetName() << " face " << index
+                    << " asks for texture " << textureIndex << " of "
+                    << store.GetTextures().size() << ", drawn in its colour\n";
+                textureBlends.resize(textureBlends.size() - 3);
+                TextureBlend(0.0);
+                textureIndex = 0;
+            }
+
             if (colorIndex < store.GetTextures().size())
             {
                 u = static_cast<float>(store.GetTexture(textureIndex).GetWidth() - 1) 
