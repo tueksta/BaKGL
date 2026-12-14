@@ -576,6 +576,9 @@ Graphics::MeshObject ZoneItemToMeshObject(
             {
                 textureIndex += store.GetTerrainOffset(BAK::Terrain::Ground);
                 TextureBlend(1.0);
+                // (to find objects that get a ground texture by this flag)
+                logger.Info() << "Object " << item.GetName() << " face " << index
+                    << " gets terrain texture " << +colorIndex << " (palette c1)\n";
             }
             else if (paletteIndex == texturePalette0
                 || paletteIndex == texturePalette1
@@ -596,7 +599,7 @@ Graphics::MeshObject ZoneItemToMeshObject(
             // field on a mountain.)
             if (textureBlends.back() > 0.0f && textureIndex >= store.GetTextures().size())
             {
-                logger.Debug() << "Object " << item.GetName() << " face " << index
+                logger.Info() << "Object " << item.GetName() << " face " << index
                     << " asks for texture " << textureIndex << " of "
                     << store.GetTextures().size() << ", drawn in its colour\n";
                 textureBlends.resize(textureBlends.size() - 3);
