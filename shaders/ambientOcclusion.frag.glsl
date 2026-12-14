@@ -82,13 +82,14 @@ void main()
         vec4 clip = projection * vec4(samplePoint, 1.0);
         vec2 at = clip.xy / clip.w * 0.5 + 0.5;
         if (at.x < 0.0 || at.x > 1.0 || at.y < 0.0 || at.y > 1.0) continue;
-        float sceneZ = ViewPosition(at).z;
-        // Hidden if the scene is in front of the point, but only by
-        // something close (not a far mountain in front of a near tree)
-        float range = smoothstep(0.0, 1.0, radius / max(abs(position.z - sceneZ), 1e-4));
-        // (the bias grows with distance: depth gets coarser far away)
-        float bias = 0.03 * radius + 0.004 * viewDistance;
-        occlusion += (sceneZ >= samplePoint.z + bias ? 1.0 : 0.0) * range;
+        // The scene point seen there occludes if it rises above this
+        // surface (towards its normal) and is close by. Points on the same
+        // flat surface never occlude, however coarse the depth far away.
+        vec3 toOccluder = ViewPosition(at) - position;
+        float dist = length(toOccluder);
+        float rise = dot(toOccluder, normal) / max(dist, 1e-4);
+        float near = 1.0 - smoothstep(radius, radius * 2.0, dist);
+        occlusion += smoothstep(0.15, 0.6, rise) * near;
     }
     float ao = 1.0 - occlusion / float(sSamples);
     // Surfaces seen almost edge on: their depth is too coarse to judge
