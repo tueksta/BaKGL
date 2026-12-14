@@ -68,4 +68,5 @@ endforeach()
 
 install(TARGETS main3d image_extractor extractor)
 
-
+# export_sounds renders MIDI with ADLMIDI directly
+target_include_directories(export_sounds PRIVATE ${audiocodecs_SOURCE_DIR}/libADLMIDI/include)
