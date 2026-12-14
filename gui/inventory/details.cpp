@@ -152,10 +152,13 @@ void Details::AddItem(const BAK::InventoryItem& item, BAK::GameState& gameState)
             ss << "Repairable";
         }
 
+        // Always set: it is always shown, and otherwise kept the text of
+        // the item looked at before (e.g. "Repairable" on rations)
+        Logging::LogDebug(__FUNCTION__) << " Status: " << ss.str();
+        mStatusText.SetText(mFont, ss.str(), true, true);
+
         if (HasMoreInfo(item))
         {
-            Logging::LogDebug(__FUNCTION__) << " Status: " << ss.str();
-            mStatusText.SetText(mFont, ss.str(), true, true);
             mHasMoreInfo = true;
 
             mMoreInfoDescription = MakeMoreInfo(item);
@@ -184,6 +187,14 @@ bool Details::HasMoreInfo(const BAK::InventoryItem& item)
         || item.IsItemType(BAK::ItemType::WeaponOil)
         || (item.IsSkillModifier() && item.IsEquipped())
         || isQuarrel;
+}
+
+void Details::ToggleMoreInfo()
+{
+    if (mHasMoreInfo)
+    {
+        ShowMoreInfo();
+    }
 }
 
 void Details::ShowMoreInfo()

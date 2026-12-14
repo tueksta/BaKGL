@@ -13,6 +13,12 @@
 
 #include <iostream>
 
+#include <cctype>
+#include <string>
+#include <optional>
+#include <utility>
+#include <variant>
+
 namespace Gui {
 
 MainView::MainView(
@@ -56,6 +62,13 @@ MainView::MainView(
         "",
         []{}
     },
+    mLoadBookmarkPopup{
+        glm::vec2{60, 35},
+        glm::vec2{200, 55},
+        mGameFont,
+        "Restore the bookmark?\n\nClick: yes   Right click: no",
+        []{}
+    },
     mLogger{Logging::LogState::GetLogger("Gui::MainView")}
 {
     const auto& snippet = BAK::DialogStore::Get().GetSnippet(
@@ -66,6 +79,16 @@ MainView::MainView(
     mBookmarkPopup.SetDimensions(popup->mDims);
     mBookmarkPopup.SetText(snippet.GetText(), true);
     mBookmarkPopup.SetInactive();
+    mLoadBookmarkPopup.SetPosition(popup->mPos);
+    mLoadBookmarkPopup.SetDimensions(popup->mDims);
+    // Same wording and look as the original's save question
+    {
+        auto text = std::string{snippet.GetText()};
+        if (const auto pos = text.find("save"); pos != std::string::npos)
+            text.replace(pos, 4, "restore");
+        mLoadBookmarkPopup.SetText(text, true);
+    }
+    mLoadBookmarkPopup.SetInactive();
 
     mButtons.reserve(mLayout.GetSize());
     mMapButtons.reserve(mMapLayout.GetSize());
@@ -186,6 +209,20 @@ void MainView::HandleButton(unsigned buttonIndex)
 {
     switch (buttonIndex)
     {
+    // Movement arrows only record that they are held down;
+    // the main loop moves the party every frame while the mouse stays pressed.
+    case sTurnLeft:
+        mHeldNavigation = NavigationButton::TurnLeft;
+        break;
+    case sBackward:
+        mHeldNavigation = NavigationButton::Backward;
+        break;
+    case sForward:
+        mHeldNavigation = NavigationButton::Forward;
+        break;
+    case sTurnRight:
+        mHeldNavigation = NavigationButton::TurnRight;
+        break;
     case sCast:
         HandleCast();
         break;
@@ -262,8 +299,38 @@ void MainView::SetInMapView(bool inMapView)
     }
 }
 
+NavigationButton MainView::GetHeldNavigationButton() const
+{
+    return mHeldNavigation;
+}
+
+void MainView::ClearHeldNavigationButton()
+{
+    mHeldNavigation = NavigationButton::None;
+}
+
 bool MainView::OnMouseEvent(const MouseEvent& event)
 {
+    if (std::holds_alternative<LeftMouseRelease>(event))
+    {
+        mHeldNavigation = NavigationButton::None;
+    }
+
+    if (mShowingLoadBookmarkDialog)
+    {
+        if (std::holds_alternative<LeftMousePress>(event)
+            || std::holds_alternative<RightMousePress>(event))
+        {
+            mShowingLoadBookmarkDialog = false;
+            AddChildren();
+            if (std::holds_alternative<LeftMousePress>(event))
+            {
+                mGuiManager.LoadBookmark();
+            }
+        }
+        return true;
+    }
+
     if (mShowingBookmarkDialog)
     {
         if (std::holds_alternative<LeftMousePress>(event))
@@ -287,6 +354,23 @@ bool MainView::OnMouseEvent(const MouseEvent& event)
         return true;
     }
 
+    // In the map view, clicking the compass switches between a north-up
+    // map and one that turns with the party
+    const auto OnCompass = [this](glm::vec2 click)
+    {
+        const auto topLeft = mCompass.GetTopLeft();
+        const auto bottomRight = topLeft + mCompass.GetDimensions();
+        return click.x >= topLeft.x && click.x < bottomRight.x
+            && click.y >= topLeft.y && click.y < bottomRight.y;
+    };
+    if (mIsInMapView
+        && std::holds_alternative<LeftMousePress>(event)
+        && OnCompass(std::get<LeftMousePress>(event).mValue))
+    {
+        mGuiManager.GetCameraManager().ToggleNonRotatingMap();
+        return true;
+    }
+
     const bool handled = Widget::OnMouseEvent(event);
 
     if (mNeedRefresh)
@@ -304,6 +388,7 @@ void MainView::UpdatePartyMembers(const BAK::GameState& gameState)
 
     mCharacters.clear();
     mCharacters.reserve(3);
+    mCharacterIndices.clear();
     if (!gameState.IsGameLoaded())
     {
         return;
@@ -330,6 +415,7 @@ void MainView::UpdatePartyMembers(const BAK::GameState& gameState)
             }
         );
         
+        mCharacterIndices.emplace_back(person);
         person = party.NextActiveCharacter(person);
     } while (person != BAK::ActiveCharIndex{0});
 
@@ -360,6 +446,88 @@ void MainView::UpdatePartyMembers(const BAK::GameState& gameState)
     }
 
     AddChildren();
+}
+
+bool MainView::OnKeyEvent(const KeyEvent& event)
+{
+    if (mShowingBookmarkDialog || mShowingLoadBookmarkDialog)
+    {
+        return Widget::OnKeyEvent(event);
+    }
+
+    if (const auto* key = std::get_if<KeyPress>(&event))
+    {
+        if (key->mValue == sKeyF5 && mCanSaveBookmark)
+        {
+            // F5: save the bookmark (asks first, like the button), also in
+            // the map view, where the bookmark button is Zoom In
+            mShowingBookmarkDialog = true;
+            AddChildren();
+            return true;
+        }
+        if (key->mValue == sKeyF9 && mCanSaveBookmark)
+        {
+            // F9: restore the bookmark, after a confirmation
+            mShowingLoadBookmarkDialog = true;
+            AddChildren();
+            return true;
+        }
+        return Widget::OnKeyEvent(event);
+    }
+
+    const auto* character = std::get_if<Character>(&event);
+    if (!character)
+    {
+        return Widget::OnKeyEvent(event);
+    }
+
+    const auto c = static_cast<unsigned char>(character->mValue);
+    if (const auto member = PartyMemberKey(c))
+    {
+        if (member->first < mCharacterIndices.size())
+        {
+            const auto index = mCharacterIndices[member->first];
+            if (member->second) ShowPortrait(index);
+            else ShowInventory(index);
+        }
+        return true;
+    }
+
+    switch (std::tolower(c))
+    {
+    case 'i': // inventory, same as 1
+        if (!mCharacterIndices.empty()) ShowInventory(mCharacterIndices[0]);
+        return true;
+    case 'r': // follow road
+        if (mFollowRoadButtonVisible) HandleButton(sFollowRoad);
+        return true;
+    case 't': // encamp
+        HandleButton(sCamp);
+        return true;
+    case 'm': // overhead map, or back to the travel view from it
+        if (mIsInMapView) HandleExit();
+        else HandleMapView();
+        return true;
+    case 'f': // full map, from the overhead map
+        if (mIsInMapView) HandleMapView();
+        return true;
+    case 'c': // cast
+        if (!mIsInMapView) HandleCast();
+        return true;
+    case 'b': // bookmark
+        if (!mIsInMapView && mCanSaveBookmark)
+        {
+            HandleBookmark();
+            AddChildren();
+        }
+        return true;
+    case 'o': // options
+        if (!mIsInMapView) HandleExit();
+        return true;
+    default:
+        break;
+    }
+    return Widget::OnKeyEvent(event);
 }
 
 void MainView::ShowPortrait(BAK::ActiveCharIndex character)
@@ -421,6 +589,10 @@ void MainView::AddChildren()
         AddChildBack(&character);
     }
 
+    if (mShowingLoadBookmarkDialog)
+    {
+        AddChildBack(&mLoadBookmarkPopup);
+    }
     if (mShowingBookmarkDialog)
     {
         AddChildBack(&mBookmarkPopup);

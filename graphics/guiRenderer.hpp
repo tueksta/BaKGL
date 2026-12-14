@@ -22,6 +22,8 @@ public:
         const ShaderProgramHandle& shader);
     
     void CalculateMatrices();
+    // Sets what stays the same for the whole GUI pass
+    void BeginFrame();
     void UpdateModelViewMatrix(const glm::mat4& modelMatrix);
 
     void ScissorRegion(glm::vec2 topLeft, glm::vec2 dimensions);
@@ -31,12 +33,14 @@ public:
     float mWidth;
     float mHeight;
     float mScale;
+    float mPixelRatio{1.0f};
 
     glm::mat4 mScaleMatrix;
     glm::mat4 mViewMatrix;
     glm::mat4 mModelMatrix;
 
     glm::mat4 mMVP;
+    glm::mat4 mViewScale{1.0f};
 
     GLuint mMvpMatrixId;
     GLuint mModelMatrixId;
@@ -60,11 +64,15 @@ public:
     void RenderGui(
         Graphics::IGuiElement* element);
 
+    void SetPixelRatio(float pixelRatio);
+
 //private:
     void RenderGuiImpl(
         glm::vec2 translate,
         Graphics::IGuiElement* element);
     
+    static bool IsVisible(const DrawInfo& di, const PositionInfo& pi);
+
     void Draw(
         const glm::mat4& modelMatrix,
         ColorMode colorMode,
@@ -76,6 +84,7 @@ public:
     SpriteManager& mSpriteManager;
 
     glm::vec3 mDimensions;
+    float mPixelRatio{1.0f};
     GuiCamera mCamera;
 
     // These are straight from the shader...
@@ -83,6 +92,11 @@ public:
     GLuint mColorModeId;
 
     unsigned mRenderCalls;
+    unsigned mDrawCalls{0};
+
+    // Last values sent to the shader, so unchanged ones are not sent again
+    int mLastColorMode{-1};
+    glm::vec4 mLastBlockColor{-1.0f};
 
     const Logging::Logger& mLogger;
 };

@@ -6,9 +6,12 @@
 
 #include <glm/gtc/type_ptr.hpp>
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <regex>
+#include <sstream>
 
 namespace {
 static const std::vector<std::filesystem::path> sSearchPaths{
@@ -44,8 +47,13 @@ ShaderProgramHandle::ShaderProgramHandle(GLuint handle)
 
 ShaderProgramHandle& ShaderProgramHandle::operator=(ShaderProgramHandle&& other) noexcept
 {
-    mHandle = other.mHandle;
-    other.mHandle = 0;
+    if (this != &other)
+    {
+        // The program this handle had is no longer used
+        glDeleteProgram(mHandle);
+        mHandle = other.mHandle;
+        other.mHandle = 0;
+    }
     return *this;
 }
 
@@ -187,25 +195,100 @@ GLuint ShaderProgram::CompileShader(const std::string& shader, GLenum shaderType
 
     GLint result = GL_FALSE;
     int infoLogLength = 0;
-    auto shaderFile = LoadFileContents(shader);
-    char const* shaderSrc = shaderFile.c_str();
+    const auto source = LoadSource(shader);
+    char const* shaderSrc = source.mText.c_str();
     glShaderSource(shaderId, 1, &shaderSrc, nullptr);
     glCompileShader(shaderId);
 
     glGetShaderiv(shaderId, GL_COMPILE_STATUS, &result);
     glGetShaderiv(shaderId, GL_INFO_LOG_LENGTH, &infoLogLength);
 
-    if (infoLogLength > 0 || result == GL_FALSE)
+    if (infoLogLength > 1 || result == GL_FALSE)
     {
         std::vector<char> shaderErrorMessage(infoLogLength + 1);
         glGetShaderInfoLog(shaderId, infoLogLength, NULL, &shaderErrorMessage[0]);
-        mLogger.Error() << ShaderTypeToString(shaderType) << "Error: " 
-            << &shaderErrorMessage[0] << std::endl;
-        throw std::runtime_error("Could not compile shader");
+        // Errors name the file by number (the "0:" in "ERROR: 0:12")
+        auto files = std::stringstream{};
+        files << "0 = " << shader;
+        for (std::size_t i = 0; i < source.mFiles.size(); ++i)
+            files << ", " << (i + 1) << " = " << source.mFiles[i];
+        auto& log = result == GL_FALSE ? mLogger.Error() : mLogger.Warn();
+        log << ShaderTypeToString(shaderType) << " " << shader << " (files: "
+            << files.str() << "): " << &shaderErrorMessage[0] << std::endl;
+        if (result == GL_FALSE)
+        {
+            glDeleteShader(shaderId);
+            throw std::runtime_error("Could not compile shader " + shader);
+        }
     }
 
     return shaderId;
+}
 
+ShaderProgram::Source ShaderProgram::LoadSource(const std::string& path)
+{
+    auto source = Source{};
+    AppendExpanded(path, "", source, 0);
+    return source;
+}
+
+void ShaderProgram::AppendExpanded(
+    const std::string& path,
+    const std::string& directory,
+    Source& source,
+    int depth)
+{
+    static constexpr int sMaxIncludeDepth = 8;
+    if (depth > sMaxIncludeDepth)
+        throw std::runtime_error{"Shader includes nested too deeply at " + path};
+
+    // Included files are looked for next to the file that includes them
+    // first (compile_shaders passes full paths), then like any shader
+    auto resolved = std::string{};
+    auto text = std::string{};
+    const auto nextTo = std::filesystem::path{directory} / path;
+    if (!directory.empty() && std::filesystem::exists(nextTo))
+    {
+        text = LoadFileContents(nextTo.string(), &resolved);
+    }
+    else
+    {
+        text = LoadFileContents(path, &resolved);
+    }
+    const auto ownDirectory = resolved.empty()
+        ? std::string{}
+        : std::filesystem::path{resolved}.parent_path().string();
+    // This file's number in the #line directives
+    const auto fileNumber = depth == 0 ? 0 : source.mFiles.size();
+
+    static const auto includeLine = std::regex{R"re(^\s*#\s*include\s+"([^"]+)"\s*$)re"};
+    auto lines = std::istringstream{text};
+    auto line = std::string{};
+    unsigned lineNumber = 0;
+    while (std::getline(lines, line))
+    {
+        ++lineNumber;
+        auto match = std::smatch{};
+        if (!std::regex_match(line, match, includeLine))
+        {
+            source.mText += line;
+            source.mText += '\n';
+            continue;
+        }
+
+        const auto name = match[1].str();
+        const bool seen = std::find(source.mFiles.begin(), source.mFiles.end(), name)
+            != source.mFiles.end();
+        if (!seen)
+        {
+            source.mFiles.emplace_back(name);
+            source.mText += "#line 1 " + std::to_string(source.mFiles.size()) + "\n";
+            AppendExpanded(name, ownDirectory, source, depth + 1);
+        }
+        // Back in this file, on the line after the #include
+        source.mText += "#line " + std::to_string(lineNumber + 1)
+            + " " + std::to_string(fileNumber) + "\n";
+    }
 }
 
 std::optional<std::string> ShaderProgram::FindFile(const std::string& shaderPath)
@@ -220,9 +303,11 @@ std::optional<std::string> ShaderProgram::FindFile(const std::string& shaderPath
     return std::nullopt;
 }
 
-std::string ShaderProgram::LoadFileContents(const std::string& path)
+std::string ShaderProgram::LoadFileContents(const std::string& path, std::string* resolvedPath)
 {
     auto fullPath = FindFile(path);
+    if (resolvedPath)
+        *resolvedPath = fullPath.value_or("");
     if (!fullPath)
     {
         auto contents = Shaders::GetFile(path);

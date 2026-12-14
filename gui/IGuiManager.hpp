@@ -69,6 +69,8 @@ public:
     virtual void LoadGame(std::string, std::optional<BAK::Chapter>) = 0;
     virtual void SaveGame(const BAK::SaveFile&) = 0;
     virtual void SaveBookmark() = 0;
+    // Load the bookmark of the current save folder; false if there is none
+    virtual bool LoadBookmark() = 0;
     virtual void DoTeleport(BAK::Encounter::Teleport) = 0;
 
     virtual void SetCombatManager(BAK::ICombatManager&) = 0;

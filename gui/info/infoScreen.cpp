@@ -162,4 +162,15 @@ void InfoScreen::AddChildren()
         AddChildBack(&mSpellsButton);
     }
 }
+
+bool InfoScreen::OnKeyEvent(const KeyEvent& event)
+{
+    if (IsEscape(event))
+    {
+        mExitButton.Press();
+        return true;
+    }
+    return Widget::OnKeyEvent(event);
+}
+
 }

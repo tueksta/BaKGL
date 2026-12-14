@@ -11,6 +11,8 @@ target_link_libraries(compile_shaders
     graphics
     )
 
+# Checked at build time by compiling and linking each program:
+# <name>.vert.glsl with <name>.frag.glsl
 list(APPEND SHADERS
     directional
     instance
@@ -19,7 +21,20 @@ list(APPEND SHADERS
     pick.sprite
     sprite
     shadowMap
+    sky
+    model
+    shadowModel
 )
+# Full screen passes: fullscreen.vert.glsl with <name>.frag.glsl
+list(APPEND FULLSCREEN_SHADERS
+    godRays
+    cloudShadow
+    ambientOcclusion
+    composite
+    copy
+)
+# (*.glsl files without .vert or .frag are shared code, pulled in with
+# #include "name.glsl")
 
 if(DEFINED ENV{DONT_COMPILE_SHADERS})
 else()
@@ -27,6 +42,12 @@ else()
         add_custom_target(
             compileShader${SHADER} ALL COMMAND 
             ${CMAKE_COMMAND} -E env ${LSAN_OPTS} ${CMAKE_BINARY_DIR}/compile_shaders ${CMAKE_CURRENT_SOURCE_DIR}/${SHADER}.vert.glsl ${CMAKE_CURRENT_SOURCE_DIR}/${SHADER}.frag.glsl
+            DEPENDS compile_shaders)
+    endforeach()
+    foreach (SHADER IN LISTS FULLSCREEN_SHADERS)
+        add_custom_target(
+            compileShader${SHADER} ALL COMMAND
+            ${CMAKE_COMMAND} -E env ${LSAN_OPTS} ${CMAKE_BINARY_DIR}/compile_shaders ${CMAKE_CURRENT_SOURCE_DIR}/fullscreen.vert.glsl ${CMAKE_CURRENT_SOURCE_DIR}/${SHADER}.frag.glsl
             DEPENDS compile_shaders)
     endforeach()
 endif()

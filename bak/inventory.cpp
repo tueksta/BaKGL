@@ -165,6 +165,12 @@ unsigned Inventory::CalculateModifiers(SkillType skill) const
     return mods;
 }
 
+void Inventory::UnequipAll()
+{
+    for (auto& item : mItems)
+        item.SetEquipped(false);
+}
+
 void Inventory::CopyFrom(Inventory& other)
 {
     for (const auto& item : other.GetItems())
@@ -206,7 +212,10 @@ std::size_t Inventory::CanAddCharacter(const InventoryItem& item) const
     // This is an annoying hack because the game gives characters inventory
     // size of 24, rather than 20 + 8 (items + equipped)
     const auto currentQuantity = GetSpaceUsed() + 4;
-    const auto fits = (currentQuantity + item.GetObject().mImageSize) <= mCapacity;
+    // Room by size, and the items must also fit the inventory screen's
+    // grid (a sword needs two cells side by side)
+    const auto fits = (currentQuantity + item.GetObject().mImageSize) <= mCapacity
+        && FitsInGrid(&item, sCharacterGrid);
     return CanAdd(fits, item);
 }
 
@@ -214,6 +223,30 @@ std::size_t Inventory::CanAddContainer(const InventoryItem& item) const
 {
     const auto fits = GetNumberItems() < mCapacity;
     return CanAdd(fits, item);
+}
+
+std::size_t Inventory::CanAddContainerGrid(const InventoryItem& item) const
+{
+    const auto fits = GetNumberItems() < mCapacity
+        && FitsInGrid(&item, sContainerGrid);
+    return CanAdd(fits, item);
+}
+
+bool Inventory::FitsInGrid(const InventoryItem* extra, GridCell gridSize) const
+{
+    // Laid out like the inventory screens: biggest first, each in the first
+    // place it fits (equipped items have their own slots, not in the grid)
+    auto items = std::vector<const InventoryItem*>{};
+    for (const auto& item : mItems)
+        if (!item.IsEquipped()) items.emplace_back(&item);
+    if (extra) items.emplace_back(extra);
+    std::stable_sort(items.begin(), items.end(), [](const auto* l, const auto* r){
+        return LargerItemFirst(*l, *r); });
+
+    auto grid = InventoryGrid{gridSize};
+    for (const auto* item : items)
+        if (!grid.Place(GetItemCells(*item))) return false;
+    return true;
 }
 
 std::size_t Inventory::CanAdd(bool fits, const InventoryItem& item) const

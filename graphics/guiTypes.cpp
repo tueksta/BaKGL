@@ -12,6 +12,7 @@ std::ostream& operator<<(std::ostream& os, const ColorMode& dm)
     case ColorMode::SolidColor: return os << "SolidColor";
     case ColorMode::TintColor:  return os << "TintColor";
     case ColorMode::ReplaceColor:  return os << "ReplaceColor";
+    case ColorMode::MultiplyColor:  return os << "MultiplyColor";
     default:  return os << "Unknown";
     }
 }

@@ -1,10 +1,18 @@
 #pragma once
 
+#include <array>
+#include <cstring>
+#include <vector>
+
 #include "graphics/meshObject.hpp"
+#include "graphics/modelOverrides.hpp"
 #include "graphics/opengl.hpp"
 #include "graphics/framebuffer.hpp"
+#include "graphics/frustum.hpp"
+#include "graphics/spatialGrid.hpp"
 #include "graphics/renderData.hpp"
 #include "graphics/shaderProgram.hpp"
+#include "graphics/skyRenderer.hpp"
 
 #include "bak/types.hpp"
 
@@ -31,6 +39,14 @@ struct Light
     glm::vec3 mSpecularColor;
     float mFogStrength;
     glm::vec3 mFogColor;
+    // Heat shimmer on distant geometry, 0 = none; time in seconds drives it
+    float mHeatShimmer{0.0f};
+    float mTime{0.0f};
+    // The clouds, and how strongly their shadows dim the land, 0 = none
+    CloudLayer mClouds{};
+    float mCloudShadow{0.0f};
+    // Snow on the 3D models' upward surfaces (winter zones), 0 to 1
+    float mSnow{0.0f};
 };
 
 struct PickShaderUniforms
@@ -59,6 +75,70 @@ struct WorldShaderUniforms
     GLuint mV;
     GLuint mUseInstanceColor;
     GLuint mInstanceColor;
+    GLuint mHeatShimmer;
+    GLuint mTime;
+    GLuint mDomeCentre;
+    GLuint mDomeRadii;
+    GLuint mCloudShadow;
+    GLuint mCloudShadowMap;
+    GLuint mCloudShadowOrigin;
+    GLuint mCloudShadowSize;
+
+    static WorldShaderUniforms For(const ShaderProgramHandle& shader)
+    {
+        const auto U = [&](const char* name){ return shader.GetUniformLocation(name); };
+        return WorldShaderUniforms{
+            .mTexture0 = U("texture0"),
+            .mShadowMap = U("shadowMap"),
+            .mFogStrength = U("fogStrength"),
+            .mFogColor = U("fogColor"),
+            .mLightDirection = U("light.mDirection"),
+            .mLightAmbientColor = U("light.mAmbientColor"),
+            .mLightDiffuseColor = U("light.mDiffuseColor"),
+            .mLightSpecularColor = U("light.mSpecularColor"),
+            .mLightSpaceMatrix = U("lightSpaceMatrix"),
+            .mCameraPosition_worldspace = U("cameraPosition_worldspace"),
+            .mMVP = U("MVP"),
+            .mM = U("M"),
+            .mV = U("V"),
+            .mUseInstanceColor = U("useInstanceColor"),
+            .mInstanceColor = U("instanceColor"),
+            .mHeatShimmer = U("heatShimmer"),
+            .mTime = U("time"),
+            .mDomeCentre = U("domeCentre"),
+            .mDomeRadii = U("domeRadii"),
+            .mCloudShadow = U("cloudShadow"),
+            .mCloudShadowMap = U("cloudShadowMap"),
+            .mCloudShadowOrigin = U("cloudShadowOrigin"),
+            .mCloudShadowSize = U("cloudShadowSize")};
+    }
+};
+
+// Extra uniforms of the 3D model shaders (model.*.glsl, shadowModel.*.glsl)
+struct ModelShaderUniforms
+{
+    GLuint mVP;
+    GLuint mLightSpaceMatrix;
+    GLuint mModelTexture;
+    GLuint mUseTexture;
+    GLuint mBaseColor;
+    GLuint mBaseAlpha;
+    GLuint mAlphaCutoff;
+    GLuint mSnow;
+
+    static ModelShaderUniforms For(const ShaderProgramHandle& shader)
+    {
+        const auto U = [&](const char* name){ return shader.GetUniformLocation(name); };
+        return ModelShaderUniforms{
+            .mVP = U("VP"),
+            .mLightSpaceMatrix = U("lightSpaceMatrix"),
+            .mModelTexture = U("modelTexture"),
+            .mUseTexture = U("useTexture"),
+            .mBaseColor = U("baseColor"),
+            .mBaseAlpha = U("baseAlpha"),
+            .mAlphaCutoff = U("alphaCutoff"),
+            .mSnow = U("snow")};
+    }
 };
 
 struct Text3DShaderUniforms
@@ -79,9 +159,84 @@ struct DepthMapShaderUniforms
     GLuint mM;
 };
 
+// Objects drawn and skipped per pass, for the frame timings window
+struct DrawStats
+{
+    unsigned mDrawn{0};
+    unsigned mCulled{0};
+};
+
 class Renderer
 {
     static constexpr auto sClickDistance = 16000;
+
+    // The heat shimmer moves vertices a little in clip space, and sprites
+    // turn towards the camera: cull against a slightly wider view so
+    // nothing at the screen edge pops
+    static constexpr float sCullMargin = 0.97f;
+
+    template <typename Item>
+    static const RenderData& RenderDataFor(const RenderData& fallback, const Item& item)
+    {
+        if constexpr (requires { item.GetRenderData(); })
+            return *item.GetRenderData();
+        else
+            return fallback;
+    }
+
+    // True if the item can be seen through the frustum
+    template <typename Item>
+    static bool InFrustum(const Frustum& frustum, const RenderData& renderData, const Item& item)
+    {
+        const auto& model = item.GetModelMatrix();
+        const auto offset = item.GetObject().first;
+        const auto radius = WorldRadius(
+            model,
+            RenderDataFor(renderData, item).GetObjectRadius(offset));
+        return frustum.IntersectsSphere(glm::vec3{model[3]}, radius);
+    }
+
+    static Frustum CullFrustum(const glm::mat4& viewProjection)
+    {
+        const auto widen = glm::mat4{
+            glm::vec4{sCullMargin, 0, 0, 0},
+            glm::vec4{0, sCullMargin, 0, 0},
+            glm::vec4{0, 0, 1, 0},
+            glm::vec4{0, 0, 0, 1}};
+        return Frustum::FromMatrix(widen * viewProjection);
+    }
+
+    static float DistanceSquared(const glm::vec3& a, const glm::vec3& b)
+    {
+        const auto d = a - b;
+        return glm::dot(d, d);
+    }
+
+    // Calls fn for every item that may be in view. With a grid built for
+    // these items only the ones in visible cells are visited, otherwise all.
+    // Items in cells out of view count as culled.
+    template <typename Items, typename Fn>
+    void ForEachCandidate(
+        const Items& items,
+        const RenderData& renderData,
+        const SpatialGrid* grid,
+        const Frustum& frustum,
+        DrawStats& stats,
+        Fn&& fn)
+    {
+        if (grid && grid->IsBuiltFor(items.size(), renderData))
+        {
+            grid->Query(frustum, mCandidates);
+            stats.mCulled += static_cast<unsigned>(items.size() - mCandidates.size());
+            for (const auto index : mCandidates)
+                fn(items[index]);
+        }
+        else
+        {
+            for (const auto& item : items)
+                fn(item);
+        }
+    }
 public:
     Renderer(
         float screenWidth,
@@ -97,46 +252,25 @@ public:
                 "directional.frag.glsl"};
             return shader.Compile();
         })},
-        mModelShaderUniforms{
-            mModelShader.GetUniformLocation("texture0"),
-            mModelShader.GetUniformLocation("shadowMap"),
-            mModelShader.GetUniformLocation("fogStrength"),
-            mModelShader.GetUniformLocation("fogColor"),
-            mModelShader.GetUniformLocation("light.mDirection"),
-            mModelShader.GetUniformLocation("light.mAmbientColor"),
-            mModelShader.GetUniformLocation("light.mDiffuseColor"),
-            mModelShader.GetUniformLocation("light.mSpecularColor"),
-            mModelShader.GetUniformLocation("lightSpaceMatrix"),
-            mModelShader.GetUniformLocation("cameraPosition_worldspace"),
-            mModelShader.GetUniformLocation("MVP"),
-            mModelShader.GetUniformLocation("M"),
-            mModelShader.GetUniformLocation("V"),
-            mModelShader.GetUniformLocation("useInstanceColor"),
-            mModelShader.GetUniformLocation("instanceColor")
-        },
+        mModelShaderUniforms{WorldShaderUniforms::For(mModelShader)},
         mSpriteShader{std::invoke([]{
             auto shader = ShaderProgram{
                 "sprite.vert.glsl",
                 "sprite.frag.glsl"};
             return shader.Compile();
         })},
-        mSpriteShaderUniforms{
-            mSpriteShader.GetUniformLocation("texture0"),
-            mSpriteShader.GetUniformLocation("shadowMap"),
-            mSpriteShader.GetUniformLocation("fogStrength"),
-            mSpriteShader.GetUniformLocation("fogColor"),
-            mSpriteShader.GetUniformLocation("light.mDirection"),
-            mSpriteShader.GetUniformLocation("light.mAmbientColor"),
-            mSpriteShader.GetUniformLocation("light.mDiffuseColor"),
-            mSpriteShader.GetUniformLocation("light.mSpecularColor"),
-            mSpriteShader.GetUniformLocation("lightSpaceMatrix"),
-            mSpriteShader.GetUniformLocation("cameraPosition_worldspace"),
-            mSpriteShader.GetUniformLocation("MVP"),
-            mSpriteShader.GetUniformLocation("M"),
-            mSpriteShader.GetUniformLocation("V"),
-            mSpriteShader.GetUniformLocation("useInstanceColor"),
-            mSpriteShader.GetUniformLocation("instanceColor")
-        },
+        mSpriteShaderUniforms{WorldShaderUniforms::For(mSpriteShader)},
+        mModel3DShader{std::invoke([]{
+            auto shader = ShaderProgram{"model.vert.glsl", "model.frag.glsl"};
+            return shader.Compile();
+        })},
+        mModel3DWorld{WorldShaderUniforms::For(mModel3DShader)},
+        mModel3DUniforms{ModelShaderUniforms::For(mModel3DShader)},
+        mShadowModel3DShader{std::invoke([]{
+            auto shader = ShaderProgram{"shadowModel.vert.glsl", "shadowModel.frag.glsl"};
+            return shader.Compile();
+        })},
+        mShadowModel3DUniforms{ModelShaderUniforms::For(mShadowModel3DShader)},
         mPickShader{std::invoke([]{
             auto shader = ShaderProgram{
                 "pick.vert.glsl",
@@ -175,14 +309,6 @@ public:
             mShadowMapShader.GetUniformLocation("lightSpaceMatrix"),
             mShadowMapShader.GetUniformLocation("M")
         },
-        mNormalShader{std::invoke([]{
-            auto shader = ShaderProgram{
-                "see_norm.vert.glsl",
-                "see_norm.geom.glsl",
-                "see_norm.frag.glsl"
-            };
-            return shader.Compile();
-        })},
         mText3DShader{std::invoke([]{
             auto shader = ShaderProgram{
                 "text3d.vert.glsl",
@@ -206,7 +332,8 @@ public:
         mDepthFB{},
         mDepthBuffer{GL_TEXTURE_2D},
         mScreenDims{screenWidth, screenHeight},
-        mZoneViewport{zoneViewport}
+        mZoneViewport{zoneViewport},
+        mSky{}
     {
         mPickTexture.MakePickBuffer(screenWidth, screenHeight);
         mPickDepth.MakeDepthBuffer(screenWidth, screenHeight);
@@ -215,7 +342,7 @@ public:
 
         mHoverPBO.Allocate<glm::vec4>(GL_DYNAMIC_READ);
 
-        mDepthBuffer.MakeDepthBuffer(
+        mDepthBuffer.MakeShadowDepthBuffer(
             mDepthMapDims.x,
             mDepthMapDims.y);
         mDepthFB.AttachDepthTexture(mDepthBuffer, true);
@@ -225,6 +352,28 @@ public:
         glCullFace(GL_FRONT);
     }
 
+    // Sky behind everything. Call after clearing, before the scene.
+    template <typename Camera>
+    void DrawSky(const Camera& camera, const SkyState& sky)
+    {
+        mSky.Draw(
+            camera.GetProjectionMatrix() * camera.GetViewMatrix(),
+            camera.GetNormalisedPosition(),
+            sky);
+    }
+
+    // Cloud shadows for this frame (see SkyRenderer::UpdateCloudShadows);
+    // before the scene
+    template <typename Camera>
+    void UpdateCloudShadows(const Light& light, const Camera& camera)
+    {
+        mSky.UpdateCloudShadows(
+            light.mDirection,
+            light.mClouds,
+            light.mCloudShadow,
+            camera.GetNormalisedPosition());
+    }
+
     template <typename Renderables, typename DynamicRenderables, typename Camera>
     void DrawForPicking(
         const RenderData& renderData,
@@ -232,12 +381,26 @@ public:
         const Renderables& sprites,
         const DynamicRenderables& dynamicRenderables,
         const Camera& camera,
-        bool cullFaces = false)
+        bool cullFaces = false,
+        const SpatialGrid* renderableGrid = nullptr,
+        const SpatialGrid* spriteGrid = nullptr)
     {
         renderData.Bind(GL_TEXTURE0);
 
         mPickFB.BindGL();
         glViewport(mZoneViewport.x, mZoneViewport.y, mZoneViewport.z, mZoneViewport.w);
+
+        // Only the pixels around the mouse are ever read back (hover and
+        // click), so only those are drawn: the rest of the pass is clipped
+        // away before any fragment work.
+        if (mPickPosition)
+        {
+            glEnable(GL_SCISSOR_TEST);
+            glScissor(
+                static_cast<GLint>(mPickPosition->x) - sPickRadius,
+                static_cast<GLint>(mScreenDims.y - mPickPosition->y) - sPickRadius,
+                2 * sPickRadius + 1, 2 * sPickRadius + 1);
+        }
 
         glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
@@ -248,24 +411,31 @@ public:
 
         shader->SetUniform(uniforms->mTexture0, 0);
 
-        const auto& viewMatrix = camera.GetViewMatrix();
-        glm::mat4 MVP;
+        const glm::mat4 viewProjection = camera.GetProjectionMatrix() * camera.GetViewMatrix();
+        // Culled against the whole view, like the scene: the scissor
+        // already limits the pixels drawn
+        const auto frustum = CullFrustum(viewProjection);
+        const auto cameraPosition = camera.GetPosition();
+        constexpr auto clickDistance2 = static_cast<float>(sClickDistance) * static_cast<float>(sClickDistance);
 
         const auto RenderItem = [&](const auto& item, bool isSprite)
         {
-            if (glm::distance(camera.GetPosition(), item.GetLocation()) > sClickDistance) return;
+            if (DistanceSquared(cameraPosition, item.GetLocation()) > clickDistance2
+                || !InFrustum(frustum, renderData, item))
+            {
+                mPickStats.mCulled++;
+                return;
+            }
+            mPickStats.mDrawn++;
 
             const auto [offset, length] = item.GetObject();
             const auto& modelMatrix = item.GetModelMatrix();
 
-            MVP = camera.GetProjectionMatrix() * viewMatrix * modelMatrix;
-
-            shader->SetUniform(uniforms->mMVP, MVP);
+            shader->SetUniform(uniforms->mMVP, viewProjection * modelMatrix);
             shader->SetUniform(uniforms->mEntityId, item.GetId().mValue);
             if (isSprite)
             {
                 shader->SetUniform(uniforms->mM, modelMatrix);
-                shader->SetUniform(uniforms->mCameraPosition_worldSpace, camera.GetNormalisedPosition());
             }
 
             glDrawElementsBaseVertex(
@@ -278,10 +448,8 @@ public:
         };
 
         if (cullFaces) glEnable(GL_CULL_FACE);
-        for (const auto& item : renderables)
-        {
-            RenderItem(item, false);
-        }
+        ForEachCandidate(renderables, renderData, renderableGrid, frustum, mPickStats,
+            [&](const auto& item){ RenderItem(item, false); });
         if (cullFaces) glDisable(GL_CULL_FACE);
 
         shader = &mPickSpriteShader;
@@ -289,19 +457,49 @@ public:
         shader->UseProgramGL();
 
         shader->SetUniform(uniforms->mEntityId, 0u);
+        shader->SetUniform(uniforms->mCameraPosition_worldSpace, camera.GetNormalisedPosition());
 
-        for (const auto& item : sprites)
-        {
-            RenderItem(item, true);
-        }
+        ForEachCandidate(sprites, renderData, spriteGrid, frustum, mPickStats,
+            [&](const auto& item){ RenderItem(item, true); });
 
+        const RenderData* bound = &renderData;
         for (const auto& item : dynamicRenderables)
         {
-            item.GetRenderData()->Bind(GL_TEXTURE0);
+            if (item.GetRenderData() != bound)
+            {
+                bound = item.GetRenderData();
+                bound->Bind(GL_TEXTURE0);
+            }
             RenderItem(item, true);
         }
 
+        glDisable(GL_SCISSOR_TEST);
         mPickFB.UnbindGL();
+    }
+
+    // Where the mouse is (window coordinates, like clicks): the picking pass
+    // only draws a small square around it
+    void SetPickPosition(glm::vec2 mousePos)
+    {
+        mPickPosition = mousePos;
+    }
+
+    // Objects drawn and culled since the last call, per pass
+    struct FrameStats { DrawStats mShadow; DrawStats mScene; DrawStats mPick; };
+    FrameStats TakeStats()
+    {
+        const auto stats = FrameStats{mShadowStats, mSceneStats, mPickStats};
+        mShadowStats = {};
+        mSceneStats = {};
+        mPickStats = {};
+        return stats;
+    }
+
+    // Sprites drawn as 3D models: their instances are collected during the
+    // sprite passes (same culling) and drawn at the end of the pass
+    void SetModelOverrides(ModelOverrides* overrides)
+    {
+        mModelOverrides = overrides;
     }
 
     template <typename Renderables, typename Camera>
@@ -312,57 +510,63 @@ public:
         const Camera& lightCamera,
         const Camera& camera,
         bool isSprite,
-        bool cullFaces = false)
+        bool cullFaces = false,
+        const SpatialGrid* grid = nullptr)
     {
         renderData.Bind(GL_TEXTURE0);
-
-        glActiveTexture(GL_TEXTURE1);
-        glBindTexture(GL_TEXTURE_2D, mDepthBuffer.GetId());
 
         auto& shader = isSprite ? mSpriteShader : mModelShader;
         auto& uniforms = isSprite ? mSpriteShaderUniforms : mModelShaderUniforms;
         shader.UseProgramGL();
+        SetWorldUniforms(shader, uniforms, light, lightCamera, camera);
 
-        shader.SetUniform(uniforms.mTexture0, 0);
-        shader.SetUniform(uniforms.mShadowMap, 1);
+        const glm::mat4 viewProjection = camera.GetProjectionMatrix() * camera.GetViewMatrix();
+        const auto frustum = CullFrustum(viewProjection);
+        const auto cameraPosition = camera.GetPosition();
+        const auto drawDistance2 = static_cast<float>(mDrawDistance) * static_cast<float>(mDrawDistance);
 
-        shader.SetUniform(uniforms.mFogStrength, Float{light.mFogStrength});
-        shader.SetUniform(uniforms.mFogColor, light.mFogColor);
-
-        shader.SetUniform(uniforms.mLightDirection, light.mDirection);
-        shader.SetUniform(uniforms.mLightAmbientColor, light.mAmbientColor);
-        shader.SetUniform(uniforms.mLightDiffuseColor, light.mDiffuseColor);
-        shader.SetUniform(uniforms.mLightSpecularColor, light.mSpecularColor);
-
-        shader.SetUniform(
-            uniforms.mLightSpaceMatrix,
-            lightCamera.GetProjectionMatrix() * lightCamera.GetViewMatrix());
-
-        shader.SetUniform(uniforms.mCameraPosition_worldspace, camera.GetNormalisedPosition());
-
-        const auto mvpMatrixId = uniforms.mMVP;
-        const auto modelMatrixId = uniforms.mM;
-        const auto viewMatrixId = uniforms.mV;
-
-        const auto& viewMatrix = camera.GetViewMatrix();
-        glm::mat4 MVP;
+        // Uniforms keep their value in a program, so only send changes
+        shader.SetUniform(uniforms.mUseInstanceColor, 0);
+        bool usingInstanceColor = false;
 
         if (cullFaces) glEnable(GL_CULL_FACE);
-
-        for (const auto& item : renderables)
+        // Sprites' smoothed outlines become partial coverage of the
+        // multisampled pixels (see sprite.frag.glsl)
+        if (isSprite)
         {
-            if (glm::distance(camera.GetPosition(), item.GetLocation()) > mDrawDistance || !item.GetVisible()) continue;
+            glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
+            glEnable(GL_SAMPLE_ALPHA_TO_ONE);
+        }
+
+        ForEachCandidate(renderables, renderData, grid, frustum, mSceneStats, [&](const auto& item)
+        {
+            if (!item.GetVisible()) return;
+            if (DistanceSquared(cameraPosition, item.GetLocation()) > drawDistance2
+                || !InFrustum(frustum, renderData, item))
+            {
+                mSceneStats.mCulled++;
+                return;
+            }
+            mSceneStats.mDrawn++;
+
             const auto [offset, length] = item.GetObject();
             const auto& modelMatrix = item.GetModelMatrix();
 
-            MVP = camera.GetProjectionMatrix() * viewMatrix * modelMatrix;
+            if (mModelOverrides && mModelOverrides->Replaces(&renderData, offset))
+            {
+                mModelOverrides->AddInstance(offset, modelMatrix);
+                return;
+            }
 
-            shader.SetUniform(mvpMatrixId, MVP);
-            shader.SetUniform(modelMatrixId, modelMatrix);
-            shader.SetUniform(viewMatrixId, viewMatrix);
+            shader.SetUniform(uniforms.mMVP, viewProjection * modelMatrix);
+            shader.SetUniform(uniforms.mM, modelMatrix);
 
-            auto instanceColor = item.GetInstanceColor();
-            shader.SetUniform(uniforms.mUseInstanceColor, instanceColor.has_value() ? 1 : 0);
+            const auto instanceColor = item.GetInstanceColor();
+            if (instanceColor.has_value() != usingInstanceColor)
+            {
+                usingInstanceColor = instanceColor.has_value();
+                shader.SetUniform(uniforms.mUseInstanceColor, usingInstanceColor ? 1 : 0);
+            }
             if (instanceColor)
                 shader.SetUniform(uniforms.mInstanceColor, *instanceColor);
 
@@ -373,11 +577,128 @@ public:
                 (void*) (offset * sizeof(GLuint)),
                 offset
             );
-        }
+        });
 
         if (cullFaces) glDisable(GL_CULL_FACE);
+        if (isSprite)
+        {
+            DrawModelInstances(light, lightCamera, camera);
+            glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
+            glDisable(GL_SAMPLE_ALPHA_TO_ONE);
+        }
     }
 
+private:
+    // Light, shadows, clouds, fog and camera for the land, sprite and model
+    // shaders (the shader is in use); the shadow map is bound to unit 1
+    template <typename Camera>
+    void SetWorldUniforms(
+        const ShaderProgramHandle& shader,
+        const WorldShaderUniforms& uniforms,
+        const Light& light,
+        const Camera& lightCamera,
+        const Camera& camera)
+    {
+        glActiveTexture(GL_TEXTURE1);
+        glBindTexture(GL_TEXTURE_2D, mDepthBuffer.GetId());
+
+        shader.SetUniform(uniforms.mTexture0, 0);
+        shader.SetUniform(uniforms.mShadowMap, 1);
+
+        shader.SetUniform(uniforms.mFogStrength, Float{light.mFogStrength});
+        shader.SetUniform(uniforms.mFogColor, light.mFogColor);
+        shader.SetUniform(uniforms.mHeatShimmer, Float{light.mHeatShimmer});
+        shader.SetUniform(uniforms.mTime, Float{light.mTime});
+        const auto cloudShadows = mSky.GetCloudShadows();
+        shader.SetUniform(uniforms.mDomeCentre, light.mClouds.mDomeCentre);
+        shader.SetUniform(uniforms.mDomeRadii, light.mClouds.mDomeRadii);
+        shader.SetUniform(uniforms.mCloudShadow, Float{cloudShadows.mStrength});
+        shader.SetUniform(uniforms.mCloudShadowMap, static_cast<int>(SkyRenderer::sCloudShadowUnit));
+        shader.SetUniform(uniforms.mCloudShadowOrigin, cloudShadows.mOrigin);
+        shader.SetUniform(uniforms.mCloudShadowSize, Float{cloudShadows.mSize});
+        glActiveTexture(GL_TEXTURE0 + SkyRenderer::sCloudShadowUnit);
+        glBindTexture(GL_TEXTURE_2D, cloudShadows.mTexture);
+        glActiveTexture(GL_TEXTURE0);
+
+        shader.SetUniform(uniforms.mLightDirection, light.mDirection);
+        shader.SetUniform(uniforms.mLightAmbientColor, light.mAmbientColor);
+        shader.SetUniform(uniforms.mLightDiffuseColor, light.mDiffuseColor);
+        shader.SetUniform(uniforms.mLightSpecularColor, light.mSpecularColor);
+        shader.SetUniform(
+            uniforms.mLightSpaceMatrix,
+            lightCamera.GetProjectionMatrix() * lightCamera.GetViewMatrix());
+        shader.SetUniform(uniforms.mCameraPosition_worldspace, camera.GetNormalisedPosition());
+        // The same for every object: set once per pass, not per object
+        shader.SetUniform(uniforms.mV, camera.GetViewMatrix());
+    }
+
+    // The 3D models collected in this scene pass (alpha to coverage is on)
+    template <typename Camera>
+    void DrawModelInstances(const Light& light, const Camera& lightCamera, const Camera& camera)
+    {
+        if (mModelOverrides == nullptr || !mModelOverrides->HasInstances()) return;
+        mModel3DShader.UseProgramGL();
+        SetWorldUniforms(mModel3DShader, mModel3DWorld, light, lightCamera, camera);
+        const auto& u = mModel3DUniforms;
+        ShaderProgramHandle::SetUniform(u.mVP, camera.GetProjectionMatrix() * camera.GetViewMatrix());
+        ShaderProgramHandle::SetUniform(u.mSnow, Float{light.mSnow});
+        ShaderProgramHandle::SetUniform(u.mModelTexture, static_cast<int>(sModelTextureUnit));
+        // Leaves are seen from both sides
+        const auto cull = ScopedCapability{GL_CULL_FACE, false};
+        mModelOverrides->DrawInstances([&](const Model3D& model)
+        {
+            for (const auto& primitive : model.GetPrimitives())
+            {
+                BindModelTexture(primitive, u);
+                ShaderProgramHandle::SetUniform(u.mBaseColor, primitive.mBaseColor);
+                ShaderProgramHandle::SetUniform(u.mAlphaCutoff, Float{primitive.mAlphaCutoff});
+                glBindVertexArray(primitive.mVao.Get());
+                glDrawElementsInstanced(GL_TRIANGLES, primitive.mIndexCount, GL_UNSIGNED_INT,
+                    nullptr, model.GetInstanceCount());
+            }
+        });
+        glBindVertexArray(0);
+        glActiveTexture(GL_TEXTURE0);
+    }
+
+    // The 3D models collected in this shadow pass
+    void DrawModelShadows(const glm::mat4& lightSpaceMatrix)
+    {
+        if (mModelOverrides == nullptr || !mModelOverrides->HasInstances()) return;
+        mShadowModel3DShader.UseProgramGL();
+        const auto& u = mShadowModel3DUniforms;
+        ShaderProgramHandle::SetUniform(u.mLightSpaceMatrix, lightSpaceMatrix);
+        ShaderProgramHandle::SetUniform(u.mModelTexture, static_cast<int>(sModelTextureUnit));
+        const auto cull = ScopedCapability{GL_CULL_FACE, false};
+        mModelOverrides->DrawInstances([&](const Model3D& model)
+        {
+            for (const auto& primitive : model.GetPrimitives())
+            {
+                BindModelTexture(primitive, u);
+                ShaderProgramHandle::SetUniform(u.mBaseAlpha, Float{primitive.mBaseColor.a});
+                ShaderProgramHandle::SetUniform(u.mAlphaCutoff, Float{primitive.mAlphaCutoff});
+                glBindVertexArray(primitive.mVao.Get());
+                glDrawElementsInstanced(GL_TRIANGLES, primitive.mIndexCount, GL_UNSIGNED_INT,
+                    nullptr, model.GetInstanceCount());
+            }
+        });
+        glBindVertexArray(0);
+        glActiveTexture(GL_TEXTURE0);
+    }
+
+    static void BindModelTexture(const Model3D::Primitive& primitive, const ModelShaderUniforms& u)
+    {
+        const bool textured = static_cast<bool>(primitive.mTexture);
+        ShaderProgramHandle::SetUniform(u.mUseTexture, textured ? 1 : 0);
+        glActiveTexture(GL_TEXTURE0 + sModelTextureUnit);
+        glBindTexture(GL_TEXTURE_2D, textured ? primitive.mTexture.Get() : 0);
+    }
+
+    // Unit of the 3D models' textures (0: zone textures, 1: shadow map,
+    // 4 and 5: clouds)
+    static constexpr GLuint sModelTextureUnit = 2;
+
+public:
     unsigned GetClickedEntity(glm::vec2 click)
     {
         mPickFB.BindGL();
@@ -410,6 +731,11 @@ public:
         mPickReadbackIssued = true;
     }
 
+    void SetDrawDistance(int drawDistance)
+    {
+        mDrawDistance = drawDistance;
+    }
+
     void BeginDepthMapDraw()
     {
         mDepthFB.BindGL();
@@ -426,7 +752,8 @@ public:
     void DrawDepthMap(
         const RenderData& renderData,
         const Renderables& renderables,
-        const Camera& lightCamera)
+        const Camera& lightCamera,
+        const SpatialGrid* grid = nullptr)
     {
         renderData.Bind(GL_TEXTURE0);
 
@@ -435,20 +762,36 @@ public:
         shader.UseProgramGL();
 
         shader.SetUniform(mShadowMapShaderUniforms.mTexture0, 0);
-        const auto lightSpaceMatrixId = mShadowMapShaderUniforms.mLightSpaceMatrix;
-        shader.SetUniform(
-            lightSpaceMatrixId,
-            lightCamera.GetProjectionMatrix() * lightCamera.GetViewMatrix());
+        const glm::mat4 lightSpaceMatrix = lightCamera.GetProjectionMatrix() * lightCamera.GetViewMatrix();
+        shader.SetUniform(mShadowMapShaderUniforms.mLightSpaceMatrix, lightSpaceMatrix);
 
-        const auto modelMatrixId = mShadowMapShaderUniforms.mM;
+        // Anything outside the light's box would be clipped by the GPU
+        // anyway, so it can be skipped before it is sent
+        const auto frustum = Frustum::FromMatrix(lightSpaceMatrix);
+        const auto lightPosition = lightCamera.GetPosition();
+        const auto drawDistance2 = static_cast<float>(mDrawDistance) * static_cast<float>(mDrawDistance);
 
-        for (const auto& item : renderables)
+        ForEachCandidate(renderables, renderData, grid, frustum, mShadowStats, [&](const auto& item)
         {
-            if (glm::distance(lightCamera.GetPosition(), item.GetLocation()) > mDrawDistance || !item.GetVisible()) continue;
+            if (!item.GetVisible()) return;
+            if (DistanceSquared(lightPosition, item.GetLocation()) > drawDistance2
+                || !InFrustum(frustum, renderData, item))
+            {
+                mShadowStats.mCulled++;
+                return;
+            }
+            mShadowStats.mDrawn++;
+
             const auto [offset, length] = item.GetObject();
             const auto& modelMatrix = item.GetModelMatrix();
 
-            shader.SetUniform(modelMatrixId, modelMatrix);
+            if (mModelOverrides && mModelOverrides->Replaces(&renderData, offset))
+            {
+                mModelOverrides->AddInstance(offset, modelMatrix);
+                return;
+            }
+
+            shader.SetUniform(mShadowMapShaderUniforms.mM, modelMatrix);
 
             glDrawElementsBaseVertex(
                 GL_TRIANGLES,
@@ -457,7 +800,9 @@ public:
                 (void*) (offset * sizeof(GLuint)),
                 offset
             );
-        }
+        });
+
+        DrawModelShadows(lightSpaceMatrix);
     }
 
     template <typename Camera>
@@ -539,28 +884,41 @@ private:
     WorldShaderUniforms mModelShaderUniforms;
     ShaderProgramHandle mSpriteShader;
     WorldShaderUniforms mSpriteShaderUniforms;
+    ShaderProgramHandle mModel3DShader;
+    WorldShaderUniforms mModel3DWorld;
+    ModelShaderUniforms mModel3DUniforms;
+    ShaderProgramHandle mShadowModel3DShader;
+    ModelShaderUniforms mShadowModel3DUniforms;
+    // Sprites drawn as 3D models (not owned), may be null
+    ModelOverrides* mModelOverrides{nullptr};
     ShaderProgramHandle mPickShader;
     PickShaderUniforms mPickShaderUniforms;
     ShaderProgramHandle mPickSpriteShader;
     PickShaderUniforms mPickSpriteShaderUniforms;
     ShaderProgramHandle mShadowMapShader;
     DepthMapShaderUniforms mShadowMapShaderUniforms;
-    ShaderProgramHandle mNormalShader;
     ShaderProgramHandle mText3DShader;
     Text3DShaderUniforms mText3DShaderUniforms;
 
     FrameBuffer mPickFB;
+    std::optional<glm::vec2> mPickPosition{};
+    static constexpr int sPickRadius = 16;
     TextureBuffer mPickTexture;
     TextureBuffer mPickDepth;
     PixelPackBuffer mHoverPBO{};
     std::optional<std::uint32_t> mHoveredEntity{};
     bool mPickReadbackIssued{false};
     int mDrawDistance;
+    DrawStats mShadowStats{};
+    DrawStats mSceneStats{};
+    DrawStats mPickStats{};
+    std::vector<std::uint32_t> mCandidates{};
     glm::uvec2 mDepthMapDims;
     FrameBuffer mDepthFB;
     TextureBuffer mDepthBuffer;
     glm::vec2 mScreenDims;
     glm::ivec4 mZoneViewport;
+    SkyRenderer mSky;
 };
 
 }

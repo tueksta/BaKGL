@@ -54,6 +54,13 @@ public:
     const BAK::SaveDirectory* GetSelectedDirectory() const;
     bool CanSaveBookmark() const;
     const BAK::SaveFile& SaveBookmark();
+    // Creates the default save folder if there is none and selects a folder
+    void EnsureSaveDirectory();
+    // The bookmark of the current save folder, if there is one
+    std::optional<std::string> GetBookmarkPath();
+    // Select the most recently written save of all folders (so F5/F9 and
+    // the restore screen use its folder) and return its path
+    std::optional<std::string> SelectNewestSave();
 private:
     void RemoveDirectory();
     void RemoveFile();

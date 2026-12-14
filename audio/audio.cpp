@@ -2,10 +2,12 @@
 
 #include "bak/soundStore.hpp"
 
+#include "com/path.hpp"
 #include "com/visit.hpp"
 
 #include "SDL_mixer.h"
 
+#include <filesystem>
 #include <mutex>
 #include <utility>
 
@@ -131,6 +133,8 @@ void AudioManager::AudioLoop()
             [this](CommandStopTrack){ DoStopTrack(); },
             [this](CommandSwitchPlayer c){ DoSwitchPlayer(c.player); },
             [this](CommandSoundFinished c){ DoSoundFinished(c.music); },
+            [this](CommandSetSoundEnabled c){ DoSetSoundEnabled(c.enabled); },
+            [this](CommandSetMusicEnabled c){ DoSetMusicEnabled(c.enabled); },
             [](CommandShutdown){}},
             cmd);
     }
@@ -181,7 +185,10 @@ void AudioManager::DoChangeTrack(MusicIndex musicI)
     mLogger.Debug() << "Changing track to: " << musicI
         << " stack size: " << mMusicStack.size() << "\n";
 
-    PlayTrack(music);
+    if (mMusicEnabled)
+    {
+        PlayTrack(music);
+    }
 }
 
 void AudioManager::PopTrack()
@@ -203,13 +210,19 @@ void AudioManager::DoPopTrack()
         auto* music = mMusicStack.top();
         mMusicStack.pop();
         mCurrentMusicTrack = nullptr;
-        Mix_FadeOutMusicStream(music, sFadeOutTime);
+        if (mMusicEnabled)
+        {
+            Mix_FadeOutMusicStream(music, sFadeOutTime);
+        }
     }
     else
     {
         mLogger.Debug() << "Popping music track, stack size: " << mMusicStack.size() << "\n";
         mMusicStack.pop();
-        PlayTrack(mMusicStack.top());
+        if (mMusicEnabled)
+        {
+            PlayTrack(mMusicStack.top());
+        }
     }
 }
 
@@ -221,6 +234,11 @@ void AudioManager::PlaySound(SoundIndex sound)
 
 void AudioManager::DoPlaySound(SoundIndex sound)
 {
+    if (!mSoundEnabled)
+    {
+        return;
+    }
+
     if (mSoundPlaying)
     {
         mPendingSounds.emplace(sound);
@@ -358,27 +376,50 @@ void AudioManager::StopMusicTrack()
     EnqueueCommand(CommandStopTrack{});
 }
 
+// A replacement from the override folder (sounds/<number>.ogg, .flac,
+// .wav or .mp3) if there is one, else the game's own sound or music
+Mix_Music* AudioManager::LoadSound(unsigned index)
+{
+    const auto& overrides = Paths::Get().GetModDirectoryPath();
+    if (!overrides.empty())
+    {
+        for (const auto* extension : {".ogg", ".flac", ".wav", ".mp3"})
+        {
+            const auto path = overrides / "sounds" / (std::to_string(index) + extension);
+            if (!std::filesystem::exists(path))
+                continue;
+            if (auto* replacement = Mix_LoadMUS(path.string().c_str()))
+            {
+                mLogger.Debug() << "Sound " << index << " replaced by " << path << std::endl;
+                return replacement;
+            }
+            mLogger.Error() << "Cannot load " << path << ": " << Mix_GetError() << std::endl;
+        }
+    }
+
+    auto& data = BAK::SoundStore::Get().GetSoundData(index);
+    ASSERT(data.GetSounds().size() > 0);
+    auto* fb = data.GetSounds()[0].GetSamples();
+    auto* rwops = SDL_RWFromMem(fb->GetCurrent(), fb->GetSize());
+    if (!rwops)
+    {
+        mLogger.Error() << SDL_GetError() << std::endl;
+    }
+    Mix_Music* musicData = Mix_LoadMUS_RW(rwops, 0);
+    if (!musicData)
+    {
+        mLogger.Error() << Mix_GetError() << std::endl;
+    }
+
+    Mix_SetMusicTempo(musicData, sMusicTempo);
+    return musicData;
+}
+
 Mix_Music* AudioManager::GetMusic(MusicIndex music)
 {
     if (!mMusicData.contains(music))
     {
-        auto& data = BAK::SoundStore::Get().GetSoundData(music.mValue);
-        ASSERT(data.GetSounds().size() > 0);
-        auto* fb = data.GetSounds()[0].GetSamples();
-        auto* rwops = SDL_RWFromMem(fb->GetCurrent(), fb->GetSize());
-        if (!rwops)
-        {
-            mLogger.Error() << SDL_GetError() << std::endl;
-        }
-        Mix_Music* musicData = Mix_LoadMUS_RW(rwops, 0);
-        if (!musicData)
-        {
-            mLogger.Error() << Mix_GetError() << std::endl;
-        }
-
-        Mix_SetMusicTempo(musicData, sMusicTempo);
-
-        mMusicData[music] = musicData;
+        mMusicData[music] = LoadSound(music.mValue);
     }
 
     return mMusicData[music];
@@ -388,25 +429,63 @@ AudioManager::Sound AudioManager::GetSound(SoundIndex sound)
 {
     if (!mSoundData.contains(sound))
     {
-        auto& data = BAK::SoundStore::Get().GetSoundData(sound.mValue);
-        ASSERT(data.GetSounds().size() > 0);
-        auto* fb = data.GetSounds()[0].GetSamples();
-        auto* rwops = SDL_RWFromMem(fb->GetCurrent(), fb->GetSize());
-        if (!rwops)
-        {
-            mLogger.Error() << SDL_GetError() << std::endl;
-        }
-        Mix_Music* musicData = Mix_LoadMUS_RW(rwops, 0);
-        if (!musicData)
-        {
-            mLogger.Error() << Mix_GetError() << std::endl;
-        }
-
-        Mix_SetMusicTempo(musicData, sMusicTempo);
-        mSoundData[sound] = musicData;
+        mSoundData[sound] = LoadSound(sound.mValue);
     }
 
     return mSoundData[sound];
+}
+
+void AudioManager::SetSoundEnabled(bool enabled)
+{
+    EnqueueCommand(CommandSetSoundEnabled{enabled});
+}
+
+void AudioManager::SetMusicEnabled(bool enabled)
+{
+    EnqueueCommand(CommandSetMusicEnabled{enabled});
+}
+
+void AudioManager::DoSetSoundEnabled(bool enabled)
+{
+    mLogger.Debug() << "Sound " << (enabled ? "enabled" : "disabled") << "\n";
+    mSoundEnabled = enabled;
+    if (!enabled)
+    {
+        // Drop queued sounds and stop the one playing
+        mPendingSounds = {};
+        if (mCurrentSound)
+        {
+            Mix_HaltMusicStream(mCurrentSound);
+        }
+        // Don't rely on the finished hook firing after a halt, otherwise
+        // later sounds could stay queued behind this one forever
+        mSoundPlaying = false;
+        mCurrentSound = nullptr;
+    }
+}
+
+void AudioManager::DoSetMusicEnabled(bool enabled)
+{
+    if (enabled == mMusicEnabled)
+    {
+        return;
+    }
+
+    mLogger.Debug() << "Music " << (enabled ? "enabled" : "disabled") << "\n";
+    mMusicEnabled = enabled;
+    if (enabled)
+    {
+        // Resume whatever should be playing right now
+        if (!mMusicStack.empty())
+        {
+            PlayTrack(mMusicStack.top());
+        }
+    }
+    else if (mCurrentMusicTrack)
+    {
+        Mix_FadeOutMusicStream(mCurrentMusicTrack, sFadeOutTime);
+        mCurrentMusicTrack = nullptr;
+    }
 }
 
 void AudioManager::SwitchMidiPlayer(MidiPlayer midiPlayer)

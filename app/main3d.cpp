@@ -1,5 +1,8 @@
+#include "app/celestial.hpp"
+#include "app/frameLighting.hpp"
 #include "app/config.hpp"
 
+#include "bak/preferences.hpp"
 #include "bak/backgroundSounds.hpp"
 #include "bak/camera.hpp"
 #include "bak/collision.hpp"
@@ -27,6 +30,7 @@ extern "C" {
 
 
 
+#include "graphics/postProcess.hpp"
 #include "graphics/inputHandler.hpp"
 #include "graphics/guiRenderer.hpp"
 #include "graphics/glfw.hpp"
@@ -37,6 +41,7 @@ extern "C" {
 #include "gui/window.hpp"
 
 #include "imgui/imguiWrapper.hpp"
+#include "graphics/gpuTimer.hpp"
 
 #include <GL/glew.h>
 
@@ -47,6 +52,9 @@ extern "C" {
 #include <functional>
 #include <memory>
 #include <numbers>
+#include <iomanip>
+#include <limits>
+#include <span>
 #include <sstream>
 
 #undef main
@@ -102,6 +110,9 @@ Options Parse(int argc, char** argv)
     return values;
 }
 
+// Path of the config file that was loaded, empty if none
+std::string gLoadedConfigPath{};
+
 Config::Config LoadConfigFile(std::string configPath)
 {
     auto config = Config::Config{};
@@ -111,6 +122,7 @@ Config::Config LoadConfigFile(std::string configPath)
         {
             std::cout << "Loading config file: " << path << std::endl;
             config = Config::LoadConfig(path);
+            gLoadedConfigPath = path;
             return "";
         }
         catch (const std::exception& error)
@@ -239,6 +251,7 @@ int main(int argc, char** argv)
         provider.SetAudioManager(std::move(audioManager));
     }
 
+
     bool showImgui = config.mGraphics.mEnableImGui;
     auto guiScalar = config.mGraphics.mResolutionScale;
 
@@ -260,6 +273,14 @@ int main(int argc, char** argv)
         guiScalar,
         spriteManager};
 
+    int framebufferWidth = 0;
+    int framebufferHeight = 0;
+    glfwGetFramebufferSize(window.get(), &framebufferWidth, &framebufferHeight);
+    const float pixelRatio = framebufferWidth > 0
+        ? static_cast<float>(framebufferWidth) / static_cast<float>(width)
+        : 1.0f;
+    guiRenderer.SetPixelRatio(pixelRatio);
+
     auto root = Gui::Window{
         spriteManager,
         width / guiScalar,
@@ -275,11 +296,16 @@ int main(int argc, char** argv)
 
     guiManager.SetDebugDisableFades(config.mGraphics.mDebugDisableFades);
     root.AddChildFront(&guiManager);
-    guiManager.EnterMainMenu(false);
+    // Continue where the player left off (config.json: ResumeLastSave)
+    if (config.mGame.mResumeLastSave)
+        guiManager.EnterMainMenuAndResume();
+    else
+        guiManager.EnterMainMenu(false);
 
     static constexpr auto sDefaultFocalLength = 512.f;
     const auto zoneViewport = BAK::LoadZoneViewport();
     const auto zoneViewportGL = BAK::ToGlViewport(zoneViewport, guiScalar);
+    const auto zoneViewportScreen = BAK::ToGlViewport(zoneViewport, guiScalar * pixelRatio);
     const auto viewportDimensions = glm::vec2{zoneViewport.mWidth, zoneViewport.mHeight};
     const auto defaultFieldOfView = CalculateFieldOfView(
         viewportDimensions.y, sDefaultFocalLength);
@@ -301,6 +327,13 @@ int main(int argc, char** argv)
         defaultFieldOfView,
         static_cast<float>(config.mGame.mMoveUnitsPerSecond),
         1.0f};
+
+    // Field of view and up/down tilt from config.json (saved on exit)
+    partyCamera.SetFovZoom(static_cast<float>(config.mGame.mFovZoom));
+    viewCamera.SetFovZoom(static_cast<float>(config.mGame.mFovZoom));
+    partyCamera.SetAngle(glm::vec2{
+        partyCamera.GetAngle().x,
+        glm::radians(static_cast<float>(config.mGame.mCameraPitch))});
     Camera* cameraPtr = &partyCamera;
 
     guiManager.GetMainView().SetHeading(partyCamera.GetHeading());
@@ -308,6 +341,10 @@ int main(int argc, char** argv)
     // OpenGL 3D Renderer
     constexpr auto sShadowDim = 4096;
     bool runningGame = false;
+    auto gpuTimers = Graphics::GpuTimers{};
+    double cpuFrameMs = 0.0;
+    double lastFrameTime = glfwGetTime();
+
     auto renderer = Graphics::Renderer{
         width,
         height,
@@ -315,6 +352,15 @@ int main(int argc, char** argv)
         sShadowDim,
         sShadowDim,
         config.mGraphics.mDrawDistance};
+
+    // The 3D view is drawn off-screen first, so post effects (god rays) can
+    // read the whole image; same anti-aliasing as the window
+    GLint windowSamples = 0;
+    glGetIntegerv(GL_SAMPLES, &windowSamples);
+    auto postProcess = Graphics::PostProcess{
+        zoneViewportScreen.z, zoneViewportScreen.w, std::max(windowSamples, 1)};
+    // View of the last drawn 3D picture (see drawWorld)
+    auto lastDrawnView = glm::mat4{0.0f};
 
     Game::GameRunner gameRunner{
         partyCamera,
@@ -326,6 +372,37 @@ int main(int argc, char** argv)
         config.mGame.mNonRotatingMap};
 
     gameRunner.GetMovementManager().SetClipEnabled(config.mGame.mClipEnabled);
+    renderer.SetModelOverrides(&gameRunner.GetModelOverrides());
+
+    // Remember the map orientation chosen in the game (click on the compass)
+    gameRunner.SetNonRotatingMapChangedCallback([](bool nonRotatingMap){
+        if (gLoadedConfigPath.empty())
+        {
+            Logging::LogWarn("main3d") << "No config file loaded, map orientation not saved\n";
+            return;
+        }
+        Config::SaveNonRotatingMap(gLoadedConfigPath, nonRotatingMap);
+    });
+
+    // Apply the player's preferences (KRONDOR.CFG): now, and again
+    // whenever they are changed on the preferences screen
+    const auto ApplyPreferences = [&](const BAK::Preferences& prefs)
+    {
+        auto& audioManager = AudioA::GetAudioManager();
+        audioManager.SetSoundEnabled(prefs.mSound);
+        audioManager.SetMusicEnabled(prefs.mMusic);
+
+        for (auto* camera : {&partyCamera, &viewCamera})
+        {
+            camera->SetMoveFactor(BAK::GetMoveFactor(prefs.mStepSize));
+            camera->SetTurnFactor(BAK::GetTurnFactor(prefs.mTurnSize));
+        }
+
+        renderer.SetDrawDistance(static_cast<int>(
+            config.mGraphics.mDrawDistance * BAK::GetDrawDistanceFactor(prefs.mDetail)));
+    };
+    ApplyPreferences(BAK::GetPreferences());
+    BAK::SetPreferencesChangedListener(ApplyPreferences);
     gameRunner.GetMovementManager().SetWallSlide(config.mGame.mWallSlide);
 
     // Wire up the zone loader to the GUI manager
@@ -355,15 +432,40 @@ int main(int argc, char** argv)
         return partyCamera;
     };
 
+    // This frame's light levels and sky (see Celestial::ComputeFrameLighting)
+    auto frameLighting = Celestial::FrameLighting{};
+    // The cloud dome over the current zone, worked out when the zone changes
+    auto cloudDomeZone = std::optional<unsigned>{};
+    auto cloudDome = std::optional<Celestial::CloudDome>{};
+
     const auto UpdateLightCamera = [&]{
-        const auto lightPos = GetRenderCamera().GetNormalisedPosition() - 100.0f * glm::normalize(light.mDirection);
-        const auto diff = lightCamera.GetNormalisedPosition() - GetRenderCamera().GetNormalisedPosition();
+        // Centre the shadow map ahead of the camera instead of on it, so its
+        // resolution goes to what is in view rather than what is behind.
+        constexpr auto sShadowAhead = 100.0f;
+        const auto& camera = GetRenderCamera();
+        auto forward = camera.GetDirection();
+        forward.y = 0;
+        if (glm::length(forward) > 0.0001f) forward = glm::normalize(forward);
+        auto centre = camera.GetNormalisedPosition() + sShadowAhead * forward;
+
+        const auto lightDir = glm::normalize(light.mDirection);
+        const auto diff = -lightDir;
         const auto horizDistance = glm::sqrt((diff.x * diff.x) + (diff.z * diff.z));
         const auto yAngle = -glm::atan(diff.y / horizDistance);
         const auto xAngle = glm::atan(diff.x, diff.z) - ((180.0f / 360.0f) * (2 * 3.141592)) ;
-
         lightCamera.SetAngle(glm::vec2{xAngle, yAngle});
-        lightCamera.SetPosition(lightPos * BAK::gWorldScale);
+
+        // Snap the centre to whole shadow map texels, so shadow edges stay
+        // put instead of crawling while the camera moves
+        constexpr auto texelSize = 400.0f / static_cast<float>(sShadowDim);
+        const auto right = glm::normalize(lightCamera.GetRight());
+        const auto up = glm::normalize(lightCamera.GetUp());
+        const auto r = glm::dot(centre, right);
+        const auto u = glm::dot(centre, up);
+        centre += right * (std::floor(r / texelSize) * texelSize - r);
+        centre += up * (std::floor(u / texelSize) * texelSize - u);
+
+        lightCamera.SetPosition((centre - 100.0f * lightDir) * BAK::gWorldScale);
     };
 
     auto InputAllowed = [&]{
@@ -377,6 +479,45 @@ int main(int argc, char** argv)
     };
 
     Graphics::InputHandler inputHandler{};
+
+    // Escape closes the screen on top (inventory, chest, camp, ...) and
+    // goes back to where you were. In the main view it opens the options
+    // menu, like in the original game.
+    static_assert(Gui::sKeyEscape == GLFW_KEY_ESCAPE);
+    inputHandler.BindPressed(GLFW_KEY_ESCAPE, [&]{
+        // Ctrl+Esc: quit (the original's "quit to DOS")
+        if (inputHandler.GetPressedModifiers() & GLFW_MOD_CONTROL)
+        {
+            glfwSetWindowShouldClose(window.get(), GLFW_TRUE);
+            return;
+        }
+        if (guiManager.InMainView())
+        {
+            if (!gameRunner.InputDisabled())
+            {
+                guiManager.EnterMainMenu(true);
+            }
+        }
+        else if (root.OnKeyEvent(Gui::KeyPress{GLFW_KEY_ESCAPE}))
+        {
+            ;
+        }
+    });
+
+    // Cmd+Q (Ctrl+Q elsewhere) quits
+    inputHandler.BindPressed(GLFW_KEY_Q, [&]{
+        // Modifiers as reported with this key press; glfwGetKey can give
+        // stale results for them because sticky keys are enabled
+#if defined(__APPLE__)
+        constexpr auto quitModifier = GLFW_MOD_SUPER;
+#else
+        constexpr auto quitModifier = GLFW_MOD_CONTROL;
+#endif
+        if (inputHandler.GetPressedModifiers() & quitModifier)
+        {
+            glfwSetWindowShouldClose(window.get(), GLFW_TRUE);
+        }
+    });
     inputHandler.BindPressed(GLFW_KEY_G, [&]{
         if (glfwGetKey(window.get(), GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS
             || glfwGetKey(window.get(), GLFW_KEY_RIGHT_SHIFT) == GLFW_PRESS)
@@ -389,10 +530,18 @@ int main(int argc, char** argv)
         }
     });
     inputHandler.Bind(GLFW_KEY_H,     [&]{ if (guiManager.InMainView()) useLightCamera = true; });
-    inputHandler.Bind(GLFW_KEY_R,     [&]{
-        if (guiManager.InMainView())
-            UpdateLightCamera();
+    // Page Up / Page Down zoom the overhead map out / in (Quick Reference card)
+    inputHandler.BindPressed(GLFW_KEY_PAGE_UP, [&]{
+        if (guiManager.InMainView() && gameRunner.mGameState.GetOverheadView())
+            gameRunner.ZoomOut();
     });
+    inputHandler.BindPressed(GLFW_KEY_PAGE_DOWN, [&]{
+        if (guiManager.InMainView() && gameRunner.mGameState.GetOverheadView())
+            gameRunner.ZoomIn();
+    });
+    // F5 / F9: save / restore the bookmark (handled by the travel screen)
+    inputHandler.BindPressed(GLFW_KEY_F5, [&]{ (void) root.OnKeyEvent(Gui::KeyPress{GLFW_KEY_F5}); });
+    inputHandler.BindPressed(GLFW_KEY_F9, [&]{ (void) root.OnKeyEvent(Gui::KeyPress{GLFW_KEY_F9}); });
     inputHandler.Bind(GLFW_KEY_UP,   [&]{
         if (InputAllowed())
         {
@@ -419,7 +568,14 @@ int main(int argc, char** argv)
             gameRunner.GetMovementManager().MoveForward(strafe);
         }});
     inputHandler.Bind(GLFW_KEY_A, [&]{ if (InputAllowed()){gameRunner.GetMovementManager().MoveLeft();}});
-    inputHandler.Bind(GLFW_KEY_D, [&]{ if (InputAllowed()){gameRunner.GetMovementManager().MoveRight();}});
+    inputHandler.Bind(GLFW_KEY_D, [&]{
+        // Not while Cmd/Ctrl is held: Cmd+D toggles the debug windows
+        const auto modifierHeld =
+            glfwGetKey(window.get(), GLFW_KEY_LEFT_SUPER) == GLFW_PRESS
+            || glfwGetKey(window.get(), GLFW_KEY_RIGHT_SUPER) == GLFW_PRESS
+            || glfwGetKey(window.get(), GLFW_KEY_LEFT_CONTROL) == GLFW_PRESS
+            || glfwGetKey(window.get(), GLFW_KEY_RIGHT_CONTROL) == GLFW_PRESS;
+        if (InputAllowed() && !modifierHeld){gameRunner.GetMovementManager().MoveRight();}});
     inputHandler.Bind(GLFW_KEY_S, [&]{
         if (InputAllowed())
         {
@@ -443,7 +599,10 @@ int main(int argc, char** argv)
     inputHandler.Bind(GLFW_KEY_V, [&]{ if (InputAllowed()) cameraPtr->StrafeDown(); });
     inputHandler.Bind(GLFW_KEY_X, [&]{ if (InputAllowed()) cameraPtr->RotateVerticalUp(); });
     inputHandler.Bind(GLFW_KEY_Y, [&]{ if (InputAllowed()) cameraPtr->RotateVerticalDown(); });
-    inputHandler.BindPressed(GLFW_KEY_I, [&]{
+    // Cmd+D (Ctrl+D elsewhere): debug windows. Plain I opens the inventory.
+    inputHandler.BindPressed(GLFW_KEY_D, [&]{
+        if (!(inputHandler.GetPressedModifiers() & (GLFW_MOD_SUPER | GLFW_MOD_CONTROL)))
+            return;
         if (!imGuiInitialised)
         {
             ImguiWrapper::Initialise(window.get());
@@ -521,6 +680,28 @@ int main(int argc, char** argv)
     inputHandler.BindMouseScroll(
         [&](auto pos)
         {
+            // Scroll wheel in the map view: zoom like the map's zoom buttons,
+            // one step per notch (trackpads send many small steps, so add up)
+            if (guiManager.InMainView()
+                && gameRunner.mGameState.GetOverheadView()
+                && pos.y != 0)
+            {
+                static float mapScroll = 0.0f;
+                mapScroll += static_cast<float>(pos.y);
+                while (mapScroll >= 1.0f) { gameRunner.ZoomIn(); mapScroll -= 1.0f; }
+                while (mapScroll <= -1.0f) { gameRunner.ZoomOut(); mapScroll += 1.0f; }
+            }
+            // Scroll wheel in the 3D view: wider or narrower field of view
+            if (guiManager.InMainView()
+                && !gameRunner.mGameState.GetOverheadView()
+                && pos.y != 0)
+            {
+                const auto zoom = std::clamp(
+                    partyCamera.GetFovZoom() * (1.0f - 0.05f * static_cast<float>(pos.y)),
+                    0.6f, 1.8f);
+                partyCamera.SetFovZoom(zoom);
+                viewCamera.SetFovZoom(zoom);
+            }
             root.OnMouseEvent(
                 Gui::MouseScroll{guiScaleInv * pos});
         }
@@ -529,6 +710,8 @@ int main(int argc, char** argv)
     double currentTime = 0;
     double lastTime = 0;
     float deltaTime = 0;
+    auto backgroundSounds = BAK::BackgroundSounds{
+        config.mAudio.mBackgroundSoundInterval, config.mAudio.mBackgroundSoundGap};
 
     glfwSetCursorPos(window.get(), width/2, height/2);
     //glfwSetInputMode(window.get(), GLFW_CURSOR, GLFW_CURSOR_HIDDEN);
@@ -583,144 +766,261 @@ int main(int argc, char** argv)
         glfwGetCursorPos(window.get(), &pointerPosX, &pointerPosY);
         inputHandler.HandleInput(window.get());
 
+        // On-screen movement arrows: keep moving while the mouse button is held
+        if (guiManager.InMainView())
+        {
+            auto& mainView = guiManager.GetMainView();
+            if (glfwGetMouseButton(window.get(), GLFW_MOUSE_BUTTON_LEFT) != GLFW_PRESS)
+            {
+                mainView.ClearHeldNavigationButton();
+            }
+            else if (InputAllowed())
+            {
+                const auto speedScale = ShiftHeld() ? 3.0f : 1.0f;
+                switch (mainView.GetHeldNavigationButton())
+                {
+                case Gui::NavigationButton::Forward:
+                    gameRunner.GetMovementManager().SetSpeedScale(speedScale);
+                    gameRunner.GetMovementManager().MoveForward(false);
+                    break;
+                case Gui::NavigationButton::Backward:
+                    gameRunner.GetMovementManager().SetSpeedScale(speedScale);
+                    gameRunner.GetMovementManager().MoveBackward(false);
+                    break;
+                case Gui::NavigationButton::TurnLeft:
+                    cameraPtr->SetSpeedScale(speedScale);
+                    cameraPtr->RotateLeft();
+                    break;
+                case Gui::NavigationButton::TurnRight:
+                    cameraPtr->SetSpeedScale(speedScale);
+                    cameraPtr->RotateRight();
+                    break;
+                case Gui::NavigationButton::None:
+                    break;
+                }
+            }
+        }
+
         if (guiManager.InMainView())
         {
             gameRunner.GetMovementManager().Update();
         }
 
+        // The 3D world is only drawn while it can change on screen: in the
+        // main view and in combat. Behind menus, dialogs and other screens
+        // the game is paused, so the last picture is shown again (much
+        // cheaper). It is still drawn if there is no picture yet, or if the
+        // view moved since (a teleport or new zone behind a fade).
+        const bool viewChanged = gameState.GetGameData().IsLoaded()
+            && GetRenderCamera().GetViewMatrix() != lastDrawnView;
+        const bool drawWorld = guiManager.InMainView() || guiManager.InCombatView()
+            || !postProcess.HasFrame() || viewChanged;
+        if (drawWorld && gameState.GetGameData().IsLoaded())
+            lastDrawnView = GetRenderCamera().GetViewMatrix();
         if (gameState.GetGameData().IsLoaded())
         {
             // { *** Draw 3D World ***
             gameRunner.UpdateViewCamera();
-            UpdateLightCamera();
 
             glEnable(GL_BLEND);
             glEnable(GL_MULTISAMPLE);  
 
-            double bakTimeOfDay = (gameState.GetWorldTime().GetTime().mTime % 43200);
-            auto twoPi = std::numbers::pi_v<double> * 2.0;
-            // light starts at 6 after midnight
-            auto sixHours = 7200.0;
-            auto beginDay = bakTimeOfDay - sixHours;
-            bool isNight = bakTimeOfDay < 7200 || bakTimeOfDay > 36000;
-            light.mDirection = glm::vec3{
-                std::cos(beginDay * (twoPi / (28800 * 2))),
-                isNight ? .1 : -.25,
-                0};
-            float ambient = isNight
-                ? .05
-                : std::sin(beginDay * (twoPi / 57600));
-            light.mAmbientColor = glm::vec3{ambient};
-            light.mDiffuseColor = ambient * glm::vec3{
-                1.,
-                std::sin(beginDay * (twoPi / (57600 * 2))),
-                std::sin(beginDay * (twoPi / (57600 * 2)))
-            };
-
-            light.mSpecularColor = isNight ? glm::vec3{0} : ambient * glm::vec3{
-                1.,
-                std::sin(beginDay * (twoPi / (57600 * 2))),
-                std::sin(beginDay * (twoPi / (57600 * 2)))
-            };
-            light.mFogColor = ambient * glm::vec3{.15, .31, .36};
-
-            if (gameRunner.GetClipDisplayMode() != Game::ClipDisplayMode::OnlyClips)
+            // Light, sky and clouds for the time of day in this world:
+            // Midkemia, or Timirianya (zone 9)
+            const auto zoneNumber = gameRunner.mZoneData
+                ? gameRunner.mZoneData->mZoneLabel.GetZoneNumber()
+                : 1u;
+            const auto& world = Celestial::ForZone(zoneNumber);
+            if (!gameRunner.mZoneData)
             {
+                cloudDomeZone.reset();
+                cloudDome.reset();
+            }
+            else if (cloudDomeZone != zoneNumber)
+            {
+                cloudDomeZone = zoneNumber;
+                cloudDome = Celestial::CloudDomeForZone(
+                    gameRunner.mZoneData->mWorldTiles, world.mCloudSize);
+            }
+            frameLighting = Celestial::ComputeFrameLighting(Celestial::FrameLightingInput{
+                .mWorld = world,
+                .mWorldTime = gameState.GetWorldTime().GetTime().mTime,
+                .mSeconds = glfwGetTime(),
+                .mUnderground = gameRunner.mGameState.IsUnderground(),
+                .mSkyTint = gameRunner.mZoneData && world.mUsePaletteTint
+                    ? Celestial::PaletteSkyTint(gameRunner.mZoneData->mPalette)
+                    : glm::vec3{1},
+                .mSnow = Celestial::SnowCover(zoneNumber),
+                .mDome = config.mGraphics.mClouds ? cloudDome : std::nullopt});
+            {
+                // The fog strength is a setting of its own
+                const auto fogStrength = light.mFogStrength;
+                light = frameLighting.mLight;
+                light.mFogStrength = fogStrength;
+            }
+            // The shadow map follows this frame's sun (not the last frame's)
+            UpdateLightCamera();
+
+            if (drawWorld && gameRunner.GetClipDisplayMode() != Game::ClipDisplayMode::OnlyClips)
+            {
+                gpuTimers.Begin(Graphics::GpuTimers::Shadow);
+                // (cleared only, with shadows off in config.json: all lit)
                 renderer.BeginDepthMapDraw();
-                renderer.DrawDepthMap(
-                    gameRunner.GetZoneRenderData(),
-                    gameRunner.mSystems->GetRenderables(),
-                    lightCamera);
-                if (!gameRunner.mGameState.GetOverheadView())
+                if (config.mGraphics.mShadows)
+                {
+                    renderer.DrawDepthMap(
+                        gameRunner.GetZoneRenderData(),
+                        gameRunner.mSystems->GetRenderables(),
+                        lightCamera,
+                        &gameRunner.mSystems->GetRenderableGrid(gameRunner.GetZoneRenderData()));
+                }
+                if (config.mGraphics.mShadows && !gameRunner.mGameState.GetOverheadView())
                 {
                     renderer.DrawDepthMap(
                         gameRunner.GetZoneRenderData(),
                         gameRunner.mSystems->GetSprites(),
-                        lightCamera);
+                        lightCamera,
+                        &gameRunner.mSystems->GetSpriteGrid(gameRunner.GetZoneRenderData()));
                 }
                 renderer.EndDepthMapDraw();
+                gpuTimers.End(Graphics::GpuTimers::Shadow);
             }
 
-            glViewport(zoneViewportGL.x, zoneViewportGL.y, zoneViewportGL.z, zoneViewportGL.w);
-            // Dark blue background
-            if (gameRunner.mGameState.IsUnderground())
+            glViewport(zoneViewportScreen.x, zoneViewportScreen.y, zoneViewportScreen.z, zoneViewportScreen.w);
+            // Black: the sky is drawn separately now, and this clear covers the
+            // whole window, so a colour here showed through around full screen
+            // pictures such as the book pages
+            glClearColor(0, 0, 0, 0);
+            glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+            if (!drawWorld)
             {
-                glClearColor(0, 0, 0, 0);
+                // Paused behind another screen: the last picture again
+                for (auto pass : {Graphics::GpuTimers::Shadow, Graphics::GpuTimers::Sky,
+                    Graphics::GpuTimers::Scene, Graphics::GpuTimers::Picking})
+                {
+                    gpuTimers.Idle(pass);
+                }
+                gpuTimers.Begin(Graphics::GpuTimers::Post);
+                postProcess.RedrawLast(zoneViewportScreen);
             }
             else
             {
-                glClearColor(ambient * 0.15f, ambient * 0.31f, ambient * 0.36f, 0.0f);
-            }
-            glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+                gpuTimers.Begin(Graphics::GpuTimers::Sky);
+                renderer.UpdateCloudShadows(light, GetRenderCamera());
+                postProcess.BeginScene();
+                if (!gameRunner.mGameState.IsUnderground())
+                {
+                    renderer.DrawSky(GetRenderCamera(), frameLighting.mSky);
+                }
+                gpuTimers.End(Graphics::GpuTimers::Sky);
+                gpuTimers.Begin(Graphics::GpuTimers::Scene);
 
-            if (gameRunner.GetClipDisplayMode() != Game::ClipDisplayMode::OnlyClips)
-            {
-                renderer.DrawWithShadow(
-                    gameRunner.GetZoneRenderData(),
-                    gameRunner.mSystems->GetRenderables(),
-                    light,
-                    lightCamera,
-                    GetRenderCamera(),
-                    false,
-                    gameRunner.IsCombatCameraActive());
-
-                if (!gameRunner.mGameState.GetOverheadView())
+                if (gameRunner.GetClipDisplayMode() != Game::ClipDisplayMode::OnlyClips)
                 {
                     renderer.DrawWithShadow(
                         gameRunner.GetZoneRenderData(),
-                        gameRunner.mSystems->GetSprites(),
+                        gameRunner.mSystems->GetRenderables(),
                         light,
                         lightCamera,
                         GetRenderCamera(),
-                        true);
+                        false,
+                        gameRunner.IsCombatCameraActive(),
+                        &gameRunner.mSystems->GetRenderableGrid(gameRunner.GetZoneRenderData()));
 
-                    const auto& dynamicRenderables = gameRunner.mSystems->GetDynamicRenderables();
-                    for (const auto& obj : dynamicRenderables)
+                    if (!gameRunner.mGameState.GetOverheadView())
                     {
-                        std::vector<DynamicRenderable> data{};
-                        data.emplace_back(obj);
                         renderer.DrawWithShadow(
-                            *obj.GetRenderData(),
-                            data,
+                            gameRunner.GetZoneRenderData(),
+                            gameRunner.mSystems->GetSprites(),
                             light,
                             lightCamera,
                             GetRenderCamera(),
-                            true);
-                    }
+                            true,
+                            false,
+                            &gameRunner.mSystems->GetSpriteGrid(gameRunner.GetZoneRenderData()));
 
-                    renderer.DrawText3D(
-                        gameRunner.mGlyphStore.GetRenderData(),
-                        gameRunner.mSystems->GetTextRenderables(),
-                        GetRenderCamera());
+                        const auto& dynamicRenderables = gameRunner.mSystems->GetDynamicRenderables();
+                        for (const auto& obj : dynamicRenderables)
+                        {
+                            // A view of one object: no vector built per object per frame
+                            renderer.DrawWithShadow(
+                                *obj.GetRenderData(),
+                                std::span<const DynamicRenderable>{&obj, 1},
+                                light,
+                                lightCamera,
+                                GetRenderCamera(),
+                                true);
+                        }
+
+                        renderer.DrawText3D(
+                            gameRunner.mGlyphStore.GetRenderData(),
+                            gameRunner.mSystems->GetTextRenderables(),
+                            GetRenderCamera());
+                    }
+                    else
+                    {
+                        glDisable(GL_DEPTH_TEST);
+                        renderer.DrawWithShadow(
+                            gameRunner.GetMapIconsRenderData(),
+                            gameRunner.GetPartyMarker(),
+                            light,
+                            lightCamera,
+                            GetRenderCamera(),
+                            false);
+                        glEnable(GL_DEPTH_TEST);
+                    }
                 }
-                else
+
+                if (gameRunner.GetClipDisplayMode() != Game::ClipDisplayMode::Vanilla)
                 {
-                    glDisable(GL_DEPTH_TEST);
                     renderer.DrawWithShadow(
-                        gameRunner.GetMapIconsRenderData(),
-                        gameRunner.GetPartyMarker(),
+                        gameRunner.GetZoneRenderData(),
+                        gameRunner.GetClipRenderables(),
                         light,
                         lightCamera,
                         GetRenderCamera(),
                         false);
-                    glEnable(GL_DEPTH_TEST);
                 }
-            }
 
-            if (gameRunner.GetClipDisplayMode() != Game::ClipDisplayMode::Vanilla)
-            {
-                renderer.DrawWithShadow(
-                    gameRunner.GetZoneRenderData(),
-                    gameRunner.GetClipRenderables(),
-                    light,
-                    lightCamera,
-                    GetRenderCamera(),
-                    false);
+                // God rays: where the sun is on the screen, strongest with the
+                // sun in view, fading as it leaves the screen and with the
+                // direct sunlight (none at night or underground)
+                auto effects = Graphics::PostProcess::Effects{};
+                auto& godRays = effects.mGodRays;
+                const auto& camera = GetRenderCamera();
+                const auto sunClip = camera.GetProjectionMatrix() * camera.GetViewMatrix()
+                    * glm::vec4{frameLighting.mSky.mSunDirection, 0.0f};
+                if (sunClip.w > 0.0f && !gameRunner.mGameState.IsUnderground())
+                {
+                    godRays.mSunPosition = glm::vec2{sunClip} / sunClip.w * 0.5f + 0.5f;
+                    const auto outside = std::max(
+                        std::max(-godRays.mSunPosition.x, godRays.mSunPosition.x - 1.0f),
+                        std::max(-godRays.mSunPosition.y, godRays.mSunPosition.y - 1.0f));
+                    godRays.mStrength = config.mGraphics.mGodRays * frameLighting.mDirectLight
+                        * (1.0f - glm::smoothstep(0.0f, 0.4f, outside));
+                }
+                // Ambient occlusion: darker where things meet (objects on the
+                // ground, corners); none in the map view from above
+                effects.mAmbientOcclusion.mProjection = camera.GetProjectionMatrix();
+                effects.mAmbientOcclusion.mStrength =
+                    gameRunner.mGameState.GetOverheadView() ? 0.0f : config.mGraphics.mAmbientOcclusion;
+                if (config.mGraphics.mColorGrading)
+                {
+                    effects.mGrade = Celestial::GradeFor(
+                        world, frameLighting.mSunHeight, frameLighting.mDayAmount);
+                }
+                gpuTimers.End(Graphics::GpuTimers::Scene);
+                gpuTimers.Begin(Graphics::GpuTimers::Post);
+                postProcess.EndScene(effects, zoneViewportScreen);
             }
         }
 
-        if (gameState.GetGameData().IsLoaded())
+        gpuTimers.End(Graphics::GpuTimers::Post);
+
+        if (gameState.GetGameData().IsLoaded() && drawWorld)
         {
+            gpuTimers.Begin(Graphics::GpuTimers::Picking);
+            renderer.SetPickPosition({pointerPosX, pointerPosY});
             glDisable(GL_BLEND);
             glDisable(GL_MULTISAMPLE);
 
@@ -743,16 +1043,22 @@ int main(int argc, char** argv)
                     gameRunner.mSystems->GetSprites(),
                     gameRunner.mSystems->GetDynamicRenderables(),
                     GetRenderCamera(),
-                    gameRunner.IsCombatCameraActive());
+                    gameRunner.IsCombatCameraActive(),
+                    &gameRunner.mSystems->GetRenderableGrid(gameRunner.GetZoneRenderData()),
+                    &gameRunner.mSystems->GetSpriteGrid(gameRunner.GetZoneRenderData()));
             }
             renderer.StartPickReadback({pointerPosX, pointerPosY});
+            gpuTimers.End(Graphics::GpuTimers::Picking);
 
             glEnable(GL_BLEND);
             glEnable(GL_MULTISAMPLE);
         }
 
         //// { *** Draw 2D GUI ***
+        gpuTimers.Begin(Graphics::GpuTimers::Gui);
         guiRenderer.RenderGui(&root);
+        gpuTimers.End(Graphics::GpuTimers::Gui);
+        const auto drawStats = renderer.TakeStats();
 
         // { *** IMGUI START ***
         if (showImgui)
@@ -766,6 +1072,24 @@ int main(int argc, char** argv)
 
             ShowCameraGui(partyCamera);
             console.Draw("Console", &consoleOpen);
+
+            ImGui::Begin("Frame timings");
+            ImGui::Text("Per pass (ms)      GPU    CPU");
+            for (unsigned p = 0; p < Graphics::GpuTimers::PassCount; p++)
+            {
+                const auto pass = static_cast<Graphics::GpuTimers::Pass>(p);
+                ImGui::Text("  %-12s  %6.2f %6.2f",
+                    Graphics::GpuTimers::sNames[p].data(),
+                    gpuTimers.GetMs(pass),
+                    gpuTimers.GetCpuMs(pass));
+            }
+            ImGui::Text("  %-12s  %6.2f", "GPU total", gpuTimers.GetTotalMs());
+            ImGui::Text("Objects drawn / culled:");
+            ImGui::Text("  Shadow map   %5u / %5u", drawStats.mShadow.mDrawn, drawStats.mShadow.mCulled);
+            ImGui::Text("  Scene        %5u / %5u", drawStats.mScene.mDrawn, drawStats.mScene.mCulled);
+            ImGui::Text("  Picking      %5u / %5u", drawStats.mPick.mDrawn, drawStats.mPick.mCulled);
+            ImGui::Text("Frame time: %6.2f ms (%.0f fps)", cpuFrameMs, cpuFrameMs > 0 ? 1000.0 / cpuFrameMs : 0.0);
+            ImGui::End();
         }
 
         if (guiManager.InMainView() && !guiManager.GetCombatSequenceActive())
@@ -773,7 +1097,7 @@ int main(int argc, char** argv)
             gameRunner.RunGameUpdate(config.mGame.mAdvanceTime);
             if (config.mAudio.mEnableBackgroundSounds)
             {
-                BAK::PlayBackgroundSounds(gameRunner.mGameState);
+                backgroundSounds.Update(gameRunner.mGameState, deltaTime);
             }
         }
 
@@ -844,9 +1168,28 @@ int main(int argc, char** argv)
         // *** IMGUI END *** }
      
         glfwSwapBuffers(window.get());
+        {
+            const double now = glfwGetTime();
+            const double ms = (now - lastFrameTime) * 1000.0;
+            lastFrameTime = now;
+            cpuFrameMs = cpuFrameMs == 0 ? ms : cpuFrameMs * 0.95 + ms * 0.05;
+        }
     }
-    while (glfwGetKey(window.get(), GLFW_KEY_ESCAPE) != GLFW_PRESS 
-        && glfwWindowShouldClose(window.get()) == 0);
+    while (glfwWindowShouldClose(window.get()) == 0);
+
+    // Keep field of view and tilt for the next start
+    if (!gLoadedConfigPath.empty())
+    {
+        auto pitch = partyCamera.GetAngle().y;
+        if (pitch > glm::pi<float>()) pitch -= 2.0f * glm::pi<float>();
+        const auto Format = [](double v){
+            auto ss = std::ostringstream{};
+            ss << std::fixed << std::setprecision(3) << v;
+            return ss.str();
+        };
+        Config::SaveGameSetting(gLoadedConfigPath, "FovZoom", Format(partyCamera.GetFovZoom()));
+        Config::SaveGameSetting(gLoadedConfigPath, "CameraPitch", Format(glm::degrees(pitch)));
+    }
 
     if (showImgui)
     {

@@ -25,6 +25,7 @@ CombatEncounterHandler::CombatEncounterHandler(
     mGuiManager{guiManager},
     mDynamicDialogScene{dynamicDialogScene},
     mEnterCombatCallback{},
+    mInitiative{CombatInitiative::Enemies},
     mLogger{Logging::LogState::GetLogger("Game::CombatEncounterHandler")}
 {}
 
@@ -196,6 +197,7 @@ bool CombatEncounterHandler::CheckAndDoCombatEncounter(
     }
 
     const auto [character, stealth] = mGameState.GetPartySkill(BAK::SkillType::Stealth, false);
+    mInitiative = CombatInitiative::Enemies;
     // Check whether players are in valid combatable position???
     auto timeOfScouting = mGameState.Apply(BAK::State::GetCombatClickedTime, combat.mCombatIndex);
     auto timeDiff = (mGameState.GetWorldTime().GetTime() - timeOfScouting).mTime;
@@ -214,6 +216,7 @@ bool CombatEncounterHandler::CheckAndDoCombatEncounter(
             mGameState.GetParty().ImproveSkillForAll(
                 BAK::SkillType::Stealth, BAK::SkillChange::ExercisedSkill, 1);
             mGameState.SetDialogContext_7530(0);
+            mInitiative = CombatInitiative::Party;
         }
     }
     else
@@ -228,7 +231,6 @@ bool CombatEncounterHandler::CheckAndDoCombatEncounter(
 
     if (combat.mEntryDialog.mValue != 0)
     {
-        // FIXME: Need to add surprise to EnterCombatScreen
         // recordTimeOfCombat at (combatIndex << 2) + 0x3967
         mGuiManager.SetCombatSequenceActive(true);
         mDynamicDialogScene.SetDialogFinished(

@@ -84,6 +84,9 @@ public:
     ContainerHeader(ContainerCombatLocationTag, FileBuffer& fb);
 
     ZoneNumber GetZone() const;
+    // Only containers placed in the world have a position (not the
+    // ones of combatants or of locations such as shops)
+    bool HasPosition() const;
     GamePosition GetPosition() const;
     HotspotRef GetHotspotRef() const;
     CombatIndex GetCombatNumber() const;
@@ -157,6 +160,9 @@ public:
         mLastAccessed{lastAccessed},
         mInventory{std::move(inventory)}
     {
+        // Items in containers are never equipped; the game data and old
+        // saves can carry the flag from whoever had the item before
+        mInventory.UnequipAll();
     }
 
     GenericContainer(GenericContainer&&) noexcept                 = default;
@@ -197,7 +203,12 @@ public:
 
     bool CanAddItem(const InventoryItem& item) const override
     {
-        return mInventory.CanAddContainer(item);
+        // Shops and inns page through their goods; other containers show
+        // everything in one grid, so an item must also fit there
+        const auto type = GetContainerType();
+        if (mShop || type == ContainerType::Shop || type == ContainerType::Inn)
+            return mInventory.CanAddContainer(item);
+        return mInventory.CanAddContainerGrid(item);
     }
 
     bool GiveItem(const InventoryItem& item) override
@@ -208,7 +219,9 @@ public:
             mInventory.RemoveItem(BAK::InventoryIndex(mInventory.GetCapacity() - sTypicalShopBuffer));
         }
 
-        mInventory.AddItem(item);
+        auto unequipped = item;
+        unequipped.SetEquipped(false);
+        mInventory.AddItem(unequipped);
         return true;
     }
 

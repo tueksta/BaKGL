@@ -67,6 +67,8 @@ std::unique_ptr<GLFWwindow, DestroyGlfwWindow> MakeGlfwWindow(
     }
 
     glfwMakeContextCurrent(window);
+    // Sync to the display: without this the render loop ran flat out (100% CPU)
+    glfwSwapInterval(1);
 
     glewExperimental = true;
     if (glewInit() != GLEW_OK)

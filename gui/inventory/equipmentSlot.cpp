@@ -12,7 +12,7 @@ EquipmentSlot::EquipmentSlot(
     glm::vec2 pos,
     glm::vec2 dims,
     const Icons& mIcons,
-    int icon)
+    std::optional<int> blankIcon)
 :
     Widget{
         RectTag{},
@@ -21,30 +21,29 @@ EquipmentSlot::EquipmentSlot(
         glm::vec4{},
         true
     },
-    mBlank{
-        ImageTag{},
-        std::get<Graphics::SpriteSheetIndex>(
-            mIcons.GetInventoryIcon(icon)),
-        std::get<Graphics::TextureIndex>(
-            mIcons.GetInventoryIcon(icon)),
-        glm::vec2{0},
-        dims,
-        true
-    }
+    mBlank{}
 {
+    if (blankIcon)
+    {
+        const auto [spriteSheet, texture, _] = mIcons.GetInventoryIcon(*blankIcon);
+        mBlank.emplace(ImageTag{}, spriteSheet, texture, glm::vec2{0}, dims, true);
+    }
     ClearItem();
 }
 
 void EquipmentSlot::PropagateUp(const DragEvent& event)
 {
     // Display blank slot image when you lift the equipment off the slot
-    evaluate_if<DragStarted>(event, [&](const auto&){
-            AddChildFront(&mBlank);
-        });
+    if (mBlank)
+    {
+        evaluate_if<DragStarted>(event, [&](const auto&){
+                AddChildFront(&*mBlank);
+            });
 
-    evaluate_if<DragEnded>(event, [&](const auto&){
-            RemoveChild(&mBlank);
-        });
+        evaluate_if<DragEnded>(event, [&](const auto&){
+                RemoveChild(&*mBlank);
+            });
+    }
 
     Widget::PropagateUp(event);
 }
@@ -52,7 +51,8 @@ void EquipmentSlot::PropagateUp(const DragEvent& event)
 void EquipmentSlot::ClearItem()
 {
     ClearChildren();
-    AddChildBack(&mBlank);
+    if (mBlank)
+        AddChildBack(&*mBlank);
 }
 
 bool EquipmentSlot::HasItem() const

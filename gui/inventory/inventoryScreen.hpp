@@ -78,6 +78,7 @@ public:
 
     /* Widget */
     bool OnMouseEvent(const MouseEvent& event) override;
+    bool OnKeyEvent(const KeyEvent& event) override;
     void PropagateUp(const DragEvent& event) override;
 
     std::optional<std::pair<BAK::ActiveCharIndex, BAK::InventoryIndex>> GetSelectedItem() const;
@@ -150,6 +151,12 @@ private:
     void SplitStackBeforeTransferItemToCharacter(
         InventorySlot& slot,
         BAK::ActiveCharIndex character);
+
+    // "Share with party": deal the whole stack out one at a time to every
+    // party member, starting with the one it was dropped on
+    void ShareItemWithParty(
+        InventorySlot& slot,
+        BAK::ActiveCharIndex firstCharacter);
     
     // This happens at the callback on container display
     void MoveItemToContainer(InventorySlot& slot, bool share, unsigned amount);
@@ -170,7 +177,11 @@ private:
     
     void ShowItemDescription(const BAK::InventoryItem& item);
 
+    // The "no room" dialog; the context picks its text (see
+    // BAK::GetNoRoomDialogContext), the character is the one who speaks
+    void ShowNoRoomDialog(unsigned context, BAK::ActiveCharIndex character);
     void HighlightValidDrops(const InventorySlot& slot);
+    void DimIfNotSelected(BAK::ActiveCharIndex person);
     void UnhighlightDrops();
     
     void UpdatePartyMembers();
@@ -228,7 +239,10 @@ private:
     std::function<void(std::optional<std::pair<BAK::ActiveCharIndex, BAK::InventoryIndex>>)> mItemSelectionCallback;
     std::optional<BAK::InventoryIndex> mSelectedItem;
     BAK::IContainer* mContainer;
+    BAK::EntityType mContainerEntityType;
     bool mNeedRefresh;
+    // Set when a drag starts, raised to the top after the mouse event
+    Widget* mDragSource;
 
     const Logging::Logger& mLogger;
 };

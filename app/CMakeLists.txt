@@ -1,8 +1,10 @@
 add_library(app
+    celestial.hpp
     config.hpp config.cpp
+    frameLighting.hpp frameLighting.cpp
 )
 
-target_link_libraries(app com)
+target_link_libraries(app com bak graphics)
 
 list(APPEND APP_BINARIES
     #decomp_ttm
@@ -21,9 +23,11 @@ list(APPEND APP_BINARIES
     display_save
     display_startup_files
     display_sound
+    export_sounds
     display_spells
     display_req
     display_tbl
+    list_sprites
     display_tile
     #display_traps
     display_script
@@ -64,4 +68,5 @@ endforeach()
 
 install(TARGETS main3d image_extractor extractor)
 
-
+# export_sounds renders MIDI with ADLMIDI directly
+target_include_directories(export_sounds PRIVATE ${audiocodecs_SOURCE_DIR}/libADLMIDI/include)

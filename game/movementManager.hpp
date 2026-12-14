@@ -1,6 +1,7 @@
 #pragma once
 
 #include "bak/coordinates.hpp"
+#include "bak/entityType.hpp"
 #include "bak/types.hpp"
 
 #include "graphics/glm.hpp"
@@ -61,6 +62,7 @@ public:
 
     void ApplyPendingTurn();
 
+    bool IsPathFree(BAK::GamePositionAndHeading location, float distance) const;
     bool CannotMoveHere(BAK::GamePosition playerPos) const;
     bool IsOnRoad(BAK::GamePosition playerPos) const;
     bool IsOnPit(glm::uvec2 pos) const;
@@ -100,7 +102,7 @@ private:
     const DoorLocationMap* mDoorLocations{nullptr};
     float mDefaultHeight{BAK::gBakCameraHeight};
     bool mClipEnabled{false};
-    bool mWallSlide{false};
+    bool mWallSlide{true};
 
     std::optional<BAK::GameHeading> mPendingTurnHeading;
     BAK::CardinalDirection mPendingTurnDirection{};

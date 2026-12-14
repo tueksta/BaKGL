@@ -46,6 +46,8 @@ private:
     Graphics::TextureStore mCharacters;
 };
 
-Font LoadFont(FileBuffer& fb);
+// fontName (e.g. "GAME.FNT") is used to find replacement glyphs in the
+// graphics overrides folder: <overrides>/GAME.FNT/<character code>.PNG
+Font LoadFont(FileBuffer& fb, const std::string& fontName = "");
 
 }

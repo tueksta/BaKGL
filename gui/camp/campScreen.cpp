@@ -440,4 +440,15 @@ void CampScreen::AddChildren()
     }
 }
 
+// Escape stops camping if time is passing, otherwise leaves the camp
+bool CampScreen::OnKeyEvent(const KeyEvent& event)
+{
+    if (IsEscape(event))
+    {
+        HandleButton(mTimeElapser != nullptr ? sStop : sExit);
+        return true;
+    }
+    return Widget::OnKeyEvent(event);
+}
+
 }

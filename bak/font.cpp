@@ -2,12 +2,15 @@
 #include "bak/font.hpp"
 
 #include "bak/file/fileBuffer.hpp"
+#include "bak/textureFactory.hpp"
 
 #include "com/assert.hpp"
 #include "com/logger.hpp"
+#include "com/path.hpp"
 
 #include "graphics/texture.hpp"
 
+#include <filesystem>
 #include <iostream>
 #include <vector>
 
@@ -69,13 +72,15 @@ std::size_t Font::GetSpace() const
 {
     // The width of 'a'
     return static_cast<float>(
-        mCharacters.GetTexture(0).GetWidth());
+        mCharacters.GetTexture(0).GetTargetWidth());
 }
 
 char Font::GetFirstChar() const { return mFirstChar; }
 unsigned Font::GetWidth(char c) const
 {
-    return mCharacters.GetTexture(GetIndex(c)).GetWidth();
+    // The size the glyph is drawn at, not its pixel size: a higher
+    // resolution replacement glyph keeps the original metrics
+    return mCharacters.GetTexture(GetIndex(c)).GetTargetWidth();
 }
 
 unsigned Font::GetHeight() const
@@ -83,9 +88,16 @@ unsigned Font::GetHeight() const
     return mHeight;
 }
 
-Font LoadFont(FileBuffer& fb)
+Font LoadFont(FileBuffer& fb, const std::string& fontName)
 {
     const auto& logger = Logging::LogState::GetLogger(__FUNCTION__);
+
+    // Optional higher resolution glyphs, one PNG per character code
+    const auto overrideDirectory = Paths::Get().GetModDirectoryPath() / fontName;
+    const bool haveOverrides = !fontName.empty()
+        && !Paths::Get().GetModDirectory().empty()
+        && std::filesystem::is_directory(overrideDirectory);
+    unsigned overridesLoaded = 0;
 
     auto fntBuf = fb.Find(DataTag::FNT);
     
@@ -120,6 +132,19 @@ Font LoadFont(FileBuffer& fb)
         glyphBuf.Seek(glyphDataStart + i);
         const auto width = glyphBuf.GetUint8();
         glyphBuf.Seek(glyphDataStart + numChars + glyphOffsets[i]);
+
+        if (haveOverrides)
+        {
+            const auto replacement = overrideDirectory
+                / (std::to_string(firstChar + i) + ".PNG");
+            if (std::filesystem::exists(replacement))
+            {
+                // Same size on screen as the original glyph
+                textures.AddTexture(PNGToTexture(replacement.string(), width, height));
+                overridesLoaded++;
+                continue;
+            }
+        }
 
         if (version == 0xff)
         {
@@ -156,6 +181,12 @@ Font LoadFont(FileBuffer& fb)
             throw std::runtime_error("Unexpected font version: ");
         }
     }
+    if (haveOverrides)
+    {
+        logger.Info() << "Loaded " << overridesLoaded << " replacement glyphs for "
+            << fontName << " from " << overrideDirectory << "\n";
+    }
+
     // OpenGL requires min texture dims of 16
     auto empty = Glyph{16, 16, std::array<std::uint16_t, 16>{}};
     textures.AddTexture(GlyphToTexture(empty));

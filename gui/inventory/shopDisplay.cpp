@@ -176,7 +176,7 @@ void ShopDisplay::UpdateInventoryContents()
 
         arranger.PlaceItems(
             begin, end,
-            3, 2,
+            BAK::GridCell{3, 2},
             glm::vec2{98, 60},
             true,
             [&](auto invIndex, const auto& item, const auto itemPos, const auto dims)

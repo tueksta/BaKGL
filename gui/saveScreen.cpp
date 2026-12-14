@@ -1,5 +1,7 @@
 #include "gui/saveScreen.hpp"
 
+#include <algorithm>
+
 #include "bak/saveManager.hpp"
 
 #include "gui/backgrounds.hpp"
@@ -131,6 +133,8 @@ SaveScreen::SaveScreen(
     mNeedRefresh{false},
     mLogger{Logging::LogState::GetLogger("Gui::SaveScreen")}
 {
+    // Make sure there is a save folder from the start (bookmarks need one)
+    EnsureSaveDirectory();
     mDirectoryLabel.SetText(mFont, "Directories");
     mFilesLabel.SetText(mFont, "Games");
     mRestoreLabel.SetText(mFont, "#Restore Game");
@@ -215,32 +219,64 @@ void SaveScreen::RemoveDirectory()
         return;
 
     mSaveManager.RemoveDirectory(*mSelectedDirectory);
-    if (*mSelectedDirectory > 0)
+    const auto& dirs = mSaveManager.GetSaves();
+    if (dirs.empty())
     {
-        (*mSelectedDirectory)--;
+        // Never leave the player without a save folder: recreate the
+        // default one (empty) and select it, so saving and the bookmark
+        // keep working
+        EnsureSaveDirectory();
+        mSelectedSave.reset();
+        mDirectorySaveInput.SetText(
+            mSelectedDirectory
+                ? mSaveManager.GetSaves().at(*mSelectedDirectory).mName
+                : "");
+        mFileSaveInput.SetText("");
+    }
+    else
+    {
+        if (*mSelectedDirectory > 0)
+        {
+            (*mSelectedDirectory)--;
+        }
+        *mSelectedDirectory = std::min(*mSelectedDirectory, dirs.size() - 1);
+        const auto& dir = dirs.at(*mSelectedDirectory);
+        mDirectorySaveInput.SetText(dir.mName);
+        if (dir.mSaves.empty())
+        {
+            mSelectedSave.reset();
+            mFileSaveInput.SetText("");
+        }
+        else
+        {
+            mSelectedSave = 0;
+            mFileSaveInput.SetText(dir.mSaves.front().mName);
+        }
     }
     RefreshGui();
 }
 
 void SaveScreen::RemoveFile()
 {
-    if (!mSelectedSave)
+    if (!mSelectedSave || !mSelectedDirectory)
         return;
 
-    assert(mSelectedDirectory);
-
-    // Disable remove file button when no saves in selected dir
     mSaveManager.RemoveSave(*mSelectedDirectory, *mSelectedSave);
+    const auto& saves = mSaveManager.GetSaves().at(*mSelectedDirectory).mSaves;
+    if (saves.empty())
+    {
+        // Last save in this directory: remove the directory too
+        mSelectedSave.reset();
+        RemoveDirectory();
+        return;
+    }
+
     if (*mSelectedSave > 0)
     {
         (*mSelectedSave)--;
-        mFileSaveInput.SetText(mSaveManager.GetSaves().at(*mSelectedDirectory).mSaves.front().mName);
-
     }
-    if (mSaveManager.GetSaves().at(*mSelectedDirectory).mSaves.size() == 0)
-    {
-        RemoveDirectory();
-    }
+    *mSelectedSave = std::min(*mSelectedSave, saves.size() - 1);
+    mFileSaveInput.SetText(saves.at(*mSelectedSave).mName);
     RefreshGui();
 }
 
@@ -260,14 +296,69 @@ void SaveScreen::SaveGame(bool isBookmark)
 
 bool SaveScreen::CanSaveBookmark() const
 {
-    return mSelectedDirectory.has_value();
+    // A save folder always exists (created at start if missing), so a
+    // bookmark can be saved from the first moment in the game
+    return true;
+}
+
+void SaveScreen::EnsureSaveDirectory()
+{
+    mSaveManager.RefreshSaves();
+    mSaveManager.EnsureDefaultDirectory();
+    const auto count = mSaveManager.GetSaves().size();
+    if (count > 0 && (!mSelectedDirectory || *mSelectedDirectory >= count))
+    {
+        mSelectedDirectory = 0;
+        mSelectedSave.reset();
+    }
 }
 
 const BAK::SaveFile& SaveScreen::SaveBookmark()
 {
-    mSaveManager.RefreshSaves();
-    const auto& dirName = mSaveManager.GetSaves().at(*mSelectedDirectory).mName;
+    EnsureSaveDirectory();
+    const auto dirName = mSaveManager.GetSaves().at(*mSelectedDirectory).mName;
     return mSaveManager.MakeSave(dirName, "Bookmark", true);
+}
+
+std::optional<std::string> SaveScreen::SelectNewestSave()
+{
+    mSaveManager.RefreshSaves();
+    const auto& directories = mSaveManager.GetSaves();
+    std::optional<std::pair<std::size_t, std::size_t>> newest{};
+    std::filesystem::file_time_type newestTime{};
+    for (std::size_t d = 0; d < directories.size(); ++d)
+    {
+        const auto& saves = directories[d].mSaves;
+        for (std::size_t s = 0; s < saves.size(); ++s)
+        {
+            std::error_code ec{};
+            const auto time = std::filesystem::last_write_time(saves[s].mPath, ec);
+            if (ec) continue;
+            if (!newest || time > newestTime)
+            {
+                newest = std::make_pair(d, s);
+                newestTime = time;
+            }
+        }
+    }
+    if (!newest) return std::nullopt;
+    DirectorySelected(newest->first);
+    mSelectedSave = newest->second;
+    return directories[newest->first].mSaves[newest->second].mPath;
+}
+
+std::optional<std::string> SaveScreen::GetBookmarkPath()
+{
+    if (!mSelectedDirectory) return std::nullopt;
+    mSaveManager.RefreshSaves();
+    const auto& saves = mSaveManager.GetSaves();
+    if (*mSelectedDirectory >= saves.size()) return std::nullopt;
+    for (const auto& save : saves.at(*mSelectedDirectory).mSaves)
+    {
+        if (save.mName == "Bookmark")
+            return save.mPath;
+    }
+    return std::nullopt;
 }
 
 void SaveScreen::RestoreGame()

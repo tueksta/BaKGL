@@ -466,6 +466,8 @@ Graphics::MeshObject ZoneItemToMeshObject(
             static constexpr std::uint8_t texturePalette3 = 0x81;
             static constexpr std::uint8_t texturePalette4 = 0x11;
             static constexpr std::uint8_t terrainPalette = 0xc1;
+            // Terrain textures 0 to 7, see below
+            static constexpr unsigned sTerrainTextures = 8;
 
             // terrain palette
             // 0 = ground
@@ -572,11 +574,14 @@ Graphics::MeshObject ZoneItemToMeshObject(
                     TextureBlend(0.0);
                 }
             }
-            else if (paletteIndex == terrainPalette)
+            else if (paletteIndex == terrainPalette && colorIndex < sTerrainTextures)
             {
                 textureIndex += store.GetTerrainOffset(BAK::Terrain::Ground);
                 TextureBlend(1.0);
             }
+            // (palette c1 with a higher number is a palette colour: the hills
+            // one2 and one3 use greens 226 to 230; as a terrain texture they
+            // got orange field stripes)
             else if (paletteIndex == texturePalette0
                 || paletteIndex == texturePalette1
                 || paletteIndex == texturePalette2
@@ -587,6 +592,21 @@ Graphics::MeshObject ZoneItemToMeshObject(
             else
             {
                 TextureBlend(0.0);
+            }
+
+            // A face that asks for a texture the zone does not have: draw
+            // it in its colour. (It used to sample an empty layer of a
+            // 256 layer texture array and vanish; with only as many layers
+            // as textures it would get the last texture, e.g. an orange
+            // field on a mountain.)
+            if (textureBlends.back() > 0.0f && textureIndex >= store.GetTextures().size())
+            {
+                logger.Debug() << "Object " << item.GetName() << " face " << index
+                    << " asks for texture " << textureIndex << " of "
+                    << store.GetTextures().size() << ", drawn in its colour\n";
+                textureBlends.resize(textureBlends.size() - 3);
+                TextureBlend(0.0);
+                textureIndex = 0;
             }
 
             if (colorIndex < store.GetTextures().size())

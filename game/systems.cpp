@@ -184,6 +184,7 @@ void Systems::AddClickable(const Clickable& item)
 void Systems::AddRenderable(const Renderable& item)
 {
     mRenderables.emplace_back(item);
+    mRenderableGrid.Invalidate();
 }
 
 void Systems::AddDynamicRenderable(const DynamicRenderable& item)
@@ -199,6 +200,7 @@ void Systems::RemoveRenderable(BAK::EntityIndex i)
     if (it != mRenderables.end())
     {
         mRenderables.erase(it);
+        mRenderableGrid.Invalidate();
     }
 }
 
@@ -221,6 +223,9 @@ void Systems::SetRenderableFrame(BAK::EntityIndex id, std::pair<unsigned, unsign
     if (it != mRenderables.end())
     {
         it->SetObject(object);
+        // Its new mesh may be bigger than its cell's box
+        mRenderableGrid.SetAlwaysTested(
+            static_cast<std::uint32_t>(std::distance(mRenderables.begin(), it)));
     }
 }
 
@@ -247,6 +252,7 @@ void Systems::RemoveClickable(BAK::EntityIndex i)
 void Systems::AddSprite(const Renderable& item)
 {
     mSprites.emplace_back(item);
+    mSpriteGrid.Invalidate();
 }
 
 void Systems::AddBlockable(const CollisionItem& item)
@@ -367,6 +373,20 @@ const std::vector<Graphics::TextRenderable>& Systems::GetTextRenderables() const
 const std::vector<Intersectable>& Systems::GetIntersectables() const { return mIntersectables; }
 const std::vector<Renderable>& Systems::GetRenderables() const { return mRenderables; }
 const std::vector<DynamicRenderable>& Systems::GetDynamicRenderables() const { return mDynamicRenderables; }
+const Graphics::SpatialGrid& Systems::GetRenderableGrid(const Graphics::RenderData& renderData)
+{
+    if (!mRenderableGrid.IsBuiltFor(mRenderables.size(), renderData))
+        mRenderableGrid.Build(mRenderables, renderData);
+    return mRenderableGrid;
+}
+
+const Graphics::SpatialGrid& Systems::GetSpriteGrid(const Graphics::RenderData& renderData)
+{
+    if (!mSpriteGrid.IsBuiltFor(mSprites.size(), renderData))
+        mSpriteGrid.Build(mSprites, renderData);
+    return mSpriteGrid;
+}
+
 const std::vector<Renderable>& Systems::GetSprites() const { return mSprites; }
 const std::vector<Clickable>& Systems::GetClickables() const { return mClickables; }
 const std::vector<CollisionItem>& Systems::GetBlockables() const { return mBlockables; }

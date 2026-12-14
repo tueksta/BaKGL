@@ -1,5 +1,6 @@
 #include "gtest/gtest.h"
 
+#include "bak/container.hpp"
 #include "bak/inventory.hpp"
 #include "bak/inventoryItem.hpp"
 
@@ -463,3 +464,73 @@ TEST_F(InventoryTestFixture, RemoveItem)
 }
 
 }  // namespace
+
+namespace BAK {
+
+// Room by size is not enough: the items must fit the screen's 5 x 4 grid.
+// Two armours (2x2) and four swords fill four columns; two small items sit
+// in the last one. 18 of 20 cells are used, but a fifth sword has no two
+// cells side by side left.
+TEST_F(InventoryTestFixture, CanAddCharacterNeedsGridPlace)
+{
+    auto inventory = Inventory{24, {
+        MakeItem("Armor", 99), MakeItem("Armor", 99),
+        MakeItem("Sword", 99), MakeItem("Sword", 99),
+        MakeItem("Sword", 99), MakeItem("Sword", 99),
+        MakeItem("Normal", 1), MakeItem("Normal", 1)}};
+
+    EXPECT_EQ(inventory.GetSpaceUsed(), 18);
+    EXPECT_EQ(inventory.CanAddCharacter(MakeItem("Sword", 99)), 0);
+    EXPECT_EQ(inventory.CanAddCharacter(MakeItem("Normal", 1)), 1);
+}
+
+// Equipped items have their own slots and do not take grid cells
+TEST_F(InventoryTestFixture, CanAddCharacterIgnoresEquippedInGrid)
+{
+    auto inventory = Inventory{24, {
+        MakeItem("Armor", 99), MakeItem("Armor", 99),
+        MakeItem("Sword", 99), MakeItem("Sword", 99),
+        MakeItem("Sword", 99), MakeItem("Sword", 99),
+        MakeItem("Normal", 1), MakeItem("Normal", 1)}};
+    inventory.GetAtIndex(InventoryIndex{2}).SetEquipped(true);
+
+    EXPECT_EQ(inventory.CanAddCharacter(MakeItem("Sword", 99)), 1);
+}
+
+TEST_F(InventoryTestFixture, CanAddContainerGridNeedsGridPlace)
+{
+    // The container grid is 7 x 4: three armours and six swords fill six
+    // columns, the last column takes only small items
+    auto inventory = Inventory{20, {
+        MakeItem("Armor", 99), MakeItem("Armor", 99), MakeItem("Armor", 99),
+        MakeItem("Sword", 99), MakeItem("Sword", 99), MakeItem("Sword", 99),
+        MakeItem("Sword", 99), MakeItem("Sword", 99),
+        MakeItem("Normal", 1)}};
+
+    EXPECT_EQ(inventory.CanAddContainerGrid(MakeItem("Sword", 99)), 1);
+    inventory.AddItem(MakeItem("Sword", 99));
+    // By count it would fit (10 of 20 items), but not in the grid
+    EXPECT_EQ(inventory.CanAddContainer(MakeItem("Sword", 99)), 1);
+    EXPECT_EQ(inventory.CanAddContainerGrid(MakeItem("Sword", 99)), 0);
+    EXPECT_EQ(inventory.CanAddContainerGrid(MakeItem("Normal", 1)), 1);
+}
+
+TEST_F(InventoryTestFixture, ContainerNeverHoldsEquippedItems)
+{
+    // Loaded with an equipped sword (as in the game data or an old save)
+    auto equippedSword = MakeItem("Sword", 50);
+    equippedSword.SetEquipped(true);
+    auto items = std::vector<InventoryItem>{equippedSword};
+    auto container = GenericContainer{
+        ContainerHeader{}, {}, {}, {}, {}, {}, {},
+        Inventory{5, std::move(items)}};
+    EXPECT_FALSE(container.GetInventory().GetAtIndex(InventoryIndex{0}).IsEquipped());
+
+    // Given an equipped armour
+    auto equippedArmor = MakeItem("Armor", 50);
+    equippedArmor.SetEquipped(true);
+    EXPECT_TRUE(container.GiveItem(equippedArmor));
+    EXPECT_FALSE(container.GetInventory().GetAtIndex(InventoryIndex{1}).IsEquipped());
+}
+
+}

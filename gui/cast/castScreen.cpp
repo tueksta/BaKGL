@@ -361,4 +361,14 @@ void CastScreen::AddChildren()
     }
 }
 
+bool CastScreen::OnKeyEvent(const KeyEvent& event)
+{
+    if (IsEscape(event))
+    {
+        HandleButton(sExit);
+        return true;
+    }
+    return Widget::OnKeyEvent(event);
+}
+
 }

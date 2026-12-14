@@ -22,6 +22,9 @@ public:
     void UsePerspectiveMatrix();
 
     void SetGameLocation(const BAK::GamePositionAndHeading& location);
+    // Player preferences (step size / turn size), on top of SetSpeedScale
+    void SetMoveFactor(float factor);
+    void SetTurnFactor(float factor);
     void SetSpeedScale(float scale);
     float GetScaledMoveSpeed() const;
     BAK::GamePositionAndHeading GetGameLocation() const;
@@ -72,14 +75,23 @@ public:
 
     glm::vec2 GetViewportDimensions() const;
     void SetFieldOfView(float fieldOfView);
+    // Player zoom on top of the zone's field of view (1 = original).
+    // Re-applies the perspective unless the camera is in ortho mode.
+    void SetFovZoom(float zoom);
+    float GetFovZoom() const;
 
 private:
     float mMoveSpeed;
     float mTurnSpeed;
     float mSpeedScale{1.0f};
+    // From the player's step size and turn size preferences
+    float mMoveFactor{1.0f};
+    float mTurnFactor{1.0f};
     float mDeltaTime;
 
     float mOrthoZoom{1.0};
+    float mFovZoom{1.0};
+    bool mPerspective{false};
     glm::vec3 mPosition;
     glm::vec3 mLastPosition;
     glm::vec3 mPendingDelta{};

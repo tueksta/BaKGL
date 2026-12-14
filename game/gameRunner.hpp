@@ -88,6 +88,12 @@ public:
 
     /* ICameraManager */
     void ToggleFollowRoad() override;
+    void ToggleNonRotatingMap() override;
+    // Called with the new setting whenever the map orientation is toggled
+    void SetNonRotatingMapChangedCallback(std::function<void(bool)>&& callback)
+    {
+        mNonRotatingMapChanged = std::move(callback);
+    }
     void ShowOverheadView() override;
     void ShowFirstPersonView() override;
     void ZoomOut() override;
@@ -107,6 +113,7 @@ public:
     void UpdateViewCamera();
     MovementManager& GetMovementManager() { return mMovementManager; }
     void CheckClickable(unsigned entityId);
+    bool IsWithinReach(BAK::EntityIndex entityId, const ClickableEntity& clickable);
     void HandleRightClick(unsigned entityId);
     void SetHoveredEntity(std::optional<BAK::EntityIndex> id);
 
@@ -141,6 +148,8 @@ public:
     void ShowOverheadHidden();
 
     const Graphics::RenderData& GetZoneRenderData() const;
+    // World sprites drawn as 3D models (<GraphicsOverrides>/models/*.glb)
+    Graphics::ModelOverrides& GetModelOverrides() { return mModelOverrides; }
     void OnTimeDelta(double timeDelta);
 
     void LoadTileActors(std::uint8_t tileIndex);
@@ -175,6 +184,7 @@ public:
     Camera& mPartyCamera;
     Camera& mViewCamera;
     bool mNonRotatingMap{false};
+    std::function<void(bool)> mNonRotatingMapChanged{};
     BAK::GameState& mGameState;
     Gui::GuiManager& mGuiManager;
     MovementManager mMovementManager;
@@ -201,6 +211,7 @@ public:
     glm::vec3 mPartyMarkerScale{};
 
     std::unique_ptr<Graphics::RenderData> mZoneRenderData{};
+    Graphics::ModelOverrides mModelOverrides{};
     EncounterHandler mEncounterHandler;
 
     std::unordered_map<BAK::CombatIndex, std::vector<BAK::EntityIndex>> mCombatActorIds{};

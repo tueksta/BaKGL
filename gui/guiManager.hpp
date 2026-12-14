@@ -71,6 +71,7 @@ public:
     void LoadGame(std::string save, std::optional<BAK::Chapter> chapter) override;
     void SaveGame(const BAK::SaveFile& saveFile) override;
     void SaveBookmark() override;
+    bool LoadBookmark() override;
 
     void SetZoneLoader(BAK::IZoneLoader* zoneLoader);
     void SetDebugDisableFades(bool disable);
@@ -83,6 +84,10 @@ public:
     bool InCombatView() const override;
     void EnterMainView() override;
     void EnterMainMenu(bool gameRunning) override;
+    // At launch: open the main menu and load the most recent save, if any
+    void EnterMainMenuAndResume();
+    // After the last chapter: credits, then the start screen
+    void ShowCredits();
     void PartyDied(BAK::Target dialog) override;
 
     void TeleportToGDS(

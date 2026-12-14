@@ -198,6 +198,9 @@ public:
     GLuint GetId() const;
     
     void MakeDepthBuffer(unsigned width, unsigned height);
+    // Depth texture for shadow mapping: hardware depth comparison with
+    // linear filtering (sampler2DShadow), lit outside its area
+    void MakeShadowDepthBuffer(unsigned width, unsigned height);
     void MakePickBuffer(unsigned width, unsigned height);
     void MakeTexture2DArray();
 

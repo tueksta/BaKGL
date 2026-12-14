@@ -1,12 +1,8 @@
 #version 330 core
 
-struct Light
-{
-    vec3 mDirection;
-    vec3 mAmbientColor;
-    vec3 mDiffuseColor;
-    vec3 mSpecularColor;
-};
+// Sprites: trees, people and other flat pictures turned towards the camera
+
+#include "worldLighting.glsl"
 
 in vec3 Position_lightSpace;
 in vec3 Normal_cameraspace;
@@ -17,93 +13,45 @@ in vec4 vertexColor;
 in vec3 uvCoords;
 in float texBlend;
 in float DistanceFromCamera;
+in vec3 WorldPosition;
 
-// Ouput data
 out vec4 color;
 
-uniform float fogStrength;
-uniform vec3 fogColor;
-uniform Light light;
 uniform sampler2DArray texture0;
-uniform sampler2D shadowMap;
-uniform mat4 lightSpaceMatrix;
-uniform int useInstanceColor;
-uniform vec4 instanceColor;
 
-float ShadowCalculation(vec4 fragPosLightSpace)
+// Smooth outlines: the texture's pixels stay sharp inside, but the edge of
+// the sprite follows its alpha blended between pixels (instead of the
+// pixel stair steps), and is drawn with partial coverage (alpha to
+// coverage, smoothed by the multisampling)
+float SmoothOutline()
 {
-    // perform perspective divide
-    vec3 projCoords = fragPosLightSpace.xyz / fragPosLightSpace.w;
-    // transform to [0,1] range
-    projCoords = projCoords * 0.5 + 0.5;
-    // get closest depth value from light's perspective (using [0,1] range fragPosLight as coords)
-    float closestDepth = texture(shadowMap, projCoords.xy).r; 
-    // get depth of current fragment from light's perspective
-    float currentDepth = projCoords.z;
-    // check whether current frag pos is in shadow
-    float shadow = (currentDepth - .001) > closestDepth  ? 1.0 : 0.0;
-
-    return shadow;
+    vec2 size = vec2(textureSize(texture0, 0).xy);
+    vec2 p = uvCoords.xy * size - 0.5;
+    ivec2 i0 = ivec2(floor(p));
+    vec2 f = fract(p);
+    int layer = int(uvCoords.z + 0.5);
+    ivec2 last = ivec2(size) - 1;
+    float a00 = texelFetch(texture0, ivec3(clamp(i0, ivec2(0), last), layer), 0).a;
+    float a10 = texelFetch(texture0, ivec3(clamp(i0 + ivec2(1, 0), ivec2(0), last), layer), 0).a;
+    float a01 = texelFetch(texture0, ivec3(clamp(i0 + ivec2(0, 1), ivec2(0), last), layer), 0).a;
+    float a11 = texelFetch(texture0, ivec3(clamp(i0 + ivec2(1, 1), ivec2(0), last), layer), 0).a;
+    float smoothAlpha = mix(mix(a00, a10, f.x), mix(a01, a11, f.x), f.y);
+    float width = max(fwidth(smoothAlpha), 1e-4);
+    return clamp((smoothAlpha - 0.5) / width + 0.5, 0.0, 1.0);
 }
 
 void main()
 {
-    float fogFactor = exp(-DistanceFromCamera * fogStrength);
-    
-    vec4 textureSample = texture(texture0, uvCoords);
-    vec3 textureColor  = textureSample.xyz;
-    float textureAlpha = textureSample.a;
-
     vec3 diffuseColor;
     float alpha;
-    if (useInstanceColor == 1)
-    {
-        diffuseColor = mix(textureColor, instanceColor.xyz, instanceColor.a);
-        alpha = textureAlpha;
-    }
-    else
-    {
-        diffuseColor = mix(vertexColor.xyz, textureColor, texBlend);
-        alpha = mix(vertexColor.a, textureAlpha, texBlend);
-    }
+    SurfaceColor(texture(texture0, uvCoords), vertexColor, texBlend, diffuseColor, alpha);
+    if (texBlend > 0.5 && useInstanceColor == 0)
+        alpha = SmoothOutline();
+    if (alpha <= 0.0) discard;
 
-    if (alpha == 0) discard;
+    // Sprites face the camera: no slope to correct the shadow for
+    float shadow = ShadowCalculation(vec4(Position_lightSpace, 1), 1.0);
 
-    vec3 materialAmbientColor = diffuseColor;
-    vec3 materialSpecularColor = diffuseColor;
-
-    // Normal of the computed fragment, in camera space
-    vec3 n = Normal_cameraspace;
-    // Direction of the light (from the fragment to the light)
-    vec3 l = lightDirection_cameraspace;
-
-    // Cosine of the angle between the normal and the light direction, 
-    // clamped above 0
-    //  - light is at the vertical of the triangle -> 1
-    //  - light is perpendicular to the triangle -> 0
-    //  - light is behind the triangle -> 0
-    float cosTheta = clamp(dot(n, l), 0, 1);
-    
-    // Eye vector (towards the camera)
-    vec3 E = EyeDirection_cameraspace;
-    // Direction in which the triangle reflects the light
-    vec3 R = reflect(-l, n);
-    // Cosine of the angle between the Eye vector and the Reflect vector,
-    // clamped to 0
-    //  - Looking into the reflection -> 1
-    //  - Looking elsewhere -> < 1
-    float cosAlpha = clamp(dot(E, R), 0, 1);
-
-    float shadow = ShadowCalculation(vec4(Position_lightSpace, 1));
-
-    vec3 litColor
-        = materialAmbientColor * light.mAmbientColor
-        + (1 - shadow) 
-            * (cosTheta * diffuseColor * light.mDiffuseColor
-            + pow(cosAlpha, 4) * materialSpecularColor * light.mSpecularColor);
-    
-    vec3 foggedColor = mix(fogColor, litColor, fogFactor);
-
-    color = vec4(foggedColor, alpha);
+    color = vec4(LightSurface(diffuseColor, Normal_cameraspace, lightDirection_cameraspace,
+        EyeDirection_cameraspace, shadow, WorldPosition, DistanceFromCamera), alpha);
 }
-

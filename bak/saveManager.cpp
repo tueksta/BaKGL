@@ -96,7 +96,7 @@ void SaveManager::EnsureDefaultDirectory()
         return;
 
     auto directory = SaveDirectory{1, "SAVES", {}, false};
-    std::filesystem::create_directory(mSavePath / directory.GetPath());
+    std::filesystem::create_directories(mSavePath / directory.GetPath());
     mLogger.Info() << "Created default save directory: " << mSavePath / directory.GetPath() << std::endl;
     RefreshSaves();
 }
@@ -140,7 +140,7 @@ const SaveFile& SaveManager::MakeSave(
                 saveDirectory,
                 {},
                 false};
-            std::filesystem::create_directory(mSavePath / directory.GetPath());
+            std::filesystem::create_directories(mSavePath / directory.GetPath());
             mLogger.Debug() << __FUNCTION__ << " Creating directory: " << mSavePath / directory.GetPath() << std::endl;
             return mDirectories.emplace_back(
                 std::move(directory));
@@ -152,7 +152,7 @@ const SaveFile& SaveManager::MakeSave(
         if (directory.mSaves.size() > 0
             && directory.mSaves.begin()->GetFilename() == "SAVE00.GAM")
         {
-            mLogger.Debug() << __FUNCTION__ << " Found existing bookmark: " << *it << std::endl;
+            mLogger.Debug() << __FUNCTION__ << " Found existing bookmark: " << directory << std::endl;
         }
         else
         {
@@ -242,7 +242,7 @@ std::vector<SaveDirectory> SaveManager::MakeSaveDirectories()
             gameDirectoryPath << "] does not exist, creating it." << std::endl;
         try
         {
-            std::filesystem::create_directory(gameDirectoryPath);
+            std::filesystem::create_directories(gameDirectoryPath);
         }
         catch (const std::filesystem::filesystem_error& error)
         {

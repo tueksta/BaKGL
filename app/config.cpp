@@ -5,6 +5,8 @@
 #include <filesystem>
 #include <iostream>
 #include <fstream>
+#include <regex>
+#include <sstream>
 
 namespace Config {
 
@@ -36,6 +38,10 @@ Graphics LoadGraphics(const nlohmann::json& config)
         graphics.mDebugDisableFades = c.value("DebugDisableFades", false);
         graphics.mDebugRenderEncounters = c.value("DebugRenderEncounters", false);
         graphics.mDrawDistance = c.value("DrawDistance", 128000);
+        graphics.mClouds = c.value("Clouds", true);
+        graphics.mGodRays = c.value("GodRays", 3.0f);
+        graphics.mAmbientOcclusion = c.value("AmbientOcclusion", 0.8f);
+        graphics.mColorGrading = c.value("ColorGrading", true);
     }
     return graphics;
 }
@@ -75,6 +81,8 @@ Audio LoadAudio(const nlohmann::json& config)
         const auto& c = config["Audio"];
         audio.mEnableAudio = c.value("EnableAudio", true);
         audio.mEnableBackgroundSounds = c.value("EnableBackgroundSounds", true);
+        audio.mBackgroundSoundInterval = c.value("BackgroundSoundInterval", 6.0);
+        audio.mBackgroundSoundGap = c.value("BackgroundSoundGap", 5.0);
         audio.mMidiPlayer = c.value("MidiPlayer", "ADLMIDI");
     }
     return audio;
@@ -89,8 +97,11 @@ Game LoadGame(const nlohmann::json& config)
         game.mAdvanceTime = c.value("AdvanceTime", true);
         game.mCombatSpeed = c.value("CombatSpeed", 1.0);
         game.mClipEnabled = c.value("ClipEnabled", false);
-        game.mWallSlide = c.value("WallSlide", false);
+        game.mWallSlide = c.value("WallSlide", true);
         game.mNonRotatingMap = c.value("NonRotatingMap", false);
+        game.mFovZoom = c.value("FovZoom", 1.8);
+        game.mCameraPitch = c.value("CameraPitch", 4.0);
+        game.mResumeLastSave = c.value("ResumeLastSave", true);
         game.mMoveUnitsPerSecond = c.value("MoveUnitsPerSecond", 6400.0);
     }
     return game;
@@ -122,6 +133,55 @@ Config LoadConfig(std::string path)
     std::cout << "Loaded config file: " << data <<"\n";
 
     return config;
+}
+
+void SaveGameSetting(const std::string& path, const std::string& key, const std::string& value)
+{
+    auto in = std::ifstream{path};
+    if (!in)
+    {
+        std::cerr << "Could not read config file " << path << " to save " << key << "\n";
+        return;
+    }
+    auto buffer = std::stringstream{};
+    buffer << in.rdbuf();
+    auto text = buffer.str();
+    in.close();
+
+    const auto existing = std::regex{"(\"" + key + R"("\s*:\s*)(true|false|-?[0-9.eE+-]+))"};
+    // Replaced by hand: "$1" followed by a digit would read as group 11 etc.
+    if (auto match = std::smatch{}; std::regex_search(text, match, existing))
+    {
+        text = match.prefix().str() + match[1].str() + value + match.suffix().str();
+    }
+    else
+    {
+        // Not in the file yet: add it at the start of the "Game" section
+        const auto gameSection = std::regex{R"(("Game"\s*:\s*\{))"};
+        if (!std::regex_search(text, gameSection))
+        {
+            std::cerr << "No \"Game\" section in " << path << ", not saving " << key << "\n";
+            return;
+        }
+        auto section = std::smatch{};
+        std::regex_search(text, section, gameSection);
+        text = section.prefix().str() + section[1].str()
+            + "\n        \"" + key + "\": " + value + ","
+            + section.suffix().str();
+    }
+
+    auto out = std::ofstream{path, std::ios::trunc};
+    if (!out)
+    {
+        std::cerr << "Could not write config file " << path << "\n";
+        return;
+    }
+    out << text;
+}
+
+void SaveNonRotatingMap(const std::string& path, bool nonRotatingMap)
+{
+    SaveGameSetting(path, "NonRotatingMap", nonRotatingMap ? "true" : "false");
 }
 
 }

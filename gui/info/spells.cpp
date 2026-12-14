@@ -131,4 +131,15 @@ void SpellsScreen::AddChildren()
         AddChildBack(&spellList);
     }
 }
+
+bool SpellsScreen::OnKeyEvent(const KeyEvent& event)
+{
+    if (IsEscape(event))
+    {
+        Exit();
+        return true;
+    }
+    return Widget::OnKeyEvent(event);
+}
+
 }

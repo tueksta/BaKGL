@@ -108,7 +108,7 @@ InventoryScreen::InventoryScreen(
         glm::vec2{13, 15},
         glm::vec2{80, 29},
         mIcons,
-        130
+        std::nullopt // black when empty, as in the original
     },
     mCrossbow{
         [this](auto& item){
@@ -128,7 +128,8 @@ InventoryScreen::InventoryScreen(
     },
     mInventoryItems{},
     mSplitStackDialog{
-        {128, 80},
+        // Centred on the 320x200 screen, so it is always fully visible
+        (glm::vec2{320, 200} - SplitStackDialog::sDims) / 2.0f,
         mFont
     },
     mSelectedCharacter{},
@@ -138,10 +139,15 @@ InventoryScreen::InventoryScreen(
     mItemSelectionCallback{nullptr},
     mSelectedItem{},
     mContainer{nullptr},
+    mContainerEntityType{BAK::EntityType::BAG},
     mNeedRefresh{false},
+    mDragSource{nullptr},
     mLogger{Logging::LogState::GetLogger("Gui::InventoryScreen")}
 {
     mCharacters.reserve(3);
+    mSplitStackDialog.SetCancelCallback([this]{
+        mGuiManager.GetScreenStack().PopScreen();
+    });
     ClearContainer();
 }
 
@@ -168,6 +174,7 @@ void InventoryScreen::SetContainer(BAK::IContainer* container, BAK::EntityType e
     ASSERT(container != nullptr);
 
     mContainer = container;
+    mContainerEntityType = entityType;
 
     if (container->IsShop())
     {
@@ -188,6 +195,14 @@ void InventoryScreen::SetContainer(BAK::IContainer* container, BAK::EntityType e
 bool InventoryScreen::OnMouseEvent(const MouseEvent& event)
 {
     const bool handled = Widget::OnMouseEvent(event);
+
+    // A drag started during this event: draw the dragged item above the
+    // other slots (done here, not while the children handle the event)
+    if (mDragSource)
+    {
+        RaiseChildContaining(mDragSource);
+        mDragSource = nullptr;
+    }
 
     if (std::holds_alternative<LeftMousePress>(event)
         && mItemSelectionMode)
@@ -220,6 +235,7 @@ void InventoryScreen::PropagateUp(const DragEvent& event)
         auto& slot = *static_cast<InventorySlot*>(
                 std::get<DragStarted>(event).mWidget);
         HighlightValidDrops(slot);
+        mDragSource = std::get<DragStarted>(event).mWidget;
         // FIXME: Ideally this happens when an item is first clicked,
         // not just when dragged...
         mGameState.SetInventoryItem(slot.GetItem());
@@ -227,8 +243,6 @@ void InventoryScreen::PropagateUp(const DragEvent& event)
     else if (std::holds_alternative<DragEnded>(event))
     {
         UnhighlightDrops();
-        const auto& pos = std::get<DragEnded>(event).mValue;
-        mSplitStackDialog.SetCenter(pos);
     }
 
     bool handled = Widget::OnDragEvent(event);
@@ -355,10 +369,7 @@ void InventoryScreen::TransferItemFromCharacterToCharacter(
     }
     else
     {
-        mGameState.SetDialogContext_7530(1);
-        mGameState.SetActiveCharacter(
-            GetCharacter(dest).mCharacterIndex);
-        StartDialog(BAK::DialogSources::mContainerHasNoRoomForItem);
+        ShowNoRoomDialog(BAK::NoRoomDialogContext::PartyMember, dest);
     }
 
     mLogger.Debug() << __FUNCTION__ << " Source: " 
@@ -378,15 +389,8 @@ void InventoryScreen::TransferItemFromContainerToCharacter(
     auto item = slot.GetItem();
     item.SetQuantity(amount);
 
-    if (item.IsMoney() || item.IsKey())
-    {
-        ASSERT(mDisplayContainer);
-        mGameState.GetParty().AddItem(item);
-        mContainer->GetInventory()
-            .RemoveItem(slot.GetItemIndex());
-        AudioA::GetAudioManager().PlaySound(DRAG_SOUND);
-    }
-    else if (GetCharacter(character).GiveItem(item))
+    // Money and keys go to the party's purse and keyring
+    if (mGameState.GetParty().GiveItem(GetCharacter(character), item))
     {
         if (item.IsStackable())
             mContainer->GetInventory().RemoveItem(item);
@@ -397,6 +401,7 @@ void InventoryScreen::TransferItemFromContainerToCharacter(
     }
     else
     {
+        ShowNoRoomDialog(BAK::NoRoomDialogContext::PartyMember, character);
     }
 }
 
@@ -430,18 +435,11 @@ void InventoryScreen::BuyItem(
     const auto price = mShopScreen.GetSellPrice(slot.GetItemIndex(), amount);
     if (mGameState.GetParty().GetGold().mValue >= price.mValue)
     {
-        ASSERT(GetCharacter(character).CanAddItem(item));
-        if (item.IsKey())
-        {
-            ASSERT(mDisplayContainer);
-            mGameState.GetParty().AddItem(item);
-        }
-        else
-        {
-            const auto result = GetCharacter(character).GiveItem(item);
-            ASSERT(result);
-        }
-        mGameState.GetParty().LoseMoney(price);
+        auto& party = mGameState.GetParty();
+        ASSERT(party.CanGiveItem(GetCharacter(character), item));
+        const auto result = party.GiveItem(GetCharacter(character), item);
+        ASSERT(result);
+        party.LoseMoney(price);
 
         AudioA::GetAudioManager().PlaySound(BUY_SOUND);
     }
@@ -486,10 +484,7 @@ void InventoryScreen::TransferItemToShop(
     }
     else if (false) // Shop has no room for item, what triggers this??
     {
-        mGameState.SetDialogContext_7530(0xa);
-        mGameState.SetActiveCharacter(
-            GetCharacter(character).mCharacterIndex);
-        StartDialog(BAK::DialogSources::mContainerHasNoRoomForItem);
+        ShowNoRoomDialog(BAK::NoRoomDialogContext::ShopShelves, character);
     }
     else
     {
@@ -515,7 +510,7 @@ void InventoryScreen::TransferItemFromShopToCharacter(
         return;
     }
 
-    if (GetCharacter(character).CanAddItem(slot.GetItem()))
+    if (mGameState.GetParty().CanGiveItem(GetCharacter(character), slot.GetItem()))
     {
         const auto sellPrice = mShopScreen.GetSellPrice(slot.GetItemIndex(), amount);
         if (sellPrice == BAK::sUnpurchaseablePrice)
@@ -545,10 +540,7 @@ void InventoryScreen::TransferItemFromShopToCharacter(
     }
     else
     {
-        mGameState.SetDialogContext_7530(0xb);
-        mGameState.SetActiveCharacter(
-            GetCharacter(character).mCharacterIndex);
-        StartDialog(BAK::DialogSources::mContainerHasNoRoomForItem);
+        ShowNoRoomDialog(BAK::NoRoomDialogContext::Buying, character);
     }
 }
 
@@ -638,7 +630,17 @@ void InventoryScreen::TransferItemToCharacter(
 {
     CheckExclusivity();
 
-    if (mSelectedCharacter && (*mSelectedCharacter != character))
+    const auto& item = slot.GetItem();
+    const bool canShare = share
+        && item.IsStackable()
+        && !item.IsMoney()
+        && !item.IsKey()
+        && !(mContainer && mContainer->IsShop());
+    if (canShare)
+    {
+        ShareItemWithParty(slot, character);
+    }
+    else if (mSelectedCharacter && (*mSelectedCharacter != character))
     {
         TransferItemFromCharacterToCharacter(
             slot,
@@ -675,6 +677,93 @@ void InventoryScreen::TransferItemToCharacter(
     mNeedRefresh = true;
 }
 
+void InventoryScreen::ShareItemWithParty(
+    InventorySlot& slot,
+    BAK::ActiveCharIndex firstCharacter)
+{
+    auto& party = mGameState.GetParty();
+    const auto numCharacters = party.GetNumCharacters();
+    const auto item = slot.GetItem();
+
+    // Where the stack comes from: a character's inventory, or the container
+    const auto sourceCharacter = (mSelectedCharacter && *mSelectedCharacter != firstCharacter)
+        ? mSelectedCharacter
+        : std::optional<BAK::ActiveCharIndex>{};
+    const bool fromContainer = !sourceCharacter;
+    if (fromContainer && !mContainer)
+    {
+        return;
+    }
+
+    // How much each character can take. The source character keeps
+    // whatever it is dealt, so it has no limit.
+    auto capacity = std::vector<unsigned>(numCharacters, 0);
+    for (unsigned i = 0; i < numCharacters; i++)
+    {
+        const auto index = BAK::ActiveCharIndex{i};
+        capacity[i] = (sourceCharacter && *sourceCharacter == index)
+            ? item.GetQuantity()
+            : GetCharacter(index).GetInventory().CanAddCharacter(item);
+    }
+
+    // Deal one at a time, round robin, starting with firstCharacter
+    auto shares = std::vector<unsigned>(numCharacters, 0);
+    auto remaining = item.GetQuantity();
+    bool dealt = true;
+    while (remaining > 0 && dealt)
+    {
+        dealt = false;
+        for (unsigned k = 0; k < numCharacters && remaining > 0; k++)
+        {
+            const auto i = (firstCharacter.mValue + k) % numCharacters;
+            if (shares[i] < capacity[i])
+            {
+                shares[i]++;
+                remaining--;
+                dealt = true;
+            }
+        }
+    }
+
+    bool movedAny = false;
+    for (unsigned i = 0; i < numCharacters; i++)
+    {
+        const auto index = BAK::ActiveCharIndex{i};
+        if (shares[i] == 0 || (sourceCharacter && *sourceCharacter == index))
+        {
+            continue;
+        }
+
+        auto part = item;
+        part.SetQuantity(shares[i]);
+        if (!GetCharacter(index).GiveItem(part))
+        {
+            continue;
+        }
+
+        if (fromContainer)
+        {
+            mContainer->GetInventory().RemoveItem(part);
+        }
+        else
+        {
+            GetCharacter(*sourceCharacter).GetInventory().RemoveItem(part);
+        }
+        GetCharacter(index).CheckPostConditions();
+        movedAny = true;
+    }
+
+    // Anything that didn't fit stays where it was
+    if (movedAny)
+    {
+        AudioA::GetAudioManager().PlaySound(DRAG_SOUND);
+    }
+    if (sourceCharacter)
+    {
+        GetCharacter(*sourceCharacter).CheckPostConditions();
+    }
+}
+
 void InventoryScreen::SplitStackBeforeTransferItemToCharacter(
     InventorySlot& slot,
     BAK::ActiveCharIndex character)
@@ -698,7 +787,9 @@ void InventoryScreen::SplitStackBeforeTransferItemToCharacter(
                 mGuiManager.GetScreenStack().PopScreen();
                 TransferItemToCharacter(slot, character, share, amount);
             },
-            maxAmount);
+            maxAmount,
+            slot.GetItem().GetQuantity(),
+            true);
         mGuiManager.GetScreenStack().PushScreen(&mSplitStackDialog);
     }
     else
@@ -740,10 +831,13 @@ void InventoryScreen::MoveItemToEquipmentSlot(
     {
         character.ApplyItemToSlot(item.GetItemIndex(), slot);
     }
-    else
+    else if (const auto& inventory = character.GetInventory();
+        inventory.FindEquipped(slot) != inventory.GetItems().end())
     {
+        // Used on what is equipped there (e.g. a whetstone on the sword)
         UseItem(item, character.GetItemAtSlot(slot));
     }
+    // else: an empty slot of another type; the item stays where it was
 
     GetCharacter(*mSelectedCharacter).CheckPostConditions();
 
@@ -782,7 +876,7 @@ void InventoryScreen::MoveItemToContainer(
     }
     else if (mContainer && mContainer->CanAddItem(item))
     {
-        mContainer->GetInventory().AddItem(item);
+        mContainer->GiveItem(item);
         if (item.IsStackable())
             GetCharacter(*mSelectedCharacter).GetInventory()
                 .RemoveItem(item);
@@ -792,9 +886,9 @@ void InventoryScreen::MoveItemToContainer(
     }
     else
     {
-        mGameState.SetActiveCharacter(
-            GetCharacter(*mSelectedCharacter).mCharacterIndex);
-        StartDialog(BAK::DialogSources::mContainerHasNoRoomForItem);
+        ShowNoRoomDialog(
+            BAK::GetNoRoomDialogContext(mContainerEntityType),
+            *mSelectedCharacter);
     }
 
     GetCharacter(*mSelectedCharacter).CheckPostConditions();
@@ -817,7 +911,9 @@ void InventoryScreen::SplitStackBeforeMoveItemToContainer(InventorySlot& slot)
                 mGuiManager.GetScreenStack().PopScreen();
                 MoveItemToContainer(slot, share, amount);
             },
-            maxAmount);
+            maxAmount,
+            slot.GetItem().GetQuantity(),
+            false);
         mGuiManager.GetScreenStack().PushScreen(&mSplitStackDialog);
     }
     else
@@ -894,6 +990,13 @@ void InventoryScreen::ShowItemDescription(const BAK::InventoryItem& item)
     mNeedRefresh = true;
 }
 
+void InventoryScreen::ShowNoRoomDialog(unsigned context, BAK::ActiveCharIndex character)
+{
+    mGameState.SetDialogContext_7530(context);
+    mGameState.SetActiveCharacter(GetCharacter(character).mCharacterIndex);
+    StartDialog(BAK::DialogSources::mContainerHasNoRoomForItem);
+}
+
 void InventoryScreen::HighlightValidDrops(const InventorySlot& slot)
 {
     const auto& party = mGameState.GetParty();
@@ -903,11 +1006,14 @@ void InventoryScreen::HighlightValidDrops(const InventorySlot& slot)
         if (person != mSelectedCharacter)
         {
             const auto& item = slot.GetItem();
-            const auto mustSwap = item.IsEquipped() 
+            // An equipped weapon dragged off a character is swapped with
+            // the receiver's; container items are never equipped
+            const auto fromCharacter = !mDisplayContainer;
+            const auto mustSwap = fromCharacter && item.IsEquipped()
                 && (item.IsItemType(BAK::ItemType::Sword)
                     || item.IsItemType(BAK::ItemType::Staff));
-            const auto giveable = GetCharacter(person)
-                .CanAddItem(slot.GetItem());
+            const auto giveable = party.CanGiveItem(
+                GetCharacter(person), slot.GetItem());
             const auto* shopItem = dynamic_cast<const ShopItemSlot*>(&slot);
             const auto inShopScreen = mDisplayContainer && mContainer && mContainer->IsShop();
 
@@ -938,17 +1044,31 @@ void InventoryScreen::HighlightValidDrops(const InventorySlot& slot)
     } while (person != BAK::ActiveCharIndex{0});
 }
 
+void InventoryScreen::DimIfNotSelected(BAK::ActiveCharIndex person)
+{
+    // Like the original: characters other than the selected one are only
+    // slightly darker. With a container open nobody is selected and
+    // nobody is dimmed.
+    auto& portrait = mCharacters[person.mValue];
+    if (mSelectedCharacter && person != *mSelectedCharacter)
+    {
+        portrait.SetColor(glm::vec4{.85, .85, .85, 1});
+        portrait.SetColorMode(Graphics::ColorMode::MultiplyColor);
+    }
+    else
+    {
+        portrait.SetColor(glm::vec4{});
+        portrait.SetColorMode(Graphics::ColorMode::Texture);
+    }
+}
+
 void InventoryScreen::UnhighlightDrops()
 {
     const auto& party = mGameState.GetParty();
     BAK::ActiveCharIndex person{0};
     do
     {
-        if (person != mSelectedCharacter)
-        {
-            mCharacters[person.mValue].SetColor(glm::vec4{.05, .05, .05, 1}); 
-            mCharacters[person.mValue].SetColorMode(Graphics::ColorMode::TintColor);
-        }
+        DimIfNotSelected(person);
 
         person = party.NextActiveCharacter(person);
     } while (person != BAK::ActiveCharIndex{0});
@@ -999,11 +1119,7 @@ void InventoryScreen::UpdatePartyMembers()
             true
         );
 
-        if (person != mSelectedCharacter)
-        {
-            mCharacters[person.mValue].SetColor(glm::vec4{.05, .05, .05, 1}); 
-            mCharacters[person.mValue].SetColorMode(Graphics::ColorMode::TintColor);
-        }
+        DimIfNotSelected(person);
 
         person = party.NextActiveCharacter(person);
     } while (person != BAK::ActiveCharIndex{0});
@@ -1153,11 +1269,10 @@ void InventoryScreen::UpdateInventoryContents()
         }),
         items.end());
 
-    // Sort by item size to ensure nice packing
-    std::sort(items.begin(), items.end(), [](const auto& l, const auto& r) 
+    // Biggest first, laid out like the room checks (BAK::InventoryGrid)
+    std::stable_sort(items.begin(), items.end(), [](const auto& l, const auto& r)
     {
-        return (std::get<1>(l)->GetObject().mImageSize 
-            > std::get<1>(r)->GetObject().mImageSize);
+        return BAK::LargerItemFirst(*std::get<1>(l), *std::get<1>(r));
     });
 
     const auto pos  = glm::vec2{105, 11};
@@ -1165,8 +1280,7 @@ void InventoryScreen::UpdateInventoryContents()
     arranger.PlaceItems(
         items.begin(),
         items.end(),
-        6,
-        4,
+        BAK::sCharacterGrid,
         slotDims,
         false,
         [&](auto invIndex, const auto& item, const auto itemPos, const auto dims)
@@ -1280,6 +1394,58 @@ std::optional<std::pair<BAK::ActiveCharIndex, BAK::InventoryIndex>> InventoryScr
     }
 
     return std::nullopt;
+}
+
+// Escape closes item details first, then the inventory or chest itself
+bool InventoryScreen::OnKeyEvent(const KeyEvent& event)
+{
+    if (IsEscape(event))
+    {
+        if (mDisplayDetails)
+        {
+            ExitDetails();
+        }
+        else
+        {
+            mExit.Press();
+        }
+        return true;
+    }
+
+    // Hotkeys of the original game (Quick Reference card)
+    if (const auto* character = std::get_if<Character>(&event))
+    {
+        const auto c = static_cast<unsigned char>(character->mValue);
+        if (mDisplayDetails)
+        {
+            if (c == ' ')
+            {
+                // Space: statistics of the item (More Info)
+                mDetails.ToggleMoreInfo();
+                mNeedRefresh = true;
+                return true;
+            }
+            return Widget::OnKeyEvent(event);
+        }
+        if (const auto member = PartyMemberKey(c))
+        {
+            if (member->first < mGameState.GetParty().GetNumCharacters())
+            {
+                const auto index = BAK::ActiveCharIndex{member->first};
+                if (member->second) mGuiManager.ShowCharacterPortrait(index);
+                else if (!mItemSelectionMode) SetSelectedCharacter(index);
+            }
+            return true;
+        }
+        if (c == 'd' || c == 'D')
+        {
+            // D: the party's keys (or the chest or shop being looked at)
+            ShowContainer();
+            RefreshGui();
+            return true;
+        }
+    }
+    return Widget::OnKeyEvent(event);
 }
 
 }

@@ -56,6 +56,7 @@ public:
         BAK::GameState& gameState);
 
     bool OnMouseEvent(const MouseEvent& event) override;
+    bool OnKeyEvent(const KeyEvent& event) override;
     void BeginCamp(bool isInn, BAK::ShopStats* shopStats);
     void DialogFinished(const std::optional<BAK::ChoiceIndex>& choice) override;
 

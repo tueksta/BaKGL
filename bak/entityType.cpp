@@ -27,6 +27,18 @@ unsigned GetContainerTypeFromEntityType(EntityType et)
     }
 }
 
+unsigned GetNoRoomDialogContext(EntityType et)
+{
+    using enum EntityType;
+    switch (et)
+    {
+        case CHEST: return NoRoomDialogContext::Chest;
+        case DEADBODY1: [[fallthrough]];
+        case DEADBODY2: return NoRoomDialogContext::DeadBody;
+        default: return NoRoomDialogContext::Plain;
+    }
+}
+
 EntityType EntityTypeFromModelName(std::string_view name)
 {
     if (name.substr(0, 3) == "box") return EntityType::CHEST;

@@ -11,6 +11,8 @@
 
 #include <glm/glm.hpp>
 
+#include <chrono>
+
 namespace Gui {
 
 class IGuiManager;
@@ -27,6 +29,9 @@ public:
     static constexpr auto sLayoutFileGameRunning = "REQ_OPT1.DAT";
     static constexpr auto sBackground = "OPTIONS0.SCX";
     static constexpr auto sBackgroundGameRunning = "OPTIONS1.SCX";
+    static constexpr auto sBackgroundCredits = "CREDITS.SCX";
+    // Clicks on the credits are ignored this long after they appear
+    static constexpr auto sCreditsMinSeconds = 2.0;
 
     static constexpr auto sStartNew = 0;
     static constexpr auto sRestore = 1;
@@ -46,15 +51,22 @@ public:
     void EnterMainMenu(bool gameRunning, std::optional<BAK::Chapter> currentChapter);
     void UpdateRestoreButton();
     [[nodiscard]] bool OnMouseEvent(const MouseEvent& event) override;
+    bool OnKeyEvent(const KeyEvent& event) override;
     bool CanSaveBookmark() const;
     const BAK::SaveFile& SaveBookmark();
+    std::optional<std::string> GetBookmarkPath();
+    // Load the most recent save, if there is one
+    bool ResumeLastSave();
+    // End of the game: credits, a click goes on to the start screen
+    void ShowCredits();
 private:
     enum class State
     {
         MainMenu,
         Preferences,
         Save,
-        Contents
+        Contents,
+        Credits
     };
 
     void ShowPreferences();
@@ -70,6 +82,7 @@ private:
     void AddPreferences();
     void AddContents();
     void AddSave();
+    void AddCredits();
 
     IGuiManager& mGuiManager;
     const Font& mFont;
@@ -95,6 +108,7 @@ private:
     State mState;
     bool mGameRunning;
     std::optional<BAK::Chapter> mCurrentChapter;
+    std::chrono::steady_clock::time_point mCreditsShown;
 
     const Logging::Logger& mLogger;
 };

@@ -202,9 +202,21 @@ void GuiManager::SaveGame(const BAK::SaveFile& saveFile)
     EnterMainView();
 }
 
+bool GuiManager::LoadBookmark()
+{
+    const auto path = mMainMenu.GetBookmarkPath();
+    if (!path) return false;
+    LoadGame(*path, std::nullopt);
+    ShowGameStartMap();
+    return true;
+}
+
 void GuiManager::SaveBookmark()
 {
-    mGameState.Save(mMainMenu.SaveBookmark());
+    // Copy: the returned entry lives in the save manager's list, which is
+    // rebuilt whenever saves are refreshed
+    const auto saveFile = BAK::SaveFile{mMainMenu.SaveBookmark()};
+    mGameState.Save(saveFile);
 }
 
 void GuiManager::SetZoneLoader(BAK::IZoneLoader* zoneLoader)
@@ -282,6 +294,32 @@ void GuiManager::EnterMainView()
             mOnEnterMainView();
             mOnEnterMainView = nullptr;
         }
+    });
+}
+
+void GuiManager::EnterMainMenuAndResume()
+{
+    DoFade(1.0, [this]{
+        if (mScreenStack.HasChildren())
+        {
+            auto checkMainView = PopScreen();
+        }
+        PushScreen(&mMainMenu);
+        mMainMenu.EnterMainMenu(false, std::nullopt);
+        // Stays in the main menu when there is no save yet
+        mMainMenu.ResumeLastSave();
+    });
+}
+
+void GuiManager::ShowCredits()
+{
+    DoFade(1.0, [this]{
+        if (mScreenStack.HasChildren())
+        {
+            auto checkMainView = PopScreen();
+        }
+        PushScreen(&mMainMenu);
+        mMainMenu.ShowCredits();
     });
 }
 
@@ -435,6 +473,20 @@ void GuiManager::DialogFinished(const std::optional<BAK::ChoiceIndex>& choice)
 void GuiManager::DoChapterTransition()
 {
     auto actions = BAK::CutsceneList::GetFinishScene(mGameState.GetChapter());
+
+    // Chapter 9 is the last one: its closing scenes are the epilogue.
+    // There is no chapter 10 to start (no CHAPTER10.ADS, no CHAP10.DAT),
+    // so show the credits and then go back to the start screen.
+    if (mGameState.GetChapter() == BAK::Chapter{9})
+    {
+        PlayCutscene(actions, [this]{
+            while (!mGdsScenes.empty())
+                RemoveGDSScene();
+            ShowCredits();
+        });
+        return;
+    }
+
     const auto nextChapter = BAK::Chapter(mGameState.GetChapter().mValue + 1);
     for (const auto& action : BAK::CutsceneList::GetStartScene(nextChapter))
     {

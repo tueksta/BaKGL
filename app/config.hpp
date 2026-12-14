@@ -23,6 +23,14 @@ struct Graphics
     bool mDebugDisableFades{false};
     bool mDebugRenderEncounters{false};
     int mDrawDistance{128000};
+    // Clouds in the sky and their shadows on the land
+    bool mClouds{true};
+    // Brightness of the light shafts from the sun, 0 = off
+    float mGodRays{3.0f};
+    // How much corners and contact points darken, 0 = off, 1 = full
+    float mAmbientOcclusion{0.8f};
+    // Colour grading by time of day (golden hour, blue night)
+    bool mColorGrading{true};
 };
 
 struct Logging
@@ -40,6 +48,10 @@ struct Audio
 {
     bool mEnableAudio{true};
     bool mEnableBackgroundSounds{true};
+    // Average seconds between daytime outdoor sounds (e.g. birds)
+    double mBackgroundSoundInterval{6.0};
+    // Seconds before the same background sound may play again
+    double mBackgroundSoundGap{5.0};
     std::string mMidiPlayer{"ADLMIDI"};
 };
 
@@ -48,8 +60,14 @@ struct Game
     bool mAdvanceTime{true};
     double mCombatSpeed{1.0};
     bool mClipEnabled{false};
-    bool mWallSlide{false};
+    bool mWallSlide{true};
     bool mNonRotatingMap{false};
+    // Field of view relative to the zone's own (scroll wheel), widest by default
+    double mFovZoom{1.8};
+    // Looking up (+) or down (-) in degrees
+    double mCameraPitch{4.0};
+    // At launch, load the most recent save instead of showing the menu
+    bool mResumeLastSave{true};
     double mMoveUnitsPerSecond{6400.0};
 };
 
@@ -63,5 +81,11 @@ struct Config
 };
 
 Config LoadConfig(std::string path);
+
+// Write a single Game setting back into an existing config file, leaving
+// the rest of the file (including comments and layout) untouched
+void SaveNonRotatingMap(const std::string& path, bool nonRotatingMap);
+// Same for any Game setting with a number or true/false value
+void SaveGameSetting(const std::string& path, const std::string& key, const std::string& value);
 
 }

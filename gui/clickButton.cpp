@@ -57,6 +57,11 @@ bool ClickButtonBase::LeftMousePressed(glm::vec2 click)
     return false;
 }
 
+void ClickButtonBase::Press()
+{
+    std::invoke(mLeftPressedCallback);
+}
+
 bool ClickButtonBase::RightMousePressed(glm::vec2 click)
 {
     if (Within(click))

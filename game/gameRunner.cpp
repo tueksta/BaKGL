@@ -12,6 +12,7 @@
 #include "bak/camera.hpp"
 #include "bak/combat/mechanics.hpp"
 #include "bak/constants.hpp"
+#include "com/path.hpp"
 #include "bak/movement.hpp"
 
 #include "bak/chapterTransitions.hpp"
@@ -166,6 +167,16 @@ void GameRunner::ToggleFollowRoad()
     mMovementManager.ToggleFollowRoad();
 }
 
+void GameRunner::ToggleNonRotatingMap()
+{
+    // The map view camera picks this up on the next frame
+    mNonRotatingMap = !mNonRotatingMap;
+    if (mNonRotatingMapChanged)
+    {
+        mNonRotatingMapChanged(mNonRotatingMap);
+    }
+}
+
 void GameRunner::ShowOverheadView()
 {
     mWasInOverheadView = false;
@@ -313,6 +324,10 @@ void GameRunner::DoTransition(
 void GameRunner::LoadSystems()
 {
     mSystems = std::make_unique<Systems>();
+    // Sprites that have a 3D model in the overrides are drawn as models
+    mModelOverrides.BeginZone(
+        mZoneRenderData.get(),
+        Paths::Get().GetModDirectoryPath() / "models");
     mCombatStage.SetSystems(mSystems.get());
     mWorldActorStore.SetSystems(mSystems.get());
     mMovementManager.SetSystems(mSystems.get());
@@ -429,7 +444,14 @@ void GameRunner::LoadSystems()
                     glm::vec3{static_cast<float>(zoneItem.GetScale())}};
 
                 if (item.GetZoneItem().IsSprite())
+                {
                     mSystems->AddSprite(renderable);
+                    // (sprite vertices: the first is a top corner)
+                    mModelOverrides.TryReplace(
+                        objectName,
+                        objectOffset.first,
+                        static_cast<float>(zoneItem.GetVertices()[0].y) / BAK::gWorldScale);
+                }
                 else
                     mSystems->AddRenderable(renderable);
 
@@ -1063,7 +1085,8 @@ void GameRunner::EnterCombatFromEncounter()
         return BAK::Loop::Continue;
     });
 
-    mCombatManager.BeginCombat();
+    mCombatManager.BeginCombat(
+        mEncounterHandler.GetCombatHandler().GetInitiative() == CombatInitiative::Party);
 
     if (mGridVisible)
     {
@@ -1342,6 +1365,65 @@ void GameRunner::SetHoveredEntity(std::optional<BAK::EntityIndex> entityId)
     }
 }
 
+bool GameRunner::IsWithinReach(BAK::EntityIndex entityId, const ClickableEntity& clickable)
+{
+    // You can only interact with things close to the party, not with
+    // anything you can see. Measured to the object's centre, with room for
+    // large objects such as buildings.
+    static constexpr auto sMaxReach = 4800.0f;
+    assert(clickable.mContainer);
+
+    // Enemies seen on the map can be clicked from afar, to plan an attack
+    // (a surprise attack when the party reaches them)
+    if (clickable.mEntityType == BAK::EntityType::LIVING_COMBATANT)
+        return true;
+
+    // Measured to where the object is drawn (game x, y = GL x, -z):
+    // combatants (living or dead) by their actor, world objects by their
+    // renderable. Container positions are only a fallback: combatants'
+    // containers may have none, and objects without a container of their
+    // own share the null container at 0, 0.
+    const auto FindLocation = [&](const auto& renderables) -> std::optional<glm::vec3>
+    {
+        const auto it = std::find_if(renderables.begin(), renderables.end(),
+            [&](const auto& r){ return r.GetId() == entityId; });
+        if (it == renderables.end()) return std::nullopt;
+        return it->GetLocation();
+    };
+
+    auto objectPos = glm::vec2{};
+    const auto& header = clickable.mContainer->GetHeader();
+    if (const auto* actor = mWorldActorStore.GetActor(entityId))
+    {
+        objectPos = glm::vec2{actor->mLocation.x, -actor->mLocation.z};
+    }
+    else if (const auto location = FindLocation(mSystems->GetRenderables()))
+    {
+        objectPos = glm::vec2{location->x, -location->z};
+    }
+    else if (const auto location = FindLocation(mSystems->GetSprites()))
+    {
+        objectPos = glm::vec2{location->x, -location->z};
+    }
+    else if (header.HasPosition())
+    {
+        objectPos = glm::vec2{header.GetPosition()};
+    }
+    else
+    {
+        return true;
+    }
+    const auto partyPos = glm::vec2{mPartyCamera.GetGameLocation().mPosition};
+    const auto distance = glm::distance(objectPos, partyPos);
+    if (distance > sMaxReach)
+    {
+        mLogger.Debug() << "Clicked object too far away: " << distance
+            << " object: " << objectPos << " party: " << partyPos << "\n";
+        return false;
+    }
+    return true;
+}
+
 void GameRunner::CheckClickable(unsigned entityId)
 {
     assert(mSystems);
@@ -1364,6 +1446,7 @@ void GameRunner::CheckClickable(unsigned entityId)
         assert (it != mClickables.end());
         auto& clickable = mClickables[*bestId];
         assert(clickable.mContainer);
+        if (!IsWithinReach(*bestId, clickable)) return;
         DoGenericContainer(clickable.mEntityType, *clickable.mContainer, *bestId);
     }
 }
@@ -1388,6 +1471,7 @@ void GameRunner::HandleRightClick(unsigned entityId)
         assert(it != mClickables.end());
         auto& clickable = mClickables[*bestId];
         assert(clickable.mContainer);
+        if (!IsWithinReach(*bestId, clickable)) return;
 
         mCurrentInteractable = mInteractableFactory.MakeRightClickInteractable(
             clickable.mEntityType, *clickable.mContainer);
@@ -1469,6 +1553,7 @@ void GameRunner::ShowGrid()
     auto gridMin = glm::vec2{};
     auto gridMax = glm::vec2{};
     auto gridCellIds = std::unordered_set<BAK::EntityIndex>{};
+    std::unordered_set<unsigned> disabledCellIndices;
 
     for (unsigned row = 0; row < rows; row++)
     {
@@ -1486,6 +1571,12 @@ void GameRunner::ShowGrid()
 
             auto id = mSystems->GetNextItemId();
             auto i = mGridCellRenderables.size();
+            // Cells inside a hill, building or other obstacle (the walking
+            // collision test), also for obstacles centred outside the grid
+            if (mMovementManager.CannotMoveHere(worldPos))
+            {
+                disabledCellIndices.insert(i);
+            }
             mGridCells[i] = GridCellInfo{
                 std::nullopt,
                 id,
@@ -1546,8 +1637,6 @@ void GameRunner::ShowGrid()
             mSystems->EnableSprite(id, false);
             mHiddenWorldItems.emplace_back(id);
         });
-
-    std::unordered_set<unsigned> disabledCellIndices;
 
     processByEffect(BAK::GridEffect::NotWalkable,
         [&](auto id, const auto& loc)

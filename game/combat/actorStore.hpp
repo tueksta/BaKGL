@@ -257,7 +257,7 @@ public:
 
     Actor* GetActor(BAK::EntityIndex id)
     {
-        auto it = std::find_if(mActors.begin(), mActors.end(), [id](auto c)
+        auto it = std::find_if(mActors.begin(), mActors.end(), [id](const auto& c)
         {
             return c.mEntityId == id;
         });

@@ -203,6 +203,29 @@ bool Widget::HaveChild(Widget* elem)
         != mChildren.end();
 }
 
+Widget* Widget::GetParent() const
+{
+    return mParent;
+}
+
+void Widget::RaiseChildContaining(Widget* descendant)
+{
+    // Raise at every level from the descendant up to this widget: the
+    // branch on top here, and the descendant on top inside the branch
+    for (auto* child = descendant; child && child != this; )
+    {
+        auto* parent = child->GetParent();
+        if (!parent)
+            return;
+        if (parent->mChildren.back() != child)
+        {
+            parent->RemoveChild(child);
+            parent->AddChildBack(child);
+        }
+        child = parent;
+    }
+}
+
 void Widget::RemoveChild(Widget* elem)
 {
     elem->SetParent(nullptr);

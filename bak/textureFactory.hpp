@@ -3,7 +3,10 @@
 #include <string_view>
 #include <vector>
 
+#include <string>
+
 namespace Graphics {
+class Texture;
 class TextureStore;
 }
 
@@ -11,6 +14,10 @@ namespace BAK {
 
 class Image;
 class Palette;
+
+// Load a PNG as a texture that is drawn at targetWidth x targetHeight,
+// whatever its actual resolution (used for higher resolution replacements)
+Graphics::Texture PNGToTexture(std::string path, unsigned targetWidth, unsigned targetHeight);
 
 class TextureFactory
 {

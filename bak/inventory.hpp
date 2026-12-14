@@ -1,5 +1,6 @@
 #pragma once
 
+#include "bak/inventoryGrid.hpp"
 #include "bak/inventoryItem.hpp"
 #include "bak/objectInfo.hpp"
 
@@ -58,15 +59,24 @@ public:
     bool HasIncompleteStack(const InventoryItem& item) const;
 
     // Characters can be added up to the size of the inventory
-    // accounting for the size of items
+    // accounting for the size of items, while the items fit its grid
     std::size_t CanAddCharacter(const InventoryItem& item) const;
     // Containers can be added up to their capacity
     std::size_t CanAddContainer(const InventoryItem& item) const;
+    // Containers on the container screen: up to their capacity, and only
+    // while the items still fit in its grid (see FitsInGrid)
+    std::size_t CanAddContainerGrid(const InventoryItem& item) const;
+
+    // Whether the unequipped items (and `extra`, if given) fit in a grid of
+    // this size, laid out like the inventory screens do (see InventoryGrid)
+    bool FitsInGrid(const InventoryItem* extra, GridCell gridSize) const;
 
     bool HaveItem(const InventoryItem& item) const;
 
     // Adds the given item with no checks
     void AddItem(const InventoryItem& item);
+    // Clear the equipped flag of every item (containers hold no equipped items)
+    void UnequipAll();
 
     bool RemoveItem(const InventoryItem& item);
     bool RemoveItem(BAK::InventoryIndex);

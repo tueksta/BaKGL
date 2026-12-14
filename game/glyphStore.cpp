@@ -53,8 +53,9 @@ void GlyphStore::Init(const Gui::Font& font)
                 {{{0, 0, layer}, {0, maxV, layer}, {maxU, maxV, layer}, {maxU, 0, layer}}}
             }.ToMeshObject(1.0f));
 
-        float glyphAspect = static_cast<float>(tex.GetWidth())
-            / static_cast<float>(tex.GetHeight());
+        // Shape on screen, so replacement glyphs keep the original aspect
+        float glyphAspect = static_cast<float>(tex.GetTargetWidth())
+            / static_cast<float>(tex.GetTargetHeight());
         float adv = static_cast<float>(font.GetFont().GetWidth(c));
 
         mGlyphObjects[c] = {obj.first, obj.second, glyphAspect, adv};

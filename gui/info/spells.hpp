@@ -50,6 +50,7 @@ public:
     void SetSelectedCharacter(BAK::ActiveCharIndex character);
 
     bool OnMouseEvent(const MouseEvent& event) override;
+    bool OnKeyEvent(const KeyEvent& event) override;
 private:
     void Exit();
     void AddChildren();

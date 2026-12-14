@@ -183,11 +183,44 @@ void Party::GainItem(unsigned itemIndex, unsigned quantity)
         return;
     }
 
+    GiveItemToFirstWithRoom(baseItem);
+}
+
+bool Party::GiveItemToFirstWithRoom(const InventoryItem& item)
+{
+    bool given = false;
     ForEachActiveCharacter([&](auto& character)
     {
-        character.GiveItem(baseItem);
+        if (CanGiveItem(character, item) && GiveItem(character, item))
+        {
+            given = true;
+            return Loop::Finish;
+        }
         return Loop::Continue;
     });
+
+    if (!given)
+    {
+        Logging::LogWarn("Party") << "Nobody has room for " << item;
+    }
+    return given;
+}
+
+bool Party::CanGiveItem(const Character& character, const InventoryItem& item) const
+{
+    if (item.IsMoney() || item.IsKey())
+        return true;
+    return character.CanAddItem(item);
+}
+
+bool Party::GiveItem(Character& character, const InventoryItem& item)
+{
+    if (item.IsMoney() || item.IsKey())
+    {
+        AddItem(item);
+        return true;
+    }
+    return character.GiveItem(item);
 }
 
 ActiveCharIndex Party::NextActiveCharacter(ActiveCharIndex currentCharacter) const

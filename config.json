@@ -10,6 +10,14 @@
         "EnableShadows": true,
         "EnableImGui": false,
         "DrawDistance": 128000,
+        // Clouds in the sky and their shadows on the land
+        "Clouds": true,
+        // Light shafts from the sun: brightness, 0 = off
+        "GodRays": 3.0,
+        // Darker corners and contact points: 0 = off, 1 = full
+        "AmbientOcclusion": 0.8,
+        // Colour grading by time of day (golden hour, blue night)
+        "ColorGrading": true,
         "DebugDisableFades": false,
         "DebugRenderEncounters": false
     },

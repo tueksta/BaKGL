@@ -2,6 +2,8 @@
 
 #include "audio/audio.hpp"
 
+#include "bak/preferences.hpp"
+
 #include "gui/IGuiManager.hpp"
 #include "gui/backgrounds.hpp"
 #include "gui/colors.hpp"
@@ -98,6 +100,7 @@ MainMenuScreen::MainMenuScreen(
     mPreferencesScreen{
         guiManager,
         backgrounds,
+        icons,
         font,
         [this]{ BackToMainMenu(); }
     },
@@ -160,13 +163,36 @@ void MainMenuScreen::UpdateRestoreButton()
 
 [[nodiscard]] bool MainMenuScreen::OnMouseEvent(const MouseEvent& event)
 {
+    if (mState == State::Credits)
+    {
+        const auto shownFor = std::chrono::duration<double>(
+            std::chrono::steady_clock::now() - mCreditsShown).count();
+        if (std::holds_alternative<LeftMousePress>(event)
+            && shownFor >= sCreditsMinSeconds)
+        {
+            BackToMainMenu();
+        }
+        return true;
+    }
     return Widget::OnMouseEvent(event) || true;
+}
+
+void MainMenuScreen::ShowCredits()
+{
+    mGameRunning = false;
+    mCurrentChapter = std::nullopt;
+    mState = State::Credits;
+    mCreditsShown = std::chrono::steady_clock::now();
+    UpdateRestoreButton();
+    AddChildren();
+    AudioA::GetAudioManager().ChangeMusicTrack(AudioA::MusicIndex{sMainMenuSong});
 }
 
 void MainMenuScreen::ShowPreferences()
 {
     mGuiManager.DoFade(1.0, [this]{
         mState = State::Preferences;
+        mPreferencesScreen.Enter();
         AddChildren();
     });
 }
@@ -229,11 +255,20 @@ void MainMenuScreen::EnterMainView()
 void MainMenuScreen::StartNewGame()
 {
     AudioA::GetAudioManager().PopTrack();
-    auto start = BAK::CutsceneList::GetStartScene(BAK::Chapter{1});
-    mGuiManager.PlayCutscene(start , [&]{ 
+    // The "Introduction" preference decides whether the opening cutscene plays
+    if (BAK::GetPreferences().mIntroduction)
+    {
+        auto start = BAK::CutsceneList::GetStartScene(BAK::Chapter{1});
+        mGuiManager.PlayCutscene(start , [&]{ 
+            mGuiManager.ShowGameStartMap();
+        });
+        mGuiManager.LoadGame("startup.gam", std::make_optional(BAK::Chapter{1}));
+    }
+    else
+    {
+        mGuiManager.LoadGame("startup.gam", std::make_optional(BAK::Chapter{1}));
         mGuiManager.ShowGameStartMap();
-    });
-    mGuiManager.LoadGame("startup.gam", std::make_optional(BAK::Chapter{1}));
+    }
 }
 
 void MainMenuScreen::Load(std::string file)
@@ -247,6 +282,20 @@ void MainMenuScreen::Load(std::string file)
 bool MainMenuScreen::CanSaveBookmark() const
 {
     return mSaveScreen.CanSaveBookmark();
+}
+
+bool MainMenuScreen::ResumeLastSave()
+{
+    const auto path = mSaveScreen.SelectNewestSave();
+    if (!path) return false;
+    mLogger.Info() << "Resuming last save: " << *path << "\n";
+    Load(*path);
+    return true;
+}
+
+std::optional<std::string> MainMenuScreen::GetBookmarkPath()
+{
+    return mSaveScreen.GetBookmarkPath();
 }
 
 const BAK::SaveFile& MainMenuScreen::SaveBookmark()
@@ -271,6 +320,9 @@ void MainMenuScreen::AddChildren()
             break;
         case State::Save:
             AddSave();
+            break;
+        case State::Credits:
+            AddCredits();
             break;
     }
 }
@@ -323,6 +375,39 @@ void MainMenuScreen::AddContents()
 void MainMenuScreen::AddSave()
 {
     AddChildBack(&mSaveScreen);
+}
+
+void MainMenuScreen::AddCredits()
+{
+    mFrame.SetTexture(mBackgrounds.GetScreen(sBackgroundCredits));
+    AddChildBack(&mFrame);
+}
+
+// Escape goes back one level: from a sub screen to the options menu,
+// from the options menu back into the running game
+bool MainMenuScreen::OnKeyEvent(const KeyEvent& event)
+{
+    if (IsEscape(event))
+    {
+        switch (mState)
+        {
+        case State::MainMenu:
+            if (mGameRunning)
+            {
+                EnterMainView();
+            }
+            break;
+        case State::Preferences: [[fallthrough]];
+        case State::Save: [[fallthrough]];
+        case State::Contents:
+            BackToMainMenu();
+            break;
+        case State::Credits:
+            break;
+        }
+        return true;
+    }
+    return Widget::OnKeyEvent(event);
 }
 
 }

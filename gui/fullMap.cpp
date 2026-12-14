@@ -234,5 +234,19 @@ void FullMap::AddChildren()
     }
 }
 
+// Only in the normal map view: the chapter recap and game start
+// map have no exit button and are dismissed differently
+bool FullMap::OnKeyEvent(const KeyEvent& event)
+{
+    if (IsEscape(event))
+    {
+        if (HaveChild(&mExitButton))
+        {
+            mExitButton.Press();
+        }
+        return true;
+    }
+    return Widget::OnKeyEvent(event);
 }
 
+}

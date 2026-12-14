@@ -117,6 +117,15 @@ FetchContent_Declare(
 
 FetchContent_MakeAvailable(glm)
 
+# --- cgltf (glTF loader, single header) --- #
+FetchContent_Declare(
+    cgltf
+    GIT_REPOSITORY https://github.com/jkuhlmann/cgltf
+    GIT_TAG v1.15
+)
+FetchContent_MakeAvailable(cgltf)
+include_directories(${cgltf_SOURCE_DIR})
+
 # --- GLFW --- #
 FetchContent_Declare(
         glfw
@@ -307,7 +316,22 @@ if(NOT SDLMixerX_POPULATED)
     file(REMOVE ${CMAKE_BINARY_DIR}/lib/libOPNMIDI.lib)
 endif()
 include_directories(${SDLMixerX_SOURCE_DIR}/include)
-link_directories(${SDLMixerX_BINARY_DIR}/lib)
+# The libraries are found by target; on macOS this folder is never
+# created and the linker warned about it on every link
+if (NOT APPLE)
+    link_directories(${SDLMixerX_BINARY_DIR}/lib)
+endif()
+
+# The static libraries depend on each other, so CMake lists some of them
+# twice; Apple's newer linker warns about every repeat. Silence that where
+# the linker knows the option (older linkers would fail on it).
+if (APPLE AND NOT CMAKE_VERSION VERSION_LESS 3.18)
+    include(CheckLinkerFlag)
+    check_linker_flag(CXX "-Wl,-no_warn_duplicate_libraries" BAK_LD_NO_DUP_WARN)
+    if (BAK_LD_NO_DUP_WARN)
+        add_link_options("-Wl,-no_warn_duplicate_libraries")
+    endif()
+endif()
 
 # --- Common Link Libraries --- #
 set(LINK_3D_LIBRARIES

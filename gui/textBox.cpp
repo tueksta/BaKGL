@@ -11,6 +11,7 @@
 
 #include <glm/glm.hpp>
 
+#include <algorithm>
 #include <vector>
 
 namespace Gui {
@@ -20,6 +21,10 @@ struct Line
 {
     std::vector<std::size_t> mChars{};
     glm::vec2 mDimensions{};
+    // Index (into the drawn glyphs) of each word that follows a space
+    std::vector<std::size_t> mGapStarts{};
+    // Ended because the next word did not fit (not by a line break)
+    bool mWrapped{false};
 };
 }
 
@@ -60,7 +65,15 @@ std::pair<glm::vec2, std::string_view> TextBox::SetText(
 
     const auto& font = fr.GetFont();
     const auto initialPosition = glm::vec2{0};
+    const auto LineStart = [&](float top) -> float {
+        if (!mLineIndent) return initialPosition.x;
+        return initialPosition.x + mLineIndent(top, top + font.GetHeight() / scale);
+    };
     auto charPos = initialPosition;
+    charPos.x = LineStart(charPos.y);
+    // A line pushed right by the indent drops its leading spaces, so the
+    // text hugs the picture instead of starting a paragraph indent after it
+    auto skipLeadingSpace = charPos.x > initialPosition.x;
     auto limit = initialPosition + GetPositionInfo().mDimensions;
 
     std::vector<Line> lines{};
@@ -87,8 +100,9 @@ std::pair<glm::vec2, std::string_view> TextBox::SetText(
         logger.Spam() << "NextLine: pos: " << charPos << " prevDims: " << lines.back().mDimensions << "\n";
         lines.emplace_back(Line{{}, glm::vec2{0}});
 
-        charPos.x = initialPosition.x;
         charPos.y += ydiff;
+        charPos.x = LineStart(charPos.y);
+        skipLeadingSpace = charPos.x > initialPosition.x;
 
         italic = false;
         unbold = false;
@@ -106,14 +120,21 @@ std::pair<glm::vec2, std::string_view> TextBox::SetText(
     const auto Advance = [&](auto w){
         AdvanceChar(w);
         if (charPos.x > limit.x)
+        {
+            lines.back().mWrapped = true;
             NextLine(false);
+        }
     };
 
     unsigned wordLetters = 0;
 
+    auto pendingGap = false;
     const auto Draw = [&](const auto& pos, auto c, const auto& color)
     {
         ASSERT(lines.size() > 0);
+        if (pendingGap && !lines.back().mChars.empty())
+            lines.back().mGapStarts.emplace_back(mText.size());
+        pendingGap = false;
         lines.back().mChars.emplace_back(mText.size());
         mText.emplace_back(
             Graphics::DrawMode::Sprite,
@@ -181,6 +202,10 @@ std::pair<glm::vec2, std::string_view> TextBox::SetText(
         {
             NextLine(false);
         }
+        else if ((c == '\t' || c == ' ') && skipLeadingSpace)
+        {
+            continue;
+        }
         else if (c == '\t')
         {
             Advance(font.GetSpace() * 4);
@@ -194,6 +219,7 @@ std::pair<glm::vec2, std::string_view> TextBox::SetText(
                 Advance(font.GetSpace() * 6);
             }
             Advance(font.GetSpace());
+            pendingGap = true;
             emphasis = false;
             italic = false;
         }
@@ -276,20 +302,22 @@ std::pair<glm::vec2, std::string_view> TextBox::SetText(
             {
                 DrawBold(charPos, c, Color::black, Color::fontWhiteHighlight);
             }
+            // In bold text (shadow one pixel below), emphasised and italic
+            // words get the shadow too, or they look a pixel higher
             else if (emphasis)
             {
-                Draw(
-                    charPos,
-                    c,
-                    Color::fontEmphasis);
+                if (isBold)
+                    DrawBold(charPos, c, Color::buttonShadow, Color::fontEmphasis);
+                else
+                    Draw(charPos, c, Color::fontEmphasis);
             }
             else if (italic)
             {
-                Draw(
-                    charPos,
-                    c,
-                    Color::fontLowlight);
                 // Draw italic...
+                if (isBold)
+                    DrawBold(charPos, c, Color::buttonShadow, Color::fontLowlight);
+                else
+                    Draw(charPos, c, Color::fontLowlight);
             }
             else
             {
@@ -299,6 +327,7 @@ std::pair<glm::vec2, std::string_view> TextBox::SetText(
                     DrawNormal(charPos, c);
             }
 
+            skipLeadingSpace = false;
             Advance(font.GetWidth(c));
         }
 
@@ -326,6 +355,7 @@ std::pair<glm::vec2, std::string_view> TextBox::SetText(
                 if (charPos.x >= limit.x)
                 {
                     charPos = saved;
+                    lines.back().mWrapped = true;
                     NextLine(false);
                 }
                 else
@@ -344,13 +374,43 @@ std::pair<glm::vec2, std::string_view> TextBox::SetText(
             }
         }
 
-        if (charPos.y + font.GetHeight() > limit.y)
+        // The font is drawn at 1/scale, so a line is that much less tall
+        if (charPos.y + font.GetHeight() / scale > limit.y)
             break;
     }
 
     // Set the dims of the final line
     logger.Spam() << "LastLine\n";
     NextLine(false);
+
+    if (mJustify)
+    {
+        for (const auto& line : lines)
+        {
+            if (!line.mWrapped || line.mGapStarts.empty() || line.mChars.empty())
+                continue;
+            // Right edge of the last glyph on the line
+            auto right = 0.0f;
+            for (const auto c : line.mChars)
+            {
+                const auto& info = mText[c].GetPositionInfo();
+                right = std::max(right, info.mPosition.x + info.mDimensions.x);
+            }
+            const auto extra = limit.x - right;
+            // Leave lines alone that are far too short (e.g. a long word next)
+            if (extra <= 0 || extra > limit.x * 0.25f)
+                continue;
+            const auto perGap = extra / static_cast<float>(line.mGapStarts.size());
+            for (const auto c : line.mChars)
+            {
+                const auto gapsBefore = std::upper_bound(
+                    line.mGapStarts.begin(), line.mGapStarts.end(), c)
+                    - line.mGapStarts.begin();
+                if (gapsBefore > 0)
+                    mText[c].AdjustPosition(glm::vec2{perGap * gapsBefore, 0});
+            }
+        }
+    }
 
     for (auto& elem : mText)
         this->AddChildBack(&elem);

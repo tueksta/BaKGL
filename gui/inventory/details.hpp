@@ -29,6 +29,8 @@ public:
     
     bool OnMouseEvent(const MouseEvent& event);
     void AddItem(const BAK::InventoryItem& item, BAK::GameState& gameState);
+    // Same as clicking More Info (Space): toggles the item's statistics
+    void ToggleMoreInfo();
 private:
     bool HasMoreInfo(const BAK::InventoryItem& item);
     void ShowMoreInfo();

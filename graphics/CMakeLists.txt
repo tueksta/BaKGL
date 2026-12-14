@@ -5,16 +5,21 @@ add_library(graphics
     cube.hpp cube.cpp
     framebuffer.hpp framebuffer.cpp
     glfw.hpp glfw.cpp
+    glResources.hpp
     glm.hpp
     guiRenderer.hpp guiRenderer.cpp
     guiTypes.hpp guiTypes.cpp
     inputHandler.hpp inputHandler.cpp
     line.hpp line.cpp
     meshObject.hpp meshObject.cpp
+    model3d.hpp model3d.cpp
+    modelOverrides.hpp modelOverrides.cpp
     opengl.hpp opengl.cpp
+    postProcess.hpp postProcess.cpp
     quad.hpp quad.cpp
     renderData.hpp renderData.cpp
     shaderProgram.hpp shaderProgram.cpp
+    skyRenderer.hpp skyRenderer.cpp
     sphere.hpp sphere.cpp
     sprites.hpp sprites.cpp
     spriteQuad.hpp spriteQuad.cpp

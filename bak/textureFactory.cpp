@@ -56,6 +56,7 @@ Graphics::Texture PNGToTexture(std::string path, unsigned targetWidth, unsigned 
     };
 
     auto texture = Graphics::Texture::TextureType{};
+    texture.reserve(static_cast<std::size_t>(width) * height);
 
     for (int y = height - 1; y >= 0; y--)
     {

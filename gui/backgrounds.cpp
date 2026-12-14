@@ -13,6 +13,8 @@
 
 #include <glm/glm.hpp>
 
+#include <algorithm>
+
 namespace Gui {
 
 Backgrounds::Backgrounds(
@@ -58,6 +60,7 @@ Backgrounds::Backgrounds(
         std::make_pair("OPTIONS0.SCX", "OPTIONS.PAL"),
         std::make_pair("OPTIONS1.SCX", "OPTIONS.PAL"),
         std::make_pair("OPTIONS2.SCX", "OPTIONS.PAL"),
+        std::make_pair("CREDITS.SCX", "OPTIONS.PAL"),
         std::make_pair("PUZZLE.SCX", "PUZZLE.PAL"),
         std::make_pair("C42.SCX", "TELEPORT.PAL"),
         std::make_pair("CAST.SCX", "OPTIONS.PAL"),
@@ -82,6 +85,17 @@ Backgrounds::Backgrounds(
                 pixel = Color::black;
             }
         }
+        // The loops below work in native 320x200 pixels. A high resolution
+        // override (overrides/DIALOG.PNG) is larger, so each native pixel
+        // covers a block of texture pixels.
+        const unsigned sx = std::max(1u, tex.GetWidth() / BAK::gNativeScreenWidth);
+        const unsigned sy = std::max(1u, tex.GetHeight() / BAK::gNativeScreenHeight);
+        const auto SetNativePixel = [&](int x, int y, glm::vec4 color)
+        {
+            for (unsigned dy = 0; dy < sy; dy++)
+                for (unsigned dx = 0; dx < sx; dx++)
+                    tex.SetPixel(x * sx + dx, y * sy + dy, color);
+        };
         const auto vp = BAK::LoadZoneViewport();
         for (int x = vp.mX; x < (vp.mWidth + vp.mX); x++)
         {
@@ -89,20 +103,20 @@ Backgrounds::Backgrounds(
                 y > (BAK::gNativeScreenHeight - (vp.mHeight + vp.mY));
                 y--)
             {
-                tex.SetPixel(x, y, glm::vec4{0});
+                SetNativePixel(x, y, glm::vec4{0});
             }
         }
         for (int x = vp.mX; x < (vp.mWidth + vp.mX); x++)
         {
-            tex.SetPixel(x, (BAK::gNativeScreenHeight - (vp.mHeight + vp.mY)), Color::frameMaroon);
-            tex.SetPixel(x, (BAK::gNativeScreenHeight - vp.mY), Color::frameMaroon);
+            SetNativePixel(x, (BAK::gNativeScreenHeight - (vp.mHeight + vp.mY)), Color::frameMaroon);
+            SetNativePixel(x, (BAK::gNativeScreenHeight - vp.mY), Color::frameMaroon);
         }
         for (int y = (BAK::gNativeScreenHeight - vp.mY);
             y > (BAK::gNativeScreenHeight - (vp.mHeight + vp.mY + 1));
             y--)
         {
-            tex.SetPixel(vp.mX - 1, y, Color::frameMaroon);
-            tex.SetPixel(vp.mWidth + vp.mX, y, Color::frameMaroon);
+            SetNativePixel(vp.mX - 1, y, Color::frameMaroon);
+            SetNativePixel(vp.mWidth + vp.mX, y, Color::frameMaroon);
         }
     }
 

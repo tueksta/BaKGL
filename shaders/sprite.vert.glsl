@@ -1,12 +1,7 @@
 #version 330 core
 
-struct Light
-{
-    vec3 mDirection;
-    vec3 mAmbientColor;
-    vec3 mDiffuseColor;
-    vec3 mSpecularColor;
-};
+#include "light.glsl"
+#include "heatShimmer.glsl"
 
 layout(location = 0) in vec3  vertexPosition_modelspace;
 layout(location = 1) in vec3  vertexNormal_modelspace;
@@ -23,11 +18,11 @@ out vec4 vertexColor;
 out vec3 uvCoords;
 out float texBlend;
 out float DistanceFromCamera;
+out vec3 WorldPosition;
 
 uniform mat4 MVP;
 uniform mat4 V;
 uniform mat4 M;
-uniform Light light;
 uniform vec3 cameraPosition_worldspace;
 uniform mat4 lightSpaceMatrix;
 
@@ -48,6 +43,7 @@ void main() {
     gl_Position = MVP * billboardPosition;
 
     Position_lightSpace = (lightSpaceMatrix * vec4(vertexPosition_worldspace, 1.0)).xyz;
+    WorldPosition = vertexPosition_worldspace;
 
     vec3 vertexPosition_cameraspace = (V * M * vec4(vertexPosition_modelspace, 1.0)).xyz;
     EyeDirection_cameraspace = normalize(vec3(0, 0, 0) - vertexPosition_cameraspace);
@@ -61,5 +57,6 @@ void main() {
     texBlend = texBlendVec;
 
     DistanceFromCamera = distance(vertexPosition_worldspace, cameraPosition_worldspace);
-}
 
+    gl_Position = HeatShimmer(gl_Position, vertexPosition_worldspace, DistanceFromCamera);
+}
