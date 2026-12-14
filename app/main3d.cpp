@@ -989,7 +989,7 @@ int main(int argc, char** argv)
                 gpuTimers.End(Graphics::GpuTimers::Shadow);
             }
 
-            gpuTimers.Begin(Graphics::GpuTimers::Scene);
+            gpuTimers.Begin(Graphics::GpuTimers::Sky);
 
             glViewport(zoneViewportScreen.x, zoneViewportScreen.y, zoneViewportScreen.z, zoneViewportScreen.w);
             // Black: the sky is drawn separately now, and this clear covers the
@@ -1028,6 +1028,8 @@ int main(int argc, char** argv)
                     .mDomeCentre = light.mDomeCentre,
                     .mDomeRadii = light.mDomeRadii});
             }
+            gpuTimers.End(Graphics::GpuTimers::Sky);
+            gpuTimers.Begin(Graphics::GpuTimers::Scene);
 
             if (gameRunner.GetClipDisplayMode() != Game::ClipDisplayMode::OnlyClips)
             {
@@ -1119,10 +1121,12 @@ int main(int argc, char** argv)
             effects.mAmbientOcclusion.mStrength =
                 gameRunner.mGameState.GetOverheadView() ? 0.0f : sAmbientOcclusionStrength;
             effects.mGrade = Celestial::GradeFor(sunWorld, sunY, dayAmount);
+            gpuTimers.End(Graphics::GpuTimers::Scene);
+            gpuTimers.Begin(Graphics::GpuTimers::Post);
             postProcess.EndScene(effects, zoneViewportScreen);
         }
 
-        gpuTimers.End(Graphics::GpuTimers::Scene);
+        gpuTimers.End(Graphics::GpuTimers::Post);
 
         if (gameState.GetGameData().IsLoaded())
         {

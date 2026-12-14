@@ -17,9 +17,9 @@ namespace Graphics {
 class GpuTimers
 {
 public:
-    enum Pass { Shadow, Scene, Picking, Gui, PassCount };
+    enum Pass { Shadow, Sky, Scene, Post, Picking, Gui, PassCount };
     static constexpr std::array<std::string_view, PassCount> sNames{
-        "Shadow map", "Sky + scene", "Picking", "GUI"};
+        "Shadow map", "Sky", "World", "Post effects", "Picking", "GUI"};
 
     GpuTimers()
     {
