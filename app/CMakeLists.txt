@@ -23,6 +23,7 @@ list(APPEND APP_BINARIES
     display_save
     display_startup_files
     display_sound
+    export_sounds
     display_spells
     display_req
     display_tbl
