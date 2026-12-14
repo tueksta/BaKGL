@@ -128,7 +128,8 @@ InventoryScreen::InventoryScreen(
     },
     mInventoryItems{},
     mSplitStackDialog{
-        {128, 80},
+        // Centred on the 320x200 screen, so it is always fully visible
+        (glm::vec2{320, 200} - SplitStackDialog::sDims) / 2.0f,
         mFont
     },
     mSelectedCharacter{},
@@ -242,8 +243,6 @@ void InventoryScreen::PropagateUp(const DragEvent& event)
     else if (std::holds_alternative<DragEnded>(event))
     {
         UnhighlightDrops();
-        const auto& pos = std::get<DragEnded>(event).mValue;
-        mSplitStackDialog.SetCenter(pos);
     }
 
     bool handled = Widget::OnDragEvent(event);
