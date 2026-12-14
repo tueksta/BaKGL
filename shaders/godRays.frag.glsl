@@ -43,12 +43,15 @@ void main()
         float depth = texture(sceneDepth, coord).r;
         if (depth >= 0.99999)
         {
-            vec3 c = texture(sceneColor, coord).rgb;
+            vec4 skySample = texture(sceneColor, coord);
+            vec3 c = skySample.rgb;
             // Only the bright sky and glow around the sun
             vec2 d = (coord - sunPosition) * vec2(aspect, 1.0);
             float nearSun = exp(-dot(d, d) * 6.0);
             float bright = max(max(c.r, c.g), c.b);
-            sum += c * smoothstep(0.45, 0.9, bright) * nearSun * weight;
+            // Alpha: how open the sky is; clouds block the light, so beams
+            // fall through the gaps between them
+            sum += c * smoothstep(0.45, 0.9, bright) * nearSun * weight * skySample.a;
         }
         weight *= 0.96;
     }

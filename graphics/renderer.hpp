@@ -442,14 +442,19 @@ public:
         }
 
         GLboolean depthTest = glIsEnabled(GL_DEPTH_TEST);
+        GLboolean blend = glIsEnabled(GL_BLEND);
         glDisable(GL_DEPTH_TEST);
         glDisable(GL_CULL_FACE);
+        // Written as it is: its alpha tells the post effects how open the
+        // sky is
+        glDisable(GL_BLEND);
         glDepthMask(GL_FALSE);
         glBindVertexArray(mSkyVAO);
         glDrawArrays(GL_TRIANGLES, 0, 3);
         glBindVertexArray(0);
         glDepthMask(GL_TRUE);
         if (depthTest) glEnable(GL_DEPTH_TEST);
+        if (blend) glEnable(GL_BLEND);
     }
 
     template <typename Renderables, typename DynamicRenderables, typename Camera>

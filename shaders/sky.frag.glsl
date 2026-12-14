@@ -544,6 +544,7 @@ void main()
     }
 
     // Clouds, in front of everything in the sky (sun, moons and stars)
+    float openSky = 1.0;
     vec3 domeHit;
     if (cloudCover > 0.0 && ray.y > 0.0 && CloudDomeHit(cameraPosition, ray, domeHit))
     {
@@ -557,6 +558,7 @@ void main()
 
         vec3 skyLight = (sunLight * inScatter + fill) * day * 1.6;
         float density = 0.0;
+        float cloudThick = 0.0;
         vec3 cloud = vec3(0.0);
 
         if (topWeight > 0.0)
@@ -579,6 +581,7 @@ void main()
                 vec3 top = sunLight * day * shade * silver * 0.95 + skyLight * 0.25;
                 cloud += top * topDensity * topWeight;
                 density += topDensity * topWeight;
+                cloudThick += thick * topDensity * topWeight;
             }
         }
         if (topWeight < 1.0)
@@ -614,6 +617,7 @@ void main()
                 float haze = smoothstep(0.0, radians(10.0), e);
                 cloud += side * sideDensity * (1.0 - topWeight);
                 density += sideDensity * (1.0 - topWeight) * mix(0.55, 1.0, haze);
+                cloudThick += thick * sideDensity * (1.0 - topWeight);
             }
         }
 
@@ -626,12 +630,33 @@ void main()
                 cloud += duskColor * duskStrength * low * 0.5
                     * clamp(sun.y * 10.0 + 1.0, 0.0, 1.0);
             }
-            // At night black: dark shapes hiding the stars and moons
+            cloudThick /= max(density, 1e-4);
+            // At night dark shapes hiding the stars; moons light them a
+            // little, and a cloud passing a moon gets a silver edge
             cloud = ToneMap(cloud) * (1.0 - night);
+            if (night > 0.0)
+            {
+                vec3 moonLit = vec3(0.0);
+                for (int i = 0; i < bodyCount; ++i)
+                {
+                    vec3 m = normalize(bodyDirection[i]);
+                    float up = smoothstep(-0.02, 0.05, m.y);
+                    // How much of the body is lit (0 new, 1 full)
+                    float lit = 0.5 - 0.5 * cos(bodyPhase[i] * 6.2831853);
+                    float toMoon = max(dot(ray, m), 0.0);
+                    float edge = pow(toMoon, 300.0) * 1.2 + pow(toMoon, 40.0) * 0.25;
+                    moonLit += bodyColor[i] * lit * up
+                        * (0.02 * (1.0 - 0.5 * cloudThick) + edge * pow(1.0 - cloudThick, 2.0));
+                }
+                cloud += night * moonLit;
+            }
             float alpha = clamp(density, 0.0, 1.0) * 0.95 * smoothstep(0.0, 0.03, ray.y);
             sky = mix(sky, cloud, alpha);
+            openSky = 1.0 - alpha;
         }
     }
 
-    color = vec4(sky, 1.0);
+    // Alpha: how open the sky is here (1 = clear, 0 = cloud), read by the
+    // god rays so that only gaps between clouds let light through
+    color = vec4(sky, openSky);
 }
