@@ -637,6 +637,13 @@ public:
         bool usingInstanceColor = false;
 
         if (cullFaces) glEnable(GL_CULL_FACE);
+        // Sprites' smoothed outlines become partial coverage of the
+        // multisampled pixels (see sprite.frag.glsl)
+        if (isSprite)
+        {
+            glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
+            glEnable(GL_SAMPLE_ALPHA_TO_ONE);
+        }
 
         ForEachCandidate(renderables, renderData, grid, frustum, mSceneStats, [&](const auto& item)
         {
@@ -674,6 +681,11 @@ public:
         });
 
         if (cullFaces) glDisable(GL_CULL_FACE);
+        if (isSprite)
+        {
+            glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
+            glDisable(GL_SAMPLE_ALPHA_TO_ONE);
+        }
     }
 
     unsigned GetClickedEntity(glm::vec2 click)

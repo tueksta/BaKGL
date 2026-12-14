@@ -199,7 +199,28 @@ void main()
         alpha = mix(vertexColor.a, textureAlpha, texBlend);
     }
 
-    if (alpha == 0) discard;
+    // Smooth outlines: the texture's pixels stay sharp inside, but the edge
+    // of the sprite follows its alpha blended between pixels (instead of
+    // the pixel stair steps), and is drawn with partial coverage
+    // (alpha to coverage, smoothed by the multisampling)
+    if (texBlend > 0.5 && useInstanceColor == 0)
+    {
+        vec2 size = vec2(textureSize(texture0, 0).xy);
+        vec2 p = uvCoords.xy * size - 0.5;
+        ivec2 i0 = ivec2(floor(p));
+        vec2 f = fract(p);
+        int layer = int(uvCoords.z + 0.5);
+        ivec2 last = ivec2(size) - 1;
+        float a00 = texelFetch(texture0, ivec3(clamp(i0, ivec2(0), last), layer), 0).a;
+        float a10 = texelFetch(texture0, ivec3(clamp(i0 + ivec2(1, 0), ivec2(0), last), layer), 0).a;
+        float a01 = texelFetch(texture0, ivec3(clamp(i0 + ivec2(0, 1), ivec2(0), last), layer), 0).a;
+        float a11 = texelFetch(texture0, ivec3(clamp(i0 + ivec2(1, 1), ivec2(0), last), layer), 0).a;
+        float smoothAlpha = mix(mix(a00, a10, f.x), mix(a01, a11, f.x), f.y);
+        float width = max(fwidth(smoothAlpha), 1e-4);
+        alpha = clamp((smoothAlpha - 0.5) / width + 0.5, 0.0, 1.0);
+    }
+
+    if (alpha <= 0.0) discard;
 
     vec3 materialAmbientColor = diffuseColor;
     vec3 materialSpecularColor = diffuseColor;
