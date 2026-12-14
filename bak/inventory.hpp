@@ -58,7 +58,7 @@ public:
     bool HasIncompleteStack(const InventoryItem& item) const;
 
     // Characters can be added up to the size of the inventory
-    // accounting for the size of items
+    // accounting for the size of items, while the items fit its grid
     std::size_t CanAddCharacter(const InventoryItem& item) const;
     // Containers can be added up to their capacity
     std::size_t CanAddContainer(const InventoryItem& item) const;
@@ -66,14 +66,16 @@ public:
     // while the items still fit in its grid (see FitsInGrid)
     std::size_t CanAddContainerGrid(const InventoryItem& item) const;
 
-    // Whether the items (and `extra`, if given) fit in a grid of columns x
-    // rows, laid out like the container screen does: biggest first, column
+    // Whether the unequipped items (and `extra`, if given) fit in a grid of
+    // columns x rows, laid out like the inventory screens do: biggest first, column
     // by column, each in the first place it fits. Item image sizes: 1 = one
     // slot, 2 = two slots across, 4 = two by two.
     bool FitsInGrid(const InventoryItem* extra, unsigned columns, unsigned rows) const;
-    // The container screen's grid
+    // The visible grids of the container and character inventory screens
     static constexpr unsigned sContainerColumns = 5;
     static constexpr unsigned sContainerRows = 4;
+    static constexpr unsigned sCharacterColumns = 5;
+    static constexpr unsigned sCharacterRows = 4;
 
     bool HaveItem(const InventoryItem& item) const;
 

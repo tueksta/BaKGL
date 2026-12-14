@@ -206,7 +206,10 @@ std::size_t Inventory::CanAddCharacter(const InventoryItem& item) const
     // This is an annoying hack because the game gives characters inventory
     // size of 24, rather than 20 + 8 (items + equipped)
     const auto currentQuantity = GetSpaceUsed() + 4;
-    const auto fits = (currentQuantity + item.GetObject().mImageSize) <= mCapacity;
+    // Room by size, and the items must also fit the inventory screen's
+    // grid (a sword needs two cells side by side)
+    const auto fits = (currentQuantity + item.GetObject().mImageSize) <= mCapacity
+        && FitsInGrid(&item, sCharacterColumns, sCharacterRows);
     return CanAdd(fits, item);
 }
 
@@ -235,7 +238,9 @@ bool Inventory::FitsInGrid(const InventoryItem* extra, unsigned columns, unsigne
         default: sizes.emplace_back(1, 1); break;
         }
     };
-    for (const auto& item : mItems) Add(item);
+    // (equipped items are shown in their own slots, not in the grid)
+    for (const auto& item : mItems)
+        if (!item.IsEquipped()) Add(item);
     if (extra) Add(*extra);
     std::stable_sort(sizes.begin(), sizes.end(), [](const auto& l, const auto& r){
         return l.first * l.second > r.first * r.second; });
