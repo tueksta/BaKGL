@@ -80,8 +80,9 @@ public:
     void ClearChildren();
     void SetParent(Widget*);
     Widget* GetParent() const;
-    // Move the child that contains descendant (or is it) to the end of the
-    // children, so it is drawn on top. Not while iterating the children.
+    // Move descendant, and each widget between it and this one, to the end
+    // of its parent's children, so it is drawn on top of everything here.
+    // Not while iterating the children.
     void RaiseChildContaining(Widget* descendant);
 
     void SetCenter(glm::vec2 pos);
