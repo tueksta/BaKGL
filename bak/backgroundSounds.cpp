@@ -52,6 +52,12 @@ void PlayRegularSound()
     AudioA::GetAudioManager().PlaySound(AudioA::SoundIndex{soundIndex});
 }
 
+namespace {
+
+// One check: a daytime outdoor sound comes on average every
+// sOutdoorChance checks
+constexpr unsigned sOutdoorChance = 110;
+
 void PlayBackgroundSounds(GameState& gs)
 {
     // Is underground...
@@ -61,7 +67,7 @@ void PlayBackgroundSounds(GameState& gs)
     }
     else if (gs.GetChapter() != Chapter{8} && gs.GetZone() != ZoneNumber{6})
     {
-        if (GetRandomNumber(0, 0xfff) % 110 == 0)
+        if (GetRandomNumber(0, 0xfff) % sOutdoorChance == 0)
         {
             if (!gs.ReadEventBool(0x753a))
             {
@@ -80,6 +86,28 @@ void PlayBackgroundSounds(GameState& gs)
             }
         }
     }
+}
+}
+
+BackgroundSounds::BackgroundSounds(double averageInterval)
+:
+    mCheckInterval{averageInterval / sOutdoorChance},
+    mElapsed{0}
+{}
+
+void BackgroundSounds::Update(GameState& gs, double elapsedSeconds)
+{
+    if (mCheckInterval <= 0)
+        return;
+    mElapsed += elapsedSeconds;
+    // At most a few checks per frame, so a long pause does not burst
+    for (unsigned i = 0; i < 4 && mElapsed >= mCheckInterval; i++)
+    {
+        mElapsed -= mCheckInterval;
+        PlayBackgroundSounds(gs);
+    }
+    if (mElapsed >= mCheckInterval)
+        mElapsed = 0;
 }
 
 }
