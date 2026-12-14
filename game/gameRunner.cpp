@@ -1553,6 +1553,7 @@ void GameRunner::ShowGrid()
     auto gridMin = glm::vec2{};
     auto gridMax = glm::vec2{};
     auto gridCellIds = std::unordered_set<BAK::EntityIndex>{};
+    std::unordered_set<unsigned> disabledCellIndices;
 
     for (unsigned row = 0; row < rows; row++)
     {
@@ -1570,6 +1571,12 @@ void GameRunner::ShowGrid()
 
             auto id = mSystems->GetNextItemId();
             auto i = mGridCellRenderables.size();
+            // Cells inside a hill, building or other obstacle (the walking
+            // collision test), also for obstacles centred outside the grid
+            if (mMovementManager.CannotMoveHere(worldPos))
+            {
+                disabledCellIndices.insert(i);
+            }
             mGridCells[i] = GridCellInfo{
                 std::nullopt,
                 id,
@@ -1630,8 +1637,6 @@ void GameRunner::ShowGrid()
             mSystems->EnableSprite(id, false);
             mHiddenWorldItems.emplace_back(id);
         });
-
-    std::unordered_set<unsigned> disabledCellIndices;
 
     processByEffect(BAK::GridEffect::NotWalkable,
         [&](auto id, const auto& loc)
