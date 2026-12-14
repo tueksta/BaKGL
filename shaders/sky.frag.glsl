@@ -215,7 +215,7 @@ float SideCloudField(float x, float y, float period, float seed, float cover)
         // Each cloud's own base height, not quite level: flat-ish, but no
         // ruler-straight line, and not the same for every cloud in a row
         float base = (CloudHash(vec2(cw + 5.3, seed)) - 0.5) * 0.5
-            + 0.12 * (CloudValueNoise(vec2(x * 1.7, seed + cw)) - 0.5);
+            + 0.12 * (CloudPeriodicNoise(vec2(x * 2.0, seed + cw), period * cellW * 2.0) - 0.5);
         float cloudEnvelope = -1.0;
         // A few overlapping lobes, the middle one tallest
         for (int k = 0; k < 3; ++k)
