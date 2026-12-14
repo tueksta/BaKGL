@@ -17,9 +17,11 @@ class InventoryItem;
 
 using GridCell = glm::vec<2, unsigned>;
 
-// The visible grids of the inventory screens (columns, rows)
+// The visible grids of the inventory screens (columns, rows), cells of
+// 40 x 29: a character's items 200 x 116 (Gui::InventoryScreen), a
+// container's 294 x 121 (Gui::ContainerDisplay)
 inline constexpr GridCell sCharacterGrid{5, 4};
-inline constexpr GridCell sContainerGrid{5, 4};
+inline constexpr GridCell sContainerGrid{7, 4};
 
 // Size of an item in cells (its image size: 1 = one cell, 2 = two cells
 // across, 4 = two by two)

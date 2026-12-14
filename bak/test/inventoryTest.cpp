@@ -498,13 +498,17 @@ TEST_F(InventoryTestFixture, CanAddCharacterIgnoresEquippedInGrid)
 
 TEST_F(InventoryTestFixture, CanAddContainerGridNeedsGridPlace)
 {
+    // The container grid is 7 x 4: three armours and six swords fill six
+    // columns, the last column takes only small items
     auto inventory = Inventory{20, {
-        MakeItem("Armor", 99), MakeItem("Armor", 99),
+        MakeItem("Armor", 99), MakeItem("Armor", 99), MakeItem("Armor", 99),
+        MakeItem("Sword", 99), MakeItem("Sword", 99), MakeItem("Sword", 99),
         MakeItem("Sword", 99), MakeItem("Sword", 99),
-        MakeItem("Sword", 99), MakeItem("Sword", 99),
-        MakeItem("Normal", 1), MakeItem("Normal", 1)}};
+        MakeItem("Normal", 1)}};
 
-    // By count it would fit (8 of 20 items)
+    EXPECT_EQ(inventory.CanAddContainerGrid(MakeItem("Sword", 99)), 1);
+    inventory.AddItem(MakeItem("Sword", 99));
+    // By count it would fit (10 of 20 items), but not in the grid
     EXPECT_EQ(inventory.CanAddContainer(MakeItem("Sword", 99)), 1);
     EXPECT_EQ(inventory.CanAddContainerGrid(MakeItem("Sword", 99)), 0);
     EXPECT_EQ(inventory.CanAddContainerGrid(MakeItem("Normal", 1)), 1);
