@@ -369,7 +369,7 @@ void InventoryScreen::TransferItemFromCharacterToCharacter(
     }
     else
     {
-        ShowNoRoomDialog(BAK::sNoRoomCharacterDialogContext, dest);
+        ShowNoRoomDialog(BAK::NoRoomDialogContext::PartyMember, dest);
     }
 
     mLogger.Debug() << __FUNCTION__ << " Source: " 
@@ -401,7 +401,7 @@ void InventoryScreen::TransferItemFromContainerToCharacter(
     }
     else
     {
-        ShowNoRoomDialog(BAK::sNoRoomCharacterDialogContext, character);
+        ShowNoRoomDialog(BAK::NoRoomDialogContext::PartyMember, character);
     }
 }
 
@@ -484,7 +484,7 @@ void InventoryScreen::TransferItemToShop(
     }
     else if (false) // Shop has no room for item, what triggers this??
     {
-        ShowNoRoomDialog(0xa, character);
+        ShowNoRoomDialog(BAK::NoRoomDialogContext::ShopShelves, character);
     }
     else
     {
@@ -540,7 +540,7 @@ void InventoryScreen::TransferItemFromShopToCharacter(
     }
     else
     {
-        ShowNoRoomDialog(0xb, character);
+        ShowNoRoomDialog(BAK::NoRoomDialogContext::Buying, character);
     }
 }
 

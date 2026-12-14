@@ -62,13 +62,21 @@ enum class EntityType
 
 unsigned GetContainerTypeFromEntityType(EntityType);
 
-// Context value for the "no room for this item" dialog
-// (DialogSources::mContainerHasNoRoomForItem) when an item is put into a
-// container of this kind. The dialog has a text for chests (4) and dead
-// bodies (5); every other container gets the plain "isn't enough room" (0).
+// Context values of the "no room for this item" dialog
+// (DialogSources::mContainerHasNoRoomForItem); each picks a text
+namespace NoRoomDialogContext {
+    constexpr unsigned Plain = 0;       // "There isn't enough room"
+    constexpr unsigned PartyMember = 1; // "carry it yourself"
+    constexpr unsigned Sack = 2;        // also 3
+    constexpr unsigned Chest = 4;
+    constexpr unsigned DeadBody = 5;    // also 7
+    constexpr unsigned ShopShelves = 0xa;
+    constexpr unsigned Buying = 0xb;    // no own text: the plain one
+}
+
+// The context when an item is put into a container of this kind: chests
+// and dead bodies have their own text, other containers the plain one
 unsigned GetNoRoomDialogContext(EntityType);
-// Context for the same dialog when a party member has no room (refuses it)
-constexpr unsigned sNoRoomCharacterDialogContext = 1;
 EntityType EntityTypeFromModelName(std::string_view name);
 bool IsUndergroundEntity(EntityType et);
 bool IsOverheadHidden(EntityType et);

@@ -32,10 +32,10 @@ unsigned GetNoRoomDialogContext(EntityType et)
     using enum EntityType;
     switch (et)
     {
-        case CHEST: return 4;
+        case CHEST: return NoRoomDialogContext::Chest;
         case DEADBODY1: [[fallthrough]];
-        case DEADBODY2: return 5;
-        default: return 0;
+        case DEADBODY2: return NoRoomDialogContext::DeadBody;
+        default: return NoRoomDialogContext::Plain;
     }
 }
 
