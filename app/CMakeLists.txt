@@ -26,6 +26,7 @@ list(APPEND APP_BINARIES
     display_spells
     display_req
     display_tbl
+    list_sprites
     display_tile
     #display_traps
     display_script
