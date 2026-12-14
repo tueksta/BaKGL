@@ -241,6 +241,8 @@ private:
     BAK::IContainer* mContainer;
     BAK::EntityType mContainerEntityType;
     bool mNeedRefresh;
+    // Set when a drag starts, raised to the top after the mouse event
+    Widget* mDragSource;
 
     const Logging::Logger& mLogger;
 };

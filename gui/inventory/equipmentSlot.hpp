@@ -5,6 +5,8 @@
 
 #include <glm/glm.hpp>
 
+#include <optional>
+
 namespace Gui {
 class Icons;
 
@@ -15,7 +17,7 @@ public:
         glm::vec2 pos,
         glm::vec2 dims,
         const Icons& mIcons,
-        int icon);
+        std::optional<int> blankIcon);
     
     template <typename ...Args>
     void AddItem(Args&&... args)
@@ -32,7 +34,8 @@ public:
 
 private:
     std::optional<DraggableItem> mItem;
-    Widget mBlank;
+    // Shown while the slot is empty (none: the slot stays black)
+    std::optional<Widget> mBlank;
 };
 
 

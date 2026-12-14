@@ -203,6 +203,22 @@ bool Widget::HaveChild(Widget* elem)
         != mChildren.end();
 }
 
+Widget* Widget::GetParent() const
+{
+    return mParent;
+}
+
+void Widget::RaiseChildContaining(Widget* descendant)
+{
+    auto* child = descendant;
+    while (child && child->GetParent() != this)
+        child = child->GetParent();
+    if (!child || mChildren.empty() || mChildren.back() == child)
+        return;
+    RemoveChild(child);
+    AddChildBack(child);
+}
+
 void Widget::RemoveChild(Widget* elem)
 {
     elem->SetParent(nullptr);

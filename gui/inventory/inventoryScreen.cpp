@@ -108,7 +108,7 @@ InventoryScreen::InventoryScreen(
         glm::vec2{13, 15},
         glm::vec2{80, 29},
         mIcons,
-        130
+        std::nullopt // black when empty, as in the original
     },
     mCrossbow{
         [this](auto& item){
@@ -140,6 +140,7 @@ InventoryScreen::InventoryScreen(
     mContainer{nullptr},
     mContainerEntityType{BAK::EntityType::BAG},
     mNeedRefresh{false},
+    mDragSource{nullptr},
     mLogger{Logging::LogState::GetLogger("Gui::InventoryScreen")}
 {
     mCharacters.reserve(3);
@@ -194,6 +195,14 @@ bool InventoryScreen::OnMouseEvent(const MouseEvent& event)
 {
     const bool handled = Widget::OnMouseEvent(event);
 
+    // A drag started during this event: draw the dragged item above the
+    // other slots (done here, not while the children handle the event)
+    if (mDragSource)
+    {
+        RaiseChildContaining(mDragSource);
+        mDragSource = nullptr;
+    }
+
     if (std::holds_alternative<LeftMousePress>(event)
         && mItemSelectionMode)
     {
@@ -225,6 +234,7 @@ void InventoryScreen::PropagateUp(const DragEvent& event)
         auto& slot = *static_cast<InventorySlot*>(
                 std::get<DragStarted>(event).mWidget);
         HighlightValidDrops(slot);
+        mDragSource = std::get<DragStarted>(event).mWidget;
         // FIXME: Ideally this happens when an item is first clicked,
         // not just when dragged...
         mGameState.SetInventoryItem(slot.GetItem());
