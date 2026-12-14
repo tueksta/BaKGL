@@ -62,8 +62,8 @@ public:
 
     // True once a scene has been drawn
     bool HasFrame() const { return mHasFrame; }
-    // Draw the last finished picture into the window again (while the game
-    // is paused behind another screen)
+    // Copy the last finished picture into the window again (while the game
+    // is paused behind another screen; a plain copy, nothing is redrawn)
     void RedrawLast(glm::ivec4 windowViewport);
 
     glm::ivec2 GetSize() const { return {mWidth, mHeight}; }
@@ -73,6 +73,7 @@ private:
         GLenum format, GLenum type, GLint filter);
 
     void Composite(glm::ivec4 windowViewport);
+    void CopyToWindow(glm::ivec4 windowViewport);
 
     int mWidth;
     int mHeight;
@@ -88,6 +89,9 @@ private:
     GLuint mResolveFbo{0};
     GLuint mColorTexture{0};
     GLuint mDepthTexture{0};
+    // The finished picture, kept for showing it again while paused
+    GLuint mFinalFbo{0};
+    GLuint mFinalTexture{0};
     // God rays and ambient occlusion at half resolution
     GLuint mRaysFbo{0};
     GLuint mRaysTexture{0};
@@ -100,11 +104,13 @@ private:
     ShaderProgramHandle mRaysShader;
     ShaderProgramHandle mAoShader;
     ShaderProgramHandle mCompositeShader;
+    ShaderProgramHandle mCopyShader;
     GLuint mRaysSceneColor, mRaysSceneDepth, mRaysSunPosition, mRaysAspect, mRaysStrength;
     GLuint mAoSceneDepth, mAoProjection, mAoInverseProjection, mAoRadius, mAoMaxDistance;
     GLuint mCompositeSceneColor, mCompositeGodRays, mCompositeAo, mCompositeDepth,
         mCompositeAoTexel, mCompositeAoStrength, mCompositeSaturation, mCompositeContrast,
         mCompositeShadowTint, mCompositeHighlightTint, mCompositeExposure;
+    GLuint mCopyPicture;
 };
 
 }

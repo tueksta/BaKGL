@@ -24,6 +24,7 @@ PostProcess::PostProcess(int width, int height, int samples)
     mRaysShader{Compile("godRays.vert.glsl", "godRays.frag.glsl")},
     mAoShader{Compile("ambientOcclusion.vert.glsl", "ambientOcclusion.frag.glsl")},
     mCompositeShader{Compile("composite.vert.glsl", "composite.frag.glsl")},
+    mCopyShader{Compile("copy.vert.glsl", "copy.frag.glsl")},
     mRaysSceneColor{mRaysShader.GetUniformLocation("sceneColor")},
     mRaysSceneDepth{mRaysShader.GetUniformLocation("sceneDepth")},
     mRaysSunPosition{mRaysShader.GetUniformLocation("sunPosition")},
@@ -44,7 +45,8 @@ PostProcess::PostProcess(int width, int height, int samples)
     mCompositeContrast{mCompositeShader.GetUniformLocation("contrast")},
     mCompositeShadowTint{mCompositeShader.GetUniformLocation("shadowTint")},
     mCompositeHighlightTint{mCompositeShader.GetUniformLocation("highlightTint")},
-    mCompositeExposure{mCompositeShader.GetUniformLocation("exposure")}
+    mCompositeExposure{mCompositeShader.GetUniformLocation("exposure")},
+    mCopyPicture{mCopyShader.GetUniformLocation("picture")}
 {
     // Multisampled scene image
     glGenRenderbuffers(1, &mSceneColor);
@@ -86,6 +88,14 @@ PostProcess::PostProcess(int width, int height, int samples)
     if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
         Logging::LogError("PostProcess") << "Ambient occlusion framebuffer incomplete\n";
 
+    // Finished picture
+    mFinalTexture = MakeTexture(mWidth, mHeight, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST);
+    glGenFramebuffers(1, &mFinalFbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, mFinalFbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, mFinalTexture, 0);
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+        Logging::LogError("PostProcess") << "Final framebuffer incomplete\n";
+
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glGenVertexArrays(1, &mVao);
 
@@ -96,6 +106,8 @@ PostProcess::PostProcess(int width, int height, int samples)
 PostProcess::~PostProcess()
 {
     glDeleteVertexArrays(1, &mVao);
+    glDeleteFramebuffers(1, &mFinalFbo);
+    glDeleteTextures(1, &mFinalTexture);
     glDeleteFramebuffers(1, &mAoFbo);
     glDeleteFramebuffers(1, &mRaysFbo);
     glDeleteFramebuffers(1, &mResolveFbo);
@@ -210,9 +222,9 @@ void PostProcess::Composite(glm::ivec4 windowViewport)
     glBindTexture(GL_TEXTURE_2D, mColorTexture);
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, mDepthTexture);
-    // Composite and grade into the window
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    glViewport(windowViewport.x, windowViewport.y, windowViewport.z, windowViewport.w);
+    // Composite and grade into the finished picture
+    glBindFramebuffer(GL_FRAMEBUFFER, mFinalFbo);
+    glViewport(0, 0, mWidth, mHeight);
     glActiveTexture(GL_TEXTURE2);
     glBindTexture(GL_TEXTURE_2D, mRaysTexture);
     glActiveTexture(GL_TEXTURE3);
@@ -233,10 +245,25 @@ void PostProcess::Composite(glm::ivec4 windowViewport)
     ShaderProgramHandle::SetUniform(mCompositeHighlightTint, grade.mHighlightTint);
     ShaderProgramHandle::SetUniform(mCompositeExposure, Float{grade.mExposure});
     glDrawArrays(GL_TRIANGLES, 0, 3);
+
+    CopyToWindow(windowViewport);
+}
+
+// The GL state needed: no depth test, blending or culling, the VAO bound
+void PostProcess::CopyToWindow(glm::ivec4 windowViewport)
+{
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glViewport(windowViewport.x, windowViewport.y, windowViewport.z, windowViewport.w);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, mFinalTexture);
+    mCopyShader.UseProgramGL();
+    ShaderProgramHandle::SetUniform(mCopyPicture, 0);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
 }
 
 void PostProcess::RedrawLast(glm::ivec4 windowViewport)
 {
+    // Just a copy of the finished picture
     if (!mHasFrame) return;
     const GLboolean depthTest = glIsEnabled(GL_DEPTH_TEST);
     const GLboolean blend = glIsEnabled(GL_BLEND);
@@ -246,14 +273,9 @@ void PostProcess::RedrawLast(glm::ivec4 windowViewport)
     glDisable(GL_CULL_FACE);
     glDepthMask(GL_FALSE);
     glBindVertexArray(mVao);
-    Composite(windowViewport);
+    CopyToWindow(windowViewport);
     glBindVertexArray(0);
-    const GLenum units[] = {GL_TEXTURE3, GL_TEXTURE2, GL_TEXTURE1, GL_TEXTURE0};
-    for (GLenum unit : units)
-    {
-        glActiveTexture(unit);
-        glBindTexture(GL_TEXTURE_2D, 0);
-    }
+    glBindTexture(GL_TEXTURE_2D, 0);
     glDepthMask(GL_TRUE);
     if (depthTest) glEnable(GL_DEPTH_TEST);
     if (blend) glEnable(GL_BLEND);

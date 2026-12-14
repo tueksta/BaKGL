@@ -24,6 +24,7 @@ list(APPEND SHADERS
     cloudShadow
     ambientOcclusion
     composite
+    copy
 )
 
 if(DEFINED ENV{DONT_COMPILE_SHADERS})
