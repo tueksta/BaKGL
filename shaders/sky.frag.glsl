@@ -67,6 +67,15 @@ uniform float moonLight;
 // with the wind. cloudCover 0 = clear sky, 1 = nearly overcast.
 uniform float cloudCover;
 uniform vec2 cloudOffset;   // wind drift, world units
+// The clouds are expensive, so they are drawn into a cube texture around the
+// camera a face at a time and the sky only looks them up:
+//  0: normal sky, clouds from cloudCache
+//  1: draw cloud cache face cacheFace (size cacheSize); out: clouds
+//     premultiplied by their alpha
+uniform int skyMode;
+uniform int cacheFace;
+uniform float cacheSize;
+uniform samplerCube cloudCache;
 uniform float cloudScale;   // spacing of the clouds on the dome's top, world units
 uniform vec3 domeCentre;    // world units, at ground level
 uniform vec2 domeRadii;     // across, up; 0 = no clouds
@@ -418,8 +427,24 @@ vec3 BodySurface(vec2 uv, vec3 base, float style, float seed)
 
 void main()
 {
-    vec4 farPoint = invViewProjection * vec4(ndc, 1.0, 1.0);
-    vec3 ray = normalize(farPoint.xyz / farPoint.w - cameraPosition);
+    vec3 ray;
+    if (skyMode == 1)
+    {
+        // Direction of this texel of the cube face (OpenGL cube layout)
+        vec2 st = gl_FragCoord.xy / cacheSize * 2.0 - 1.0;
+        if (cacheFace == 0) ray = vec3(1.0, -st.y, -st.x);
+        else if (cacheFace == 1) ray = vec3(-1.0, -st.y, st.x);
+        else if (cacheFace == 2) ray = vec3(st.x, 1.0, st.y);
+        else if (cacheFace == 3) ray = vec3(st.x, -1.0, -st.y);
+        else if (cacheFace == 4) ray = vec3(st.x, -st.y, 1.0);
+        else ray = vec3(-st.x, -st.y, -1.0);
+        ray = normalize(ray);
+    }
+    else
+    {
+        vec4 farPoint = invViewProjection * vec4(ndc, 1.0, 1.0);
+        ray = normalize(farPoint.xyz / farPoint.w - cameraPosition);
+    }
     vec3 sun = normalize(sunDirection);
 
     float viewAir = ViewAirMass(ray.y);
@@ -544,7 +569,15 @@ void main()
     }
 
     // Clouds, in front of everything in the sky (sun, moons and stars)
-    float openSky = 1.0;
+    if (skyMode == 0)
+    {
+        // From the cache (premultiplied)
+        vec4 cached = texture(cloudCache, ray);
+        sky = sky * (1.0 - cached.a) + cached.rgb;
+        color = vec4(sky, 1.0 - cached.a);
+        return;
+    }
+    vec4 cacheOut = vec4(0.0);
     vec3 domeHit;
     if (cloudCover > 0.0 && ray.y > 0.0 && CloudDomeHit(cameraPosition, ray, domeHit))
     {
@@ -651,12 +684,11 @@ void main()
                 cloud += night * moonLit;
             }
             float alpha = clamp(density, 0.0, 1.0) * 0.95 * smoothstep(0.0, 0.03, ray.y);
-            sky = mix(sky, cloud, alpha);
-            openSky = 1.0 - alpha;
+            cacheOut = vec4(cloud * alpha, alpha);
         }
     }
 
     // Alpha: how open the sky is here (1 = clear, 0 = cloud), read by the
     // god rays so that only gaps between clouds let light through
-    color = vec4(sky, openSky);
+    color = cacheOut;
 }

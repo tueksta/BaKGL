@@ -450,12 +450,114 @@ public:
         glDisable(GL_BLEND);
         glDepthMask(GL_FALSE);
         glBindVertexArray(mSkyVAO);
+
+        UpdateCloudCache(camera, sky, U);
+
+        mSkyShader.SetUniform(U("skyMode"), 0);
+        mSkyShader.SetUniform(U("cloudCache"), static_cast<int>(sCloudCacheUnit));
+        glActiveTexture(GL_TEXTURE0 + sCloudCacheUnit);
+        glBindTexture(GL_TEXTURE_CUBE_MAP, mCloudCube);
         glDrawArrays(GL_TRIANGLES, 0, 3);
+        glBindTexture(GL_TEXTURE_CUBE_MAP, 0);
+        glActiveTexture(GL_TEXTURE0);
+
         glBindVertexArray(0);
         glDepthMask(GL_TRUE);
         if (depthTest) glEnable(GL_DEPTH_TEST);
         if (blend) glEnable(GL_BLEND);
     }
+
+private:
+    // The clouds are expensive to work out, but change slowly (the wind,
+    // the light, the view shifting as the party walks). They are drawn into
+    // a cube texture around the camera, one face per frame, and the sky
+    // only looks them up. After a jump (new zone, teleport, time passing
+    // quickly, much more or fewer clouds) all faces are redrawn at once.
+    // The face below the horizon never holds clouds and is drawn only then.
+    static constexpr int sCloudCacheSize = 768;
+    static constexpr GLuint sCloudCacheUnit = 4;
+
+    template <typename Camera, typename Uniform>
+    void UpdateCloudCache(const Camera& camera, const SkyState& sky, const Uniform& U)
+    {
+        if (mCloudCube == 0)
+        {
+            glGenTextures(1, &mCloudCube);
+            glBindTexture(GL_TEXTURE_CUBE_MAP, mCloudCube);
+            for (GLenum face = 0; face < 6; ++face)
+            {
+                glTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X + face, 0, GL_RGBA8,
+                    sCloudCacheSize, sCloudCacheSize, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+            }
+            glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE);
+            glBindTexture(GL_TEXTURE_CUBE_MAP, 0);
+            glEnable(GL_TEXTURE_CUBE_MAP_SEAMLESS);
+            glGenFramebuffers(1, &mCloudFbo);
+        }
+
+        const auto cameraPosition = camera.GetNormalisedPosition();
+        const auto sun = glm::normalize(sky.mSunDirection);
+        const bool jumped = !mCloudCacheValid
+            || sky.mDomeCentre != mCloudDomeCentre
+            || sky.mDomeRadii != mCloudDomeRadii
+            || std::abs(sky.mCloudCover - mCloudCover) > 0.05f
+            || glm::dot(sun, mCloudSun) < 0.9995f
+            || glm::length(cameraPosition - mCloudCameraPosition) > 1000.0f;
+
+        // Faces to redraw this frame (the one below the horizon, 3, only
+        // on a full redraw)
+        static constexpr std::array<int, 5> sAboveFaces{0, 1, 2, 4, 5};
+        std::array<int, 6> faces{};
+        std::size_t faceCount = 0;
+        if (jumped)
+        {
+            for (int face = 0; face < 6; ++face) faces[faceCount++] = face;
+            mCloudCacheValid = true;
+            mCloudDomeCentre = sky.mDomeCentre;
+            mCloudDomeRadii = sky.mDomeRadii;
+            mCloudCover = sky.mCloudCover;
+        }
+        else
+        {
+            faces[faceCount++] = sAboveFaces[mNextCloudFace];
+            mNextCloudFace = (mNextCloudFace + 1) % sAboveFaces.size();
+        }
+        // Small drifts are followed face by face
+        mCloudSun = sun;
+        mCloudCameraPosition = cameraPosition;
+        if (!jumped)
+        {
+            // Keep following slow changes of the cover too
+            mCloudCover = sky.mCloudCover;
+        }
+
+        GLint previousFbo = 0;
+        glGetIntegerv(GL_FRAMEBUFFER_BINDING, &previousFbo);
+        GLint previousViewport[4];
+        glGetIntegerv(GL_VIEWPORT, previousViewport);
+
+        glBindFramebuffer(GL_FRAMEBUFFER, mCloudFbo);
+        glViewport(0, 0, sCloudCacheSize, sCloudCacheSize);
+        mSkyShader.SetUniform(U("skyMode"), 1);
+        mSkyShader.SetUniform(U("cacheSize"), Float{static_cast<float>(sCloudCacheSize)});
+        for (std::size_t i = 0; i < faceCount; ++i)
+        {
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                GL_TEXTURE_CUBE_MAP_POSITIVE_X + faces[i], mCloudCube, 0);
+            mSkyShader.SetUniform(U("cacheFace"), faces[i]);
+            glDrawArrays(GL_TRIANGLES, 0, 3);
+        }
+
+        glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(previousFbo));
+        glViewport(previousViewport[0], previousViewport[1],
+            previousViewport[2], previousViewport[3]);
+    }
+
+public:
 
     template <typename Renderables, typename DynamicRenderables, typename Camera>
     void DrawForPicking(
@@ -891,6 +993,16 @@ private:
     ShaderProgramHandle mSkyShader;
     std::unordered_map<std::string, GLuint> mSkyUniforms;
     GLuint mSkyVAO{0};
+    // Cloud cache (see UpdateCloudCache)
+    GLuint mCloudCube{0};
+    GLuint mCloudFbo{0};
+    std::size_t mNextCloudFace{0};
+    bool mCloudCacheValid{false};
+    glm::vec3 mCloudDomeCentre{0.0f};
+    glm::vec2 mCloudDomeRadii{0.0f};
+    float mCloudCover{0.0f};
+    glm::vec3 mCloudSun{0.0f};
+    glm::vec3 mCloudCameraPosition{0.0f};
 };
 
 }
