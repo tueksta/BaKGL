@@ -35,7 +35,7 @@ CastScreen::CastScreen(
     Widget{
         Graphics::DrawMode::Sprite,
         backgrounds.GetSpriteSheet(),
-        backgrounds.GetScreen(sCastPanel),
+        backgrounds.GetScreen(sScreen),
         Graphics::ColorMode::Texture,
         glm::vec4{1},
         glm::vec2{0},
@@ -48,6 +48,16 @@ CastScreen::CastScreen(
     mIcons{icons},
     mLayout{sLayoutFile},
     mCombatLayout{sCombatLayoutFile},
+    mCastPanel{
+        Graphics::DrawMode::Sprite,
+        backgrounds.GetSpriteSheet(),
+        backgrounds.GetScreen(sCastPanel),
+        Graphics::ColorMode::Texture,
+        glm::vec4{1},
+        glm::vec2{0},
+        glm::vec2{320, 200},
+        true
+    },
     mState{State::Idle},
     mInCombat{true},
     mSelectedSpell{},
@@ -113,34 +123,18 @@ void CastScreen::PrepareLayout()
     mButtons.clear();
     mButtons.reserve(layout.GetSize());
 
-    auto& party = mGameState.GetParty();
-    BAK::ActiveCharIndex person{0};
-    do
-    {
-        const auto [spriteSheet, image, dimss] = mIcons.GetCharacterHead(
-            party.GetCharacter(person).GetIndex().mValue);
-        mButtons.emplace_back(
-            mLayout.GetWidgetLocation(person.mValue + sCharacterWidgetBegin),
-            mLayout.GetWidgetDimensions(person.mValue + sCharacterWidgetBegin),
-            spriteSheet,
-            image,
-            image,
-            [this, character=person]{
-                SetActiveCharacter(character);
-            },
-            [this, character=person]{
-                SetActiveCharacter(character);
-            }
-        );
-
-        if (mSelectedCharacter != person)
-        {
-            mButtons.back().SetColor(glm::vec4{.05, .05, .05, 1}); 
-            mButtons.back().SetColorMode(Graphics::ColorMode::TintColor);
-        }
-        
-        person = party.NextActiveCharacter(person);
-    } while (person != BAK::ActiveCharIndex{0});
+    // Only the party's spellcaster can cast, so the original shows just
+    // their portrait, in the leftmost slot of the lower panel.
+    const auto [spriteSheet, image, dims] = mIcons.GetCharacterHead(
+        mGameState.GetParty().GetCharacter(mSelectedCharacter).GetIndex().mValue);
+    mButtons.emplace_back(
+        mLayout.GetWidgetLocation(sCharacterWidgetBegin),
+        mLayout.GetWidgetDimensions(sCharacterWidgetBegin),
+        spriteSheet,
+        image,
+        image,
+        []{},
+        []{});
 
     for (unsigned i = 0; i < layout.GetSize(); i++)
     {
@@ -343,6 +337,7 @@ void CastScreen::ChangeSymbol(unsigned newSymbol)
 void CastScreen::AddChildren()
 {
     ClearChildren();
+    AddChildBack(&mCastPanel);
     for (auto& widget : mButtons)
     {
         AddChildBack(&widget);

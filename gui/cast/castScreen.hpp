@@ -85,6 +85,9 @@ private:
     const Icons& mIcons;
     BAK::Layout mLayout;
     BAK::Layout mCombatLayout;
+    // CAST.SCX covers the upper part; the CFRAME.SCX lower panel is the
+    // screen's own background.
+    Widget mCastPanel;
 
     State mState;
     bool mInCombat;
