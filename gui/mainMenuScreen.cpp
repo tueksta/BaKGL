@@ -90,11 +90,11 @@ MainMenuScreen::MainMenuScreen(
                 []{ std::exit(0); });
         }
     },
-    mCancel{
-        mLayoutGameRunning.GetWidgetLocation(sCancel),
-        mLayoutGameRunning.GetWidgetDimensions(sCancel),
+    mContinue{
+        mLayoutGameRunning.GetWidgetLocation(sContinue),
+        mLayoutGameRunning.GetWidgetDimensions(sContinue),
         mFont,
-        "#Cancel",
+        "#Continue",
         [this]{ EnterMainView(); }
     },
     mPreferencesScreen{
@@ -342,7 +342,7 @@ void MainMenuScreen::AddMainMenu()
         mQuit.SetPosition(mLayoutGameRunning.GetWidgetLocation(sQuit));
 
         AddChildBack(&mSaveGame);
-        AddChildBack(&mCancel);
+        AddChildBack(&mContinue);
     }
     else
     {

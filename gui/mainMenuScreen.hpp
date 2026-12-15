@@ -39,7 +39,7 @@ public:
     static constexpr auto sPreferences = 3;
     static constexpr auto sContents = 4;
     static constexpr auto sQuit = 5;
-    static constexpr auto sCancel = 6;
+    static constexpr auto sContinue = 6;
 
     MainMenuScreen(
         IGuiManager& guiManager,
@@ -98,7 +98,7 @@ private:
     ClickButton mPreferences;
     ClickButton mContents;
     ClickButton mQuit;
-    ClickButton mCancel;
+    ClickButton mContinue;
 
     PreferencesScreen mPreferencesScreen;
     ContentsScreen mContentsScreen;
