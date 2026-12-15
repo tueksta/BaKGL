@@ -18,6 +18,9 @@
         "AmbientOcclusion": 0.8,
         // Colour grading by time of day (golden hour, blue night)
         "ColorGrading": true,
+        // Distance haze with Realistic Sky, times real air (the views are too
+        // short for much real haze)
+        "AerialPerspective": 12.0,
         "DebugDisableFades": false,
         "DebugRenderEncounters": false
     },
@@ -25,14 +28,31 @@
         // ADLMIDI | OPNMIDI | FluidSynth
         "MidiPlayer": "ADLMIDI",
         "EnableAudio": true,
-        "EnableBackgroundSounds": true 
+        "EnableBackgroundSounds": true,
+        // Birds and other background sounds: seconds between them on
+        // average, and the least gap before the same one again
+        "BackgroundSoundInterval": 6.0,
+        "BackgroundSoundGap": 5.0
     },
     "Game": {
         "AdvanceTime": true,
         "CombatSpeed": 1.0,
         "ClipEnabled": true,
         "MoveUnitsPerSecond": 6400.0,
-        "NonRotatingMap": false
+        "NonRotatingMap": false,
+        // At launch, load the most recent save instead of showing the menu
+        "ResumeLastSave": true,
+        // Slide along walls instead of stopping
+        "WallSlide": true,
+        // Look around with the mouse (also on the preferences screen)
+        "Mouselook": true,
+        "MouseSensitivity": 1.0,
+        // Physically based sky and haze, Realistic Sky on the preferences
+        // screen; false: the previous sky
+        "PhysicalAtmosphere": true,
+        // Field of view (scroll wheel) and up/down tilt, saved on exit
+        "FovZoom": 1.8,
+        "CameraPitch": 4.0
     },
     "Logging": {
         "LogToFile": true,
