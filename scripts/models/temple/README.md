@@ -13,4 +13,4 @@ Units: 1 = 100 world units = the party's eye height. Axes as in the game's
 model: z up, ground at z = 0. The visible original is 13.5 wide (x -6.75 to
 6.75), runs from y -13 (entrance) to 10.75 and has its ridge at 10.5; its
 model also has a few points far outside the building, so its bounding box
-is much larger. About 9,500 triangles.
+is much larger. About 31,000 triangles (the faces are split into a 0.6 unit grid so the vertices can carry the baked ambient occlusion; settings AO_GRID, AO_DISTANCE, AO_STRENGTH in build_temple.py).

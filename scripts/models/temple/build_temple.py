@@ -279,6 +279,59 @@ for ob in scene.objects:
     ob.data.transform(__import__("mathutils").Matrix.Rotation(-math.pi / 2, 4, "Z"))
     ob.data.update()
 
+# --- ambient occlusion, baked into the vertex colours ------------------------
+# Corners, the porch, under the cornice and where the podium meets the ground
+# get darker once and for all, the same from every view (the game's screen
+# space AO only knows what is on screen). The faces are split into a fine
+# grid first, so the vertices can carry the darkening.
+AO_GRID = 0.6        # largest edge after splitting, units
+AO_DISTANCE = 1.5    # how far around a point counts (eye heights)
+AO_STRENGTH = 0.6    # 0: no darkening, 1: full
+
+def split_long_edges(ob):
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    for _ in range(8):
+        long_edges = [e for e in bm.edges if e.calc_length() > AO_GRID * 1.5]
+        if not long_edges:
+            break
+        bmesh.ops.subdivide_edges(bm, edges=long_edges, cuts=1, use_grid_fill=True)
+    bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
+    bm.to_mesh(ob.data)
+    bm.free()
+
+meshes = [ob for ob in scene.objects if ob.type == "MESH"]
+for ob in meshes:
+    split_long_edges(ob)
+    # Float: stored linear, exported as is (byte colours are sRGB and
+    # would come out darker)
+    ob.data.color_attributes.new("AO", "FLOAT_COLOR", "CORNER")
+    ob.data.color_attributes.active_color_name = "AO"
+
+# The ground around the temple occludes too, but is not exported
+bpy.ops.mesh.primitive_plane_add(size=200, location=(0, 0, 0))
+ground = bpy.context.object
+
+scene.render.engine = "CYCLES"
+scene.cycles.device = "CPU"
+scene.cycles.samples = 64
+if scene.world is None:
+    scene.world = bpy.data.worlds.new("World")
+scene.world.light_settings.distance = AO_DISTANCE
+bpy.ops.object.select_all(action="DESELECT")
+for ob in meshes:
+    ob.select_set(True)
+bpy.context.view_layer.objects.active = meshes[0]
+bpy.ops.object.bake(type="AO", target="VERTEX_COLORS")
+bpy.data.objects.remove(ground)
+
+for ob in meshes:
+    attr = ob.data.color_attributes["AO"]
+    for c in attr.data:
+        ao = c.color[0]
+        v = 1.0 - AO_STRENGTH * (1.0 - ao)
+        c.color = (v, v, v, 1.0)
+
 # --- check and save ----------------------------------------------------------------
 lo = Vector((1e9,) * 3); hi = Vector((-1e9,) * 3); tris = 0
 for ob in scene.objects:
@@ -291,5 +344,6 @@ for img in bpy.data.images:
     img.pack()
 bpy.ops.wm.save_as_mainfile(filepath=out_blend)
 bpy.ops.export_scene.gltf(filepath=out_glb, export_format="GLB", export_yup=True,
-                          export_image_format="JPEG", export_apply=True)
+                          export_image_format="JPEG", export_apply=True,
+                          export_vertex_color="ACTIVE")
 print("saved")
