@@ -1,0 +1,221 @@
+# Builds a simple Roman podium temple for BaKGL (overrides/models/temple.glb).
+# Usage: blender -b -P build_temple.py -- <texture folder> <out.blend> <out.glb>
+# Units: 1 = 100 game world units = the party's eye height. Blender axes:
+# x along the building (entrance at +x), y across, z up, ground at z = 0.
+# Size as the original: 240 x 80, top at 74.6, foundation down to -20.48.
+import bpy, bmesh, math, sys
+from mathutils import Vector
+
+tex_dir, out_blend, out_glb = sys.argv[-3], sys.argv[-2], sys.argv[-1]
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+scene = bpy.context.scene
+
+# --- dimensions ------------------------------------------------------------
+X_BACK, X_FRONT = -120.0, 120.0
+HALF_W = 40.0
+Z_FOOT = -20.48
+Z_PODIUM = 14.0            # floor of the temple
+STAIR_X = 92.0             # podium front; the stairs run from here to X_FRONT
+Z_COL_TOP = 56.6           # top of the capitals
+Z_ENT_TOP = 64.6           # top of the entablature
+Z_RIDGE = 74.6
+COL_STEP = 14.0
+COL_Y = [-35.0 + COL_STEP * i for i in range(6)]
+COL_X_FRONT = 88.0
+COL_X = [COL_X_FRONT - COL_STEP * k for k in range(15)]   # 88 .. -108
+CELLA_FRONT = 53.0         # porch: the first three column rows stand free
+CELLA_BACK = COL_X[-1]
+
+# --- materials -----------------------------------------------------------------
+def material(name, image=None, color=(1, 1, 1, 1)):
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    bsdf = m.node_tree.nodes["Principled BSDF"]
+    bsdf.inputs["Base Color"].default_value = color
+    bsdf.inputs["Roughness"].default_value = 0.85
+    if image:
+        tex = m.node_tree.nodes.new("ShaderNodeTexImage")
+        tex.image = bpy.data.images.load(f"{tex_dir}/{image}")
+        m.node_tree.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+    return m
+
+MAT = {
+    "stone": material("Stone", "stone.jpg"),
+    "marble": material("Marble", "marble.jpg"),
+    "tiles": material("Roof tiles", "tiles.jpg"),
+    "frieze": material("Entablature", "frieze.jpg"),
+    "door": material("Doorway", None, (0.05, 0.04, 0.035, 1)),
+}
+# Units covered by one texture repeat
+TILE = {"stone": 16.0, "marble": 8.0, "tiles": 8.0, "frieze": 8.0, "door": 8.0}
+
+# --- mesh building ---------------------------------------------------------------
+class Part:
+    """One object: faces with material, UVs projected in world units."""
+    def __init__(self, name):
+        self.name = name
+        self.bm = bmesh.new()
+        self.uv = self.bm.loops.layers.uv.new("UVMap")
+        self.mats = []
+        self.vbands = {}   # material -> (z0, height): v follows z exactly
+
+    def mat_index(self, key):
+        if key not in self.mats:
+            self.mats.append(key)
+        return self.mats.index(key)
+
+    def face(self, pts, mat, smooth=False, uv=None):
+        verts = [self.bm.verts.new(p) for p in pts]
+        f = self.bm.faces.new(verts)
+        f.material_index = self.mat_index(mat)
+        f.smooth = smooth
+        n = (Vector(pts[1]) - Vector(pts[0])).cross(Vector(pts[2]) - Vector(pts[0]))
+        for loop, p in zip(f.loops, pts):
+            loop[self.uv].uv = uv(p) if uv else self.project(p, n, mat)
+        return f
+
+    def project(self, p, n, mat):
+        t = TILE[mat]
+        ax = max(range(3), key=lambda i: abs(n[i]))
+        if ax == 2:
+            return (p[0] / t, p[1] / t)
+        u = p[1] if ax == 0 else p[0]
+        if mat in self.vbands:
+            z0, h = self.vbands[mat]
+            return (u / t, (p[2] - z0) / h)
+        return (u / t, p[2] / t)
+
+    def box(self, x0, x1, y0, y1, z0, z1, mat, top=None, skip_bottom=True):
+        top = top or mat
+        c = [(x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0),
+             (x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)]
+        sides = [(0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)]
+        for s in sides:
+            self.face([c[i] for i in s], mat)
+        self.face([c[4], c[5], c[6], c[7]], top)
+        if not skip_bottom:
+            self.face([c[3], c[2], c[1], c[0]], mat)
+
+    def frustum(self, cx, cy, z0, z1, r0, r1, mat, sides=16, cap=True):
+        ring = lambda z, r: [(cx + r * math.cos(2 * math.pi * i / sides),
+                              cy + r * math.sin(2 * math.pi * i / sides), z)
+                             for i in range(sides)]
+        a, b = ring(z0, r0), ring(z1, r1)
+        circ = 2 * math.pi * r0
+        for i in range(sides):
+            j = (i + 1) % sides
+            u0, u1 = i / sides * circ / TILE[mat], (i + 1) / sides * circ / TILE[mat]
+            pts = [a[i], a[j], b[j], b[i]]
+            uvs = {0: (u0, z0 / TILE[mat]), 1: (u1, z0 / TILE[mat]),
+                   2: (u1, z1 / TILE[mat]), 3: (u0, z1 / TILE[mat])}
+            k = iter(range(4))
+            self.face(pts, mat, smooth=True, uv=lambda p, k=k, uvs=uvs: uvs[next(k)])
+        if cap:
+            self.face(b, mat)
+
+    def finish(self):
+        me = bpy.data.meshes.new(self.name)
+        self.bm.to_mesh(me)
+        self.bm.free()
+        for key in self.mats:
+            me.materials.append(MAT[key])
+        ob = bpy.data.objects.new(self.name, me)
+        scene.collection.objects.link(ob)
+        return ob
+
+# --- podium and stairs ---------------------------------------------------------
+podium = Part("Podium")
+podium.box(X_BACK + 1, STAIR_X, -HALF_W + 1, HALF_W - 1, Z_FOOT, Z_PODIUM - 1.5, "stone")
+podium.box(X_BACK, STAIR_X + 0.5, -HALF_W, HALF_W, Z_PODIUM - 1.5, Z_PODIUM, "stone")   # cornice
+podium.box(X_BACK, STAIR_X, -HALF_W, HALF_W, Z_FOOT, 1.5, "stone")                      # plinth
+for s in (-1, 1):   # cheek walls beside the stairs, with a pedestal on top
+    y0, y1 = sorted((s * 31.0, s * 39.0))
+    podium.box(STAIR_X, X_FRONT, y0, y1, Z_FOOT, Z_PODIUM - 1.5, "stone")
+    podium.box(STAIR_X, X_FRONT + 0.0, y0 - 0.5 * (s < 0), y1 + 0.5 * (s > 0),
+               Z_PODIUM - 1.5, Z_PODIUM, "stone")
+    podium.box(X_FRONT - 7, X_FRONT - 1, y0 + 1, y1 - 1, Z_PODIUM, Z_PODIUM + 4, "stone")
+steps = 14
+depth = (X_FRONT - STAIR_X) / steps
+rise = Z_PODIUM / steps
+for k in range(steps):
+    podium.box(STAIR_X - 1, X_FRONT - depth * k, -31, 31,
+               Z_FOOT if k == 0 else rise * k, rise * (k + 1), "stone")
+podium.finish()
+
+# --- cella (closed hall) with its doorway --------------------------------------
+cella = Part("Cella")
+cella.box(CELLA_BACK, CELLA_FRONT, -COL_Y[-1], COL_Y[-1], Z_PODIUM, Z_COL_TOP, "stone")
+cella.box(CELLA_FRONT, CELLA_FRONT + 1.2, -10, 10, Z_PODIUM, 45, "stone")      # door frame
+cella.box(CELLA_FRONT + 1.2, CELLA_FRONT + 1.4, -7.5, 7.5, Z_PODIUM, 42, "door")
+cella.finish()
+
+# --- columns -------------------------------------------------------------------
+cols = Part("Columns")
+def column(x, y):
+    z = Z_PODIUM
+    cols.box(x - 3, x + 3, y - 3, y + 3, z, z + 1.2, "marble")          # plinth
+    cols.frustum(x, y, z + 1.2, z + 2.4, 2.8, 2.4, "marble")            # torus (simplified)
+    cols.frustum(x, y, z + 2.4, Z_COL_TOP - 5.0, 2.3, 1.95, "marble", cap=False)   # shaft
+    cols.frustum(x, y, Z_COL_TOP - 5.0, Z_COL_TOP - 1.3, 1.95, 2.9, "marble", cap=False)  # capital
+    cols.box(x - 3.2, x + 3.2, y - 3.2, y + 3.2, Z_COL_TOP - 1.3, Z_COL_TOP, "marble")  # abacus
+for x in COL_X:
+    for y in (COL_Y[0], COL_Y[-1]):
+        column(x, y)
+for y in COL_Y[1:-1]:
+    column(COL_X[0], y)          # front row
+    column(COL_X[-1], y)         # back row, half in the cella wall
+cols.finish()
+
+# --- entablature and roof ----------------------------------------------------------
+ent = Part("Entablature")
+ex0, ex1 = COL_X[-1] - 3.5, COL_X[0] + 3.5
+ey = COL_Y[-1] + 3.5
+ent.vbands["frieze"] = (Z_COL_TOP, Z_ENT_TOP - 1.0 - Z_COL_TOP)
+ent.box(ex0, ex1, -ey, ey, Z_COL_TOP, Z_ENT_TOP - 1.0, "frieze", top="stone", skip_bottom=False)
+ent.box(ex0 - 1, ex1 + 1, -HALF_W, HALF_W, Z_ENT_TOP - 1.0, Z_ENT_TOP, "stone")  # cornice
+# Pediments: the triangles at both ends, set back a little under the roof
+for x in (ex1 - 0.5, ex0 + 0.5):
+    pts = [(x, -ey, Z_ENT_TOP), (x, ey, Z_ENT_TOP), (x, 0, Z_RIDGE - 1.2)]
+    ent.face(pts if x > 0 else pts[::-1], "stone")
+ent.finish()
+
+roof = Part("Roof")
+rx0, rx1 = ex0 - 1.5, ex1 + 1.5
+eave = HALF_W
+z_eave = Z_ENT_TOP - 0.3
+# v of the tiles runs down the slope, so rows lie along the building
+slope_len = math.hypot(eave, Z_RIDGE - z_eave)
+def roof_uv(side):
+    def uv(p):
+        d = (abs(p[1]) / eave) * slope_len
+        return (p[0] / TILE["tiles"], d / TILE["tiles"])
+    return uv
+for s in (-1, 1):
+    pts = [(rx0, 0, Z_RIDGE), (rx1, 0, Z_RIDGE), (rx1, s * eave, z_eave), (rx0, s * eave, z_eave)]
+    roof.face(pts if s > 0 else [pts[1], pts[0], pts[3], pts[2]], "tiles", uv=roof_uv(s))
+    # underside of the eaves and the raking edges, in stone
+    edge = [(rx0, s * eave, z_eave), (rx1, s * eave, z_eave),
+            (rx1, s * eave, z_eave - 0.8), (rx0, s * eave, z_eave - 0.8)]
+    roof.face(edge if s > 0 else edge[::-1], "stone")
+for x, s in ((rx1, 1), (rx0, -1)):   # thin raking cornice faces at the gable ends
+    for side in (-1, 1):
+        pts = [(x, 0, Z_RIDGE), (x, side * eave, z_eave),
+               (x, side * eave, z_eave - 0.8), (x, 0, Z_RIDGE - 0.8)]
+        roof.face(pts if s * side < 0 else pts[::-1], "stone")
+roof.finish()
+
+# --- check and save ----------------------------------------------------------------
+lo = Vector((1e9,) * 3); hi = Vector((-1e9,) * 3); tris = 0
+for ob in scene.objects:
+    for v in ob.data.vertices:
+        lo = Vector(map(min, lo, v.co)); hi = Vector(map(max, hi, v.co))
+    ob.data.calc_loop_triangles(); tris += len(ob.data.loop_triangles)
+print("bounds", tuple(round(c, 2) for c in lo), tuple(round(c, 2) for c in hi), "triangles", tris)
+
+for img in bpy.data.images:
+    img.pack()
+bpy.ops.wm.save_as_mainfile(filepath=out_blend)
+bpy.ops.export_scene.gltf(filepath=out_glb, export_format="GLB", export_yup=True,
+                          export_image_format="JPEG", export_apply=True)
+print("saved")

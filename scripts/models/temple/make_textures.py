@@ -1,0 +1,87 @@
+# Usage: python3 make_textures.py <output folder>
+# Tileable textures for the temple (all generated, no outside images)
+import numpy as np
+from PIL import Image
+import sys
+out = sys.argv[1]
+N = 1024
+rng = np.random.default_rng(7)
+
+def fbm(n, octaves=6, beta=2.0, seed=0):
+    # Periodic noise: white noise filtered in frequency space (tiles seamlessly)
+    r = np.random.default_rng(seed)
+    f = np.fft.fftfreq(n)
+    fx, fy = np.meshgrid(f, f)
+    k = np.sqrt(fx**2 + fy**2); k[0, 0] = 1
+    spec = (r.normal(size=(n, n)) + 1j*r.normal(size=(n, n))) / k**(beta/2)
+    spec[0, 0] = 0
+    img = np.real(np.fft.ifft2(spec))
+    return (img - img.mean()) / img.std()
+
+def save(name, rgb):
+    Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8)).save(f"{out}/{name}", quality=90)
+
+yy, xx = np.mgrid[0:N, 0:N]
+
+# Sandstone ashlar: 16 x 16 units, courses 2 units high, blocks 3 to 6 long
+grain = fbm(N, beta=1.6, seed=1)
+blotch = fbm(N, beta=3.2, seed=2)
+course_h = N // 8
+mortar = np.zeros((N, N)); tint = np.zeros((N, N))
+for c in range(8):
+    y0 = c * course_h
+    x = int(rng.integers(0, N))
+    edges = []
+    while len(edges) == 0 or (edges[-1] - edges[0]) < N:
+        edges.append(x); x += int(rng.integers(192, 384))
+    rows = slice(y0, y0 + course_h)
+    mortar[y0:y0+3, :] = 1
+    for i in range(len(edges) - 1):
+        a, b = edges[i] % N, edges[i+1] % N
+        cols = np.arange(edges[i], edges[i+1]) % N
+        tint[rows, cols[:, None].T] = rng.normal(0, 0.06)
+        mortar[rows, np.arange(edges[i], edges[i]+3) % N] = 1
+base = np.array([214, 196, 160], float)
+stone = base * (1 + 0.04*grain[..., None] + 0.05*blotch[..., None] + 0.6*tint[..., None])
+stone = stone * (1 - 0.22*mortar[..., None])
+save("stone.jpg", stone)
+
+# Marble: 8 x 8 units, warm white with soft grey veins
+t = fbm(N, beta=3.8, seed=3)
+veins = np.abs(np.sin((xx + yy*0.35) * 2*np.pi*3/N + 2.5*t))
+veins = np.clip(1 - veins, 0, 1)**8
+fine = fbm(N, beta=1.4, seed=4)
+marble = np.array([232, 226, 212], float) * (1 + 0.025*fine[..., None]) \
+    - veins[..., None] * np.array([90, 88, 80]) * 0.35
+save("marble.jpg", marble)
+
+# Roof tiles: 8 x 8 units, rows of 1 unit; v runs down the slope
+row = N // 8
+v = (yy % row) / row                 # 0 at top of a row, 1 at its lower edge
+u = (xx % (N // 8)) / (N // 8)
+shade = 0.75 + 0.35*v - 0.25*np.abs(u - 0.5)*2
+shade[(yy % row) > row - 6] *= 0.55  # shadow under the next row's edge
+shade[(xx % (N // 8)) < 4] *= 0.7    # gaps between tiles
+var = np.zeros((N, N))
+for r_ in range(8):
+    for c_ in range(8):
+        var[r_*row:(r_+1)*row, c_*(N//8):(c_+1)*(N//8)] = rng.normal(0, 0.07)
+tiles = np.array([150, 66, 48], float) * (shade[..., None] + var[..., None] + 0.04*fbm(N, beta=1.5, seed=5)[..., None])
+save("tiles.jpg", tiles)
+
+# Entablature band: covers its whole height (8 units) vertically, 8 units
+# along. From the bottom: architrave in three steps, frieze, dentils, cornice.
+f = np.ones((N, N))
+zrow = (N - 1 - yy) / N              # 0 at the bottom, 1 at the top
+def band(z0, z1, k): f[(zrow >= z0) & (zrow < z1)] = k
+band(0.00, 0.10, 0.92); band(0.10, 0.20, 1.00); band(0.20, 0.33, 1.04)
+band(0.33, 0.35, 0.70)               # moulding line
+band(0.35, 0.66, 0.97)               # frieze
+band(0.66, 0.68, 0.70)
+dent = (zrow >= 0.70) & (zrow < 0.80)
+f[dent] = np.where(((xx % 64) < 40)[dent], 1.06, 0.55)
+band(0.80, 0.82, 0.75); band(0.82, 1.00, 1.05)
+grain2 = fbm(N, beta=1.8, seed=6)
+frieze = np.array([214, 196, 160], float) * (f[..., None] + 0.04*grain2[..., None])
+save("frieze.jpg", frieze)
+print("textures written")
