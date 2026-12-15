@@ -22,12 +22,14 @@ int main(int argc, char** argv)
     auto layout = BAK::Layout(reqFile);
 
     std::stringstream ss{};
-    ss << "\ni \t  widget \t action \t vis \t pos \t dim \t tele \t img \t grp \t label\n";
+    ss << "\ni \t  widget \t action \t vis \t pos \t screen pos \t dim \t tele \t img \t grp \t label\n";
     for (unsigned i = 0; i < layout.GetSize(); i++)
     {
         const auto& widget = layout.GetWidget(i);
         ss << i << "\t" << widget.mWidget << "\t" << widget.mAction << "\t"
             << widget.mIsVisible << "\t" << widget.mPosition << "\t"
+            // pos plus the layout's own position and offset
+            << layout.GetWidgetLocation(i) << "\t"
             << widget.mDimensions << "\t" << static_cast<int>(widget.mTeleport) << "\t"
             << widget.mImage << "\t" << widget.mGroup << "\t"
             << "\"" << widget.mLabel << "\"\n";
