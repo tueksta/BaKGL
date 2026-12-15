@@ -533,4 +533,21 @@ TEST_F(InventoryTestFixture, ContainerNeverHoldsEquippedItems)
     EXPECT_FALSE(container.GetInventory().GetAtIndex(InventoryIndex{1}).IsEquipped());
 }
 
+TEST_F(InventoryTestFixture, RemoveOneOfSingleItemRemovesIt)
+{
+    // e.g. a bowstring used on a crossbow: condition 0, not stackable
+    auto inventory = Inventory{5, std::vector<InventoryItem>{
+        MakeItem("Normal", 0), MakeItem("Sword", 72)}};
+    EXPECT_TRUE(inventory.RemoveItem(InventoryIndex{0}, 1));
+    ASSERT_EQ(inventory.GetNumberItems(), 1u);
+    EXPECT_EQ(inventory.GetAtIndex(InventoryIndex{0}).GetCondition(), 72u);
+}
+
+TEST_F(InventoryTestFixture, RemoveOneOfStackLeavesTheRest)
+{
+    auto inventory = Inventory{5, std::vector<InventoryItem>{MakeItem("Stack", 3)}};
+    EXPECT_TRUE(inventory.RemoveItem(InventoryIndex{0}, 1));
+    EXPECT_EQ(inventory.GetAtIndex(InventoryIndex{0}).GetQuantity(), 2u);
+}
+
 }

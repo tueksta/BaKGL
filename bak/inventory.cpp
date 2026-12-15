@@ -333,6 +333,13 @@ bool Inventory::RemoveItem(BAK::InventoryIndex index, unsigned quantity)
     if (index.mValue < mItems.size())
     {
         auto& item = mItems[index.mValue];
+        // A single item (bowstring, sword, ...): its "quantity" is its
+        // condition, so using it up removes it
+        if (!item.IsStackable() && !item.IsChargeBased())
+        {
+            mItems.erase(mItems.begin() + index.mValue);
+            return true;
+        }
         ASSERT(quantity <= item.GetQuantity());
         item.SetQuantity(item.GetQuantity() - quantity);
         if (item.GetQuantity() == 0)
