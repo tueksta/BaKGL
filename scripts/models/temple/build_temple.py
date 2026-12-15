@@ -88,7 +88,8 @@ class Part:
             return (u / t, (p[2] - z0) / h)
         return (u / t, p[2] / t)
 
-    def box(self, x0, x1, y0, y1, z0, z1, mat, top=None, skip_bottom=True, bottom=None):
+    def box(self, x0, x1, y0, y1, z0, z1, mat, top=None, skip_bottom=True, bottom=None,
+            skip_top=False):
         top = top or mat
         bottom = bottom or mat
         c = [(x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0),
@@ -96,7 +97,8 @@ class Part:
         sides = [(0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)]
         for s in sides:
             self.face([c[i] for i in s], mat)
-        self.face([c[4], c[5], c[6], c[7]], top)
+        if not skip_top:
+            self.face([c[4], c[5], c[6], c[7]], top)
         if not skip_bottom:
             self.face([c[3], c[2], c[1], c[0]], bottom)
 
@@ -117,8 +119,10 @@ class Part:
         if cap:
             self.face(b, mat)
 
-    def bevel_box(self, x0, x1, y0, y1, z0, z1, mat, bevel):
-        """A box with chamfered edges (all twelve edges)."""
+    def bevel_box(self, x0, x1, y0, y1, z0, z1, mat, bevel, skip_top=False):
+        """A box with chamfered edges (all twelve edges). skip_top: without the
+        flat top (hidden under something resting on it, which would fight
+        with it for the same depth)."""
         tmp = bmesh.new()
         bmesh.ops.create_cube(tmp, size=1.0)
         for v in tmp.verts:
@@ -128,6 +132,8 @@ class Part:
                         affect="EDGES", profile=0.5)
         bmesh.ops.recalc_face_normals(tmp, faces=tmp.faces)
         for f in tmp.faces:
+            if skip_top and f.normal.z > 0.99 and all(abs(v.co.z - z1) < 1e-6 for v in f.verts):
+                continue
             self.face([tuple(v.co) for v in f.verts], mat)
         tmp.free()
 
@@ -165,7 +171,9 @@ podium.box(X_BACK, STAIR_X, -HALF_W, HALF_W, Z_FOOT, 0.25, "stone")             
 for s_ in (-1, 1):   # cheek walls beside the stairs, with a pedestal on top
     y0, y1 = sorted((s_ * STAIR_HALF_W, s_ * (HALF_W - 0.15)))
     podium.box(STAIR_X, X_FRONT, y0, y1, Z_FOOT, Z_PODIUM - CT, "stone")
-    podium.box(STAIR_X, X_FRONT, y0 - 0.15 * (s_ < 0), y1 + 0.15 * (s_ > 0),
+    # (from the podium cornice's edge: overlapping it, the two tops at the
+    # same height would flicker)
+    podium.box(STAIR_X + 0.1, X_FRONT, y0 - 0.15 * (s_ < 0), y1 + 0.15 * (s_ > 0),
                Z_PODIUM - CT, Z_PODIUM, "stone")
     px0, px1, py0, py1 = X_FRONT - 1.3, X_FRONT - 0.2, y0 + 0.2, y1 - 0.2
     z = Z_PODIUM
@@ -176,18 +184,24 @@ for s_ in (-1, 1):   # cheek walls beside the stairs, with a pedestal on top
 depth = (X_FRONT - STAIR_X) / STEPS
 rise = Z_PODIUM / STEPS
 for k in range(STEPS):
-    podium.box(STAIR_X - 0.2, X_FRONT - depth * k, -STAIR_HALF_W, STAIR_HALF_W,
+    # The top step starts at the podium cornice's edge (same height: they
+    # must not overlap), the others at the podium's face
+    start = STAIR_X + 0.1 if k == STEPS - 1 else STAIR_X
+    podium.box(start, X_FRONT - depth * k, -STAIR_HALF_W, STAIR_HALF_W,
                Z_FOOT if k == 0 else rise * k, rise * (k + 1), "stone")
 podium.finish()
 
 # --- cella (closed hall) with its doorway --------------------------------------
 cella = Part("Cella")
-cella.box(CELLA_BACK, CELLA_FRONT, -COL_Y[-1], COL_Y[-1], Z_PODIUM, Z_COL_TOP, "stone")
+# (its top is under the entablature: left out, it would fight with the
+# entablature's underside)
+cella.box(CELLA_BACK, CELLA_FRONT, -COL_Y[-1], COL_Y[-1], Z_PODIUM, Z_COL_TOP, "stone",
+          skip_top=True)
 # door frame: two steps around the opening, a lintel moulding on top
 DX = CELLA_FRONT
 for s_ in (-1, 1):
     y0, y1 = sorted((s_ * 1.05, s_ * 1.45))
-    cella.bevel_box(DX, DX + 0.12, y0, y1, Z_PODIUM, 4.95, "stone", 0.03)
+    cella.bevel_box(DX, DX + 0.12, y0, y1, Z_PODIUM, 4.8, "stone", 0.03)
     y0, y1 = sorted((s_ * 1.05, s_ * 1.25))
     cella.bevel_box(DX + 0.12, DX + 0.2, y0, y1, Z_PODIUM, 4.8, "stone", 0.025)
 cella.bevel_box(DX, DX + 0.12, -1.45, 1.45, 4.8, 5.15, "stone", 0.03)            # head
@@ -216,7 +230,8 @@ def column(x, y):
                                 (0.24, 0.31, R1 + 0.07, R1, "gold")):
         cols.frustum(x, y, top + z0, top + z1, ra, rb, mat, cap=False)
     cols.frustum(x, y, top + 0.31, Z_COL_TOP - 0.2, R1, 0.55, "marble", cap=False)  # capital
-    cols.bevel_box(x - 0.62, x + 0.62, y - 0.62, y + 0.62, Z_COL_TOP - 0.2, Z_COL_TOP, "marble", 0.04)  # abacus
+    cols.bevel_box(x - 0.62, x + 0.62, y - 0.62, y + 0.62, Z_COL_TOP - 0.2, Z_COL_TOP, "marble", 0.04,
+                   skip_top=True)  # abacus (its top is under the entablature)
 for x in COL_X:
     for y in (COL_Y[0], COL_Y[-1]):
         column(x, y)
