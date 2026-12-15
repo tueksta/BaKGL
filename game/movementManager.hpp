@@ -81,7 +81,8 @@ public:
     // A little hop (Space), just for fun: the view rises and falls back
     void Hop();
     // Crouch (C held): the view sinks, and rises again when let go
-    void SetCrouching(bool crouching) { mCrouching = crouching; }
+    // Also slows walking down while crouched
+    void SetCrouching(bool crouching);
     // Advances the hop and the crouch, and sets the view height
     void UpdateHeight(double elapsedSeconds);
 
@@ -100,6 +101,8 @@ private:
     void RotateTowardOpenHeading(
         BAK::GameHeading openHeading, BAK::GameHeading currentHeading);
     void CommitPendingMove();
+    // Sets the camera speed from mSpeedScale, underground and crouching
+    void ApplySpeedScale();
 
     Camera& mCamera;
     BAK::GameState& mGameState;
@@ -110,6 +113,8 @@ private:
     // Seconds into the current hop; none while not hopping
     std::optional<double> mHopTime{};
     bool mCrouching{false};
+    // Speed asked for by SetSpeedScale (Shift runs), before the slow-downs
+    float mSpeedScale{1.0f};
     // 0 standing, 1 fully crouched
     float mCrouch{0.0f};
     bool mClipEnabled{false};

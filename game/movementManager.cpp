@@ -43,11 +43,33 @@ void MovementManager::SetDoorLocations(const DoorLocationMap* doorLocations)
     mDoorLocations = doorLocations;
 }
 
+namespace {
+// Walking speed while crouched, as a part of the normal speed (Minecraft's sneak)
+constexpr float sCrouchSpeed = 0.3f;
+}
+
 void MovementManager::SetSpeedScale(float scale)
 {
+    mSpeedScale = scale;
+    ApplySpeedScale();
+}
+
+void MovementManager::SetCrouching(bool crouching)
+{
+    mCrouching = crouching;
+    ApplySpeedScale();
+}
+
+void MovementManager::ApplySpeedScale()
+{
+    auto scale = mSpeedScale;
     if (mGameState.IsUnderground())
     {
         scale /= 2;
+    }
+    if (mCrouching)
+    {
+        scale *= sCrouchSpeed;
     }
     mCamera.SetSpeedScale(scale);
 }
@@ -734,6 +756,8 @@ void MovementManager::MoveLeft()
     {
         return;
     }
+    // Turning sets the camera speed directly, so set ours again
+    ApplySpeedScale();
     mCamera.StrafeLeft();
 }
 
@@ -743,6 +767,7 @@ void MovementManager::MoveRight()
     {
         return;
     }
+    ApplySpeedScale();
     mCamera.StrafeRight();
 }
 
