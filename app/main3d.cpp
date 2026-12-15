@@ -654,11 +654,6 @@ int main(int argc, char** argv)
     // before the input is handled and set again while the key is down.
     bool crouchHeld = false;
     inputHandler.Bind(GLFW_KEY_C, [&]{ crouchHeld = true; });
-    // F: act on what is under the crosshair, like a left click
-    inputHandler.BindPressed(GLFW_KEY_F, [&]{
-        if (mouselook.IsCaptured() && InputAllowed())
-            gameRunner.CheckClickable(renderer.GetClickedEntity(viewCentreWindow));
-    });
 
     inputHandler.Bind(GLFW_KEY_BACKSPACE,   [&]{ if (root.OnKeyEvent(Gui::KeyPress{GLFW_KEY_BACKSPACE})){ ;} });
     inputHandler.BindCharacter([&](char character){ if(root.OnKeyEvent(Gui::Character{character})){ ;} });
@@ -703,6 +698,15 @@ int main(int argc, char** argv)
         else
             gameRunner.CheckClickable(pressed->mEntity);
     };
+
+    // F: act on what is under the crosshair, like a left click (on release)
+    std::optional<WorldPress> fPress{};
+    inputHandler.BindPressed(GLFW_KEY_F, [&]{
+        fPress = mouselook.IsCaptured() ? PressWorld(viewCentreWindow) : std::nullopt;
+    });
+    inputHandler.BindReleased(GLFW_KEY_F, [&]{
+        ReleaseWorld(fPress, viewCentreWindow, false);
+    });
 
     inputHandler.BindMouse(
         GLFW_MOUSE_BUTTON_LEFT,

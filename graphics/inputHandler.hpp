@@ -33,6 +33,7 @@ public:
 
     void Bind(int key, KeyCallback&& callback);
     void BindPressed(int key, KeyCallback&& callback);
+    void BindReleased(int key, KeyCallback&& callback);
     void BindCharacter(CharacterCallback&& callback);
     void BindMouse(
         int button,
@@ -63,6 +64,7 @@ private:
 
     std::unordered_map<int, KeyCallback> mKeyBindings;
     std::unordered_map<int, KeyCallback> mPressedKeyBindings;
+    std::unordered_map<int, KeyCallback> mReleasedKeyBindings;
     CharacterCallback mCharacterCallback;
     std::unordered_map<int, std::pair<MouseCallback, MouseCallback>> mMouseBindings;
     MouseCallback mMouseMovedBinding;

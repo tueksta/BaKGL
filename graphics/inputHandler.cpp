@@ -45,6 +45,7 @@ InputHandler::InputHandler() noexcept
     mHandleInput{true},
     mKeyBindings{},
     mPressedKeyBindings{},
+    mReleasedKeyBindings{},
     mCharacterCallback{},
     mMouseBindings{},
     mMouseMovedBinding{},
@@ -74,6 +75,11 @@ void InputHandler::Bind(int key, KeyCallback&& callback)
 void InputHandler::BindPressed(int key, KeyCallback&& callback)
 {
     mPressedKeyBindings.emplace(key, std::move(callback));
+}
+
+void InputHandler::BindReleased(int key, KeyCallback&& callback)
+{
+    mReleasedKeyBindings.emplace(key, std::move(callback));
 }
 
 void InputHandler::BindCharacter(CharacterCallback&& callback)
@@ -154,10 +160,21 @@ void InputHandler::HandleMouseScrollCallback(GLFWwindow* window, double xpos, do
 
 void InputHandler::HandleKeyboardCallback(GLFWwindow* window, int key, int scancode, int action, int mods)
 {
-    if (mHandleInput && action == GLFW_PRESS)
+    if (!mHandleInput)
+    {
+        return;
+    }
+    if (action == GLFW_PRESS)
     {
         mPressedModifiers = mods;
         if (const auto it = mPressedKeyBindings.find(LetterOnKey(key, scancode)); it != mPressedKeyBindings.end())
+        {
+            std::invoke(it->second);
+        }
+    }
+    else if (action == GLFW_RELEASE)
+    {
+        if (const auto it = mReleasedKeyBindings.find(LetterOnKey(key, scancode)); it != mReleasedKeyBindings.end())
         {
             std::invoke(it->second);
         }
