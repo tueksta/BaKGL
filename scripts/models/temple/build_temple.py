@@ -47,9 +47,10 @@ MAT = {
     "tiles": material("Roof tiles", "tiles.jpg"),
     "frieze": material("Entablature", "frieze.jpg"),
     "door": material("Doorway", None, (0.05, 0.04, 0.035, 1)),
+    "gold": material("Weathered gold", "gold.jpg"),
 }
 # Units covered by one texture repeat
-TILE = {"stone": 6.0, "marble": 3.0, "tiles": 3.0, "frieze": 3.0, "door": 3.0}
+TILE = {"stone": 6.0, "marble": 3.0, "tiles": 3.0, "frieze": 3.0, "door": 3.0, "gold": 1.5}
 
 # --- mesh building ---------------------------------------------------------------
 class Part:
@@ -115,6 +116,35 @@ class Part:
         if cap:
             self.face(b, mat)
 
+    def bevel_box(self, x0, x1, y0, y1, z0, z1, mat, bevel):
+        """A box with chamfered edges (all twelve edges)."""
+        tmp = bmesh.new()
+        bmesh.ops.create_cube(tmp, size=1.0)
+        for v in tmp.verts:
+            v.co = Vector((x0 if v.co.x < 0 else x1, y0 if v.co.y < 0 else y1,
+                           z0 if v.co.z < 0 else z1))
+        bmesh.ops.bevel(tmp, geom=list(tmp.edges), offset=bevel, segments=1,
+                        affect="EDGES", profile=0.5)
+        bmesh.ops.recalc_face_normals(tmp, faces=tmp.faces)
+        for f in tmp.faces:
+            self.face([tuple(v.co) for v in f.verts], mat)
+        tmp.free()
+
+    def bar(self, a, b, half_width, depth, mat):
+        """A bar from a to b in a plane x = const, sticking out by depth (+x)."""
+        a, b = Vector(a), Vector(b)
+        d = (b - a).normalized()
+        n = Vector((0, -d.z, d.y)) * half_width          # across the bar, in the plane
+        x_out = Vector((depth, 0, 0))
+        q = [a - n, b - n, b + n, a + n]
+        q_out = [p + x_out for p in q]
+        # facing -x: the same faces, wound the other way
+        order = (lambda pts: pts) if depth > 0 else (lambda pts: pts[::-1])
+        self.face(order([tuple(p) for p in q_out]), mat)                # front
+        for i in range(4):                                               # sides
+            j = (i + 1) % 4
+            self.face(order([tuple(q[i]), tuple(q[j]), tuple(q_out[j]), tuple(q_out[i])]), mat)
+
     def finish(self):
         me = bpy.data.meshes.new(self.name)
         self.bm.to_mesh(me)
@@ -136,7 +166,12 @@ for s_ in (-1, 1):   # cheek walls beside the stairs, with a pedestal on top
     podium.box(STAIR_X, X_FRONT, y0, y1, Z_FOOT, Z_PODIUM - CT, "stone")
     podium.box(STAIR_X, X_FRONT, y0 - 0.15 * (s_ < 0), y1 + 0.15 * (s_ > 0),
                Z_PODIUM - CT, Z_PODIUM, "stone")
-    podium.box(X_FRONT - 1.3, X_FRONT - 0.2, y0 + 0.2, y1 - 0.2, Z_PODIUM, Z_PODIUM + 0.6, "stone")
+    px0, px1, py0, py1 = X_FRONT - 1.3, X_FRONT - 0.2, y0 + 0.2, y1 - 0.2
+    z = Z_PODIUM
+    podium.bevel_box(px0 - 0.1, px1 + 0.1, py0 - 0.1, py1 + 0.1, z, z + 0.15, "stone", 0.04)        # base
+    podium.bevel_box(px0, px1, py0, py1, z + 0.15, z + 1.15, "stone", 0.05)                          # body
+    podium.bevel_box(px0 - 0.06, px1 + 0.06, py0 - 0.06, py1 + 0.06, z + 1.15, z + 1.25, "stone", 0.03)
+    podium.bevel_box(px0 - 0.14, px1 + 0.14, py0 - 0.14, py1 + 0.14, z + 1.25, z + 1.4, "stone", 0.05)  # cap
 depth = (X_FRONT - STAIR_X) / STEPS
 rise = Z_PODIUM / STEPS
 for k in range(STEPS):
@@ -147,8 +182,18 @@ podium.finish()
 # --- cella (closed hall) with its doorway --------------------------------------
 cella = Part("Cella")
 cella.box(CELLA_BACK, CELLA_FRONT, -COL_Y[-1], COL_Y[-1], Z_PODIUM, Z_COL_TOP, "stone")
-cella.box(CELLA_FRONT, CELLA_FRONT + 0.15, -1.4, 1.4, Z_PODIUM, 5.2, "stone")      # door frame
-cella.box(CELLA_FRONT + 0.15, CELLA_FRONT + 0.18, -1.05, 1.05, Z_PODIUM, 4.8, "door")
+# door frame: two steps around the opening, a lintel moulding on top
+DX = CELLA_FRONT
+for s_ in (-1, 1):
+    y0, y1 = sorted((s_ * 1.05, s_ * 1.45))
+    cella.bevel_box(DX, DX + 0.12, y0, y1, Z_PODIUM, 4.95, "stone", 0.03)
+    y0, y1 = sorted((s_ * 1.05, s_ * 1.25))
+    cella.bevel_box(DX + 0.12, DX + 0.2, y0, y1, Z_PODIUM, 4.8, "stone", 0.025)
+cella.bevel_box(DX, DX + 0.12, -1.45, 1.45, 4.8, 5.15, "stone", 0.03)            # head
+cella.bevel_box(DX + 0.12, DX + 0.2, -1.25, 1.25, 4.8, 4.95, "stone", 0.025)
+cella.bevel_box(DX, DX + 0.22, -1.65, 1.65, 5.15, 5.3, "stone", 0.04)            # lintel cornice
+cella.bevel_box(DX, DX + 0.3, -1.75, 1.75, 5.3, 5.42, "stone", 0.04)
+cella.box(DX + 0.01, DX + 0.03, -1.05, 1.05, Z_PODIUM, 4.8, "door")
 cella.finish()
 
 # --- columns -------------------------------------------------------------------
@@ -168,7 +213,7 @@ def column(x, y):
                            (0.16, 0.22, R1, R1 + 0.04), (0.22, 0.26, R1 + 0.04, R1)):
         cols.frustum(x, y, top + z0, top + z1, ra, rb, "marble", cap=False)
     cols.frustum(x, y, top + 0.26, Z_COL_TOP - 0.2, R1, 0.55, "marble", cap=False)  # capital
-    cols.box(x - 0.62, x + 0.62, y - 0.62, y + 0.62, Z_COL_TOP - 0.2, Z_COL_TOP, "marble")  # abacus
+    cols.bevel_box(x - 0.62, x + 0.62, y - 0.62, y + 0.62, Z_COL_TOP - 0.2, Z_COL_TOP, "gold", 0.04)  # abacus
 for x in COL_X:
     for y in (COL_Y[0], COL_Y[-1]):
         column(x, y)
@@ -186,9 +231,17 @@ ent.vbands["frieze"] = (Z_COL_TOP, Z_ENT_TOP - ENT_CORNICE - Z_COL_TOP)
 ent.box(ex0, ex1, -ey, ey, Z_COL_TOP, Z_ENT_TOP - ENT_CORNICE, "frieze", top="stone", skip_bottom=False)
 ent.box(ex0 - 0.15, ex1 + 0.15, -(ey + 0.25), ey + 0.25, Z_ENT_TOP - ENT_CORNICE, Z_ENT_TOP, "stone")
 # Pediments: the triangles at both ends, set back a little under the roof
-for x in (ex1 - 0.08, ex0 + 0.08):
-    pts = [(x, -ey, Z_ENT_TOP), (x, ey, Z_ENT_TOP), (x, 0, Z_RIDGE - 0.17)]
-    ent.face(pts if x > 0 else pts[::-1], "stone")
+zr = Z_RIDGE - 0.17
+for x, out in ((ex1 - 0.25, 1), (ex0 + 0.25, -1)):
+    pts = [(x, -ey, Z_ENT_TOP), (x, ey, Z_ENT_TOP), (x, 0, zr)]
+    ent.face(pts if out > 0 else pts[::-1], "stone")                 # tympanum, set back
+    # mouldings along the two slopes and the base, in two steps
+    for depth, hw in ((0.17, 0.16), (0.24, 0.07)):
+        for s_ in (-1, 1):
+            a = (x, s_ * ey, Z_ENT_TOP + 0.1)
+            b = (x, 0, zr - 0.05)
+            ent.bar(a, b, hw, depth * out, "stone")
+        ent.bar((x, -ey, Z_ENT_TOP + 0.08), (x, ey, Z_ENT_TOP + 0.08), hw, depth * out, "stone")
 ent.finish()
 
 roof = Part("Roof")
