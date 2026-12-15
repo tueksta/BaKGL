@@ -125,14 +125,17 @@ void CastScreen::PrepareLayout()
 
     // Only the party's spellcaster can cast, so the original shows just
     // their portrait, in the leftmost slot of the lower panel.
+    //
+    // The original draws the head at its own size (56x45, ring included),
+    // with its top-left one row below the slot's position in REQ_CAST.DAT.
+    // It does not apply the layout's offset (y -1), nor the slot's size.
+    // Matched pixel for pixel against a DOSBox screenshot: (14, 143).
+    constexpr auto headBelowSlot = glm::vec2{0, 1};
     const auto [spriteSheet, image, dims] = mIcons.GetCharacterHead(
         mGameState.GetParty().GetCharacter(mSelectedCharacter).GetIndex().mValue);
-    // The layout's first character slot is a little up and left of where
-    // the original draws the portrait (measured against a DOSBox screenshot)
-    constexpr auto portraitOffset = glm::vec2{1, 3};
     mButtons.emplace_back(
-        mLayout.GetWidgetLocation(sCharacterWidgetBegin) + portraitOffset,
-        mLayout.GetWidgetDimensions(sCharacterWidgetBegin),
+        mLayout.GetWidget(sCharacterWidgetBegin).mPosition + headBelowSlot,
+        dims,
         spriteSheet,
         image,
         image,
