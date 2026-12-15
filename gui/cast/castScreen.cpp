@@ -127,8 +127,11 @@ void CastScreen::PrepareLayout()
     // their portrait, in the leftmost slot of the lower panel.
     const auto [spriteSheet, image, dims] = mIcons.GetCharacterHead(
         mGameState.GetParty().GetCharacter(mSelectedCharacter).GetIndex().mValue);
+    // The layout's first character slot is a little up and left of where
+    // the original draws the portrait (measured against a DOSBox screenshot)
+    constexpr auto portraitOffset = glm::vec2{1, 3};
     mButtons.emplace_back(
-        mLayout.GetWidgetLocation(sCharacterWidgetBegin),
+        mLayout.GetWidgetLocation(sCharacterWidgetBegin) + portraitOffset,
         mLayout.GetWidgetDimensions(sCharacterWidgetBegin),
         spriteSheet,
         image,
