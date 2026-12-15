@@ -637,8 +637,6 @@ int main(int argc, char** argv)
             cameraPtr->SetSpeedScale(ShiftHeld() ? 3.0f : 1.0f);
             cameraPtr->RotateRight();
         }});
-    inputHandler.Bind(GLFW_KEY_Z, [&]{ if (InputAllowed()) cameraPtr->StrafeUp(); });
-    inputHandler.Bind(GLFW_KEY_V, [&]{ if (InputAllowed()) cameraPtr->StrafeDown(); });
     inputHandler.Bind(GLFW_KEY_X, [&]{ if (InputAllowed()) cameraPtr->RotateVerticalUp(); });
     inputHandler.Bind(GLFW_KEY_Y, [&]{ if (InputAllowed()) cameraPtr->RotateVerticalDown(); });
     // Cmd+D (Ctrl+D elsewhere): debug windows. Plain I opens the inventory.
