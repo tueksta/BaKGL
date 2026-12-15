@@ -18,6 +18,8 @@ int main(int argc, char** argv)
     Logging::LogState::Disable("PackedFileDataProvider");
     
     std::string tbl{argv[1]};
+    // Optional: a model name, whose points are listed too
+    const auto listModel = argc > 2 ? std::string{argv[2]} : std::string{};
     auto tblBuf = BAK::FileBufferFactory::Get().CreateDataBuffer(tbl);
 
     logger.Info() << "Loading TBL:" << tbl << std::endl;
@@ -40,7 +42,17 @@ int main(int argc, char** argv)
             logger.Info() << "    size x " << (hi.x - lo.x) * scale
                 << " y " << (hi.y - lo.y) * scale
                 << " z " << (hi.z - lo.z) * scale
-                << " (z from " << lo.z * scale << " to " << hi.z * scale << ")\n";
+                << " (x " << lo.x * scale << " to " << hi.x * scale
+                << ", y " << lo.y * scale << " to " << hi.y * scale
+                << ", z " << lo.z * scale << " to " << hi.z * scale << ")\n";
+            if (models[i].mName == listModel)
+            {
+                for (const auto& v : models[i].mVertices)
+                {
+                    logger.Info() << "    point " << v.x * scale << " "
+                        << v.y * scale << " " << v.z * scale << "\n";
+                }
+            }
         }
         if (models[i].mEntityType == 0 && models[i].mSprite)
         {
