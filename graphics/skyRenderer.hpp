@@ -104,6 +104,13 @@ public:
     };
     CloudShadows GetCloudShadows() const;
 
+    // The sky view table of this frame (valid after Draw with a physical sky)
+    GLuint GetAtmosphereSkyView() const { return mAtmosphere.GetSkyView(); }
+
+    // The atmosphere tables' light (sunlight of strength 1) to the sky's
+    // exposure: the physical sky at noon about as bright as the simple one
+    static constexpr float sAtmosphereExposure = 6.1f;
+
 private:
     // The clouds are expensive to work out, but change slowly (the wind,
     // the light, the view shifting as the party walks). They are drawn into
@@ -114,9 +121,6 @@ private:
     static constexpr int sCloudCacheSize = 768;
     static constexpr int sCloudShadowTexels = 512;
     static constexpr float sCloudShadowRegion = 10000.0f; // world units
-    // The atmosphere tables' light (sunlight of strength 1) to the sky's
-    // exposure: the physical sky at noon about as bright as the simple one
-    static constexpr float sAtmosphereExposure = 6.1f;
 
     void UpdateCloudCache(glm::vec3 cameraPosition, const SkyState& sky);
 
@@ -139,6 +143,7 @@ private:
         GLuint mPhysicalSky, mAtmosphereTransmittance, mAtmosphereSkyView;
         GLuint mAtmosphereCameraHeight, mAtmosphereExposure;
     } mSkyUniforms;
+    AirUniforms mSkyAirUniforms;
 
     Atmosphere mAtmosphere;
 

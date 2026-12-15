@@ -47,6 +47,16 @@ struct Light
     float mCloudShadow{0.0f};
     // Snow on the 3D models' upward surfaces (winter zones), 0 to 1
     float mSnow{0.0f};
+    // Distance haze from the physically based atmosphere (Realistic Sky)
+    // instead of mFogColor by mFogStrength: the air, km of air per world
+    // unit, 1 by day (at night the haze turns to mFogColor), and the sun's
+    // true direction (towards it). Needs the sky drawn with a physical sky
+    // this frame (its sky view table).
+    bool mPhysicalAir{false};
+    AtmosphereParams mAir{};
+    glm::vec3 mAirSunDirection{0.0f, 1.0f, 0.0f};
+    float mAirKmPerUnit{0.0f};
+    float mAirDay{1.0f};
 };
 
 struct PickShaderUniforms
@@ -83,6 +93,15 @@ struct WorldShaderUniforms
     GLuint mCloudShadowMap;
     GLuint mCloudShadowOrigin;
     GLuint mCloudShadowSize;
+    GLuint mPhysicalAir;
+    GLuint mAirKmPerUnit;
+    GLuint mAirDay;
+    GLuint mAtmosphereSkyView;
+    GLuint mAtmosphereExposure;
+    GLuint mAtmosphereCameraHeight;
+    GLuint mHazeCameraPosition;
+    GLuint mHazeSunDirection;
+    AirUniforms mAir;
 
     static WorldShaderUniforms For(const ShaderProgramHandle& shader)
     {
@@ -110,7 +129,16 @@ struct WorldShaderUniforms
             .mCloudShadow = U("cloudShadow"),
             .mCloudShadowMap = U("cloudShadowMap"),
             .mCloudShadowOrigin = U("cloudShadowOrigin"),
-            .mCloudShadowSize = U("cloudShadowSize")};
+            .mCloudShadowSize = U("cloudShadowSize"),
+            .mPhysicalAir = U("physicalAir"),
+            .mAirKmPerUnit = U("airKmPerUnit"),
+            .mAirDay = U("airDay"),
+            .mAtmosphereSkyView = U("atmosphereSkyView"),
+            .mAtmosphereExposure = U("atmosphereExposure"),
+            .mAtmosphereCameraHeight = U("atmosphereCameraHeight"),
+            .mHazeCameraPosition = U("hazeCameraPosition"),
+            .mHazeSunDirection = U("hazeSunDirection"),
+            .mAir = AirUniforms::For(shader)};
     }
 };
 
@@ -620,6 +648,23 @@ private:
         glActiveTexture(GL_TEXTURE0 + SkyRenderer::sCloudShadowUnit);
         glBindTexture(GL_TEXTURE_2D, cloudShadows.mTexture);
         glActiveTexture(GL_TEXTURE0);
+
+        // Distance haze: physical (the sky view table, unit 7) or simple
+        shader.SetUniform(uniforms.mPhysicalAir, light.mPhysicalAir ? 1 : 0);
+        if (light.mPhysicalAir)
+        {
+            uniforms.mAir.Set(light.mAir);
+            shader.SetUniform(uniforms.mAirKmPerUnit, Float{light.mAirKmPerUnit});
+            shader.SetUniform(uniforms.mAirDay, Float{light.mAirDay});
+            shader.SetUniform(uniforms.mAtmosphereSkyView, static_cast<int>(Atmosphere::sSkyViewUnit));
+            shader.SetUniform(uniforms.mAtmosphereExposure, Float{SkyRenderer::sAtmosphereExposure});
+            shader.SetUniform(uniforms.mAtmosphereCameraHeight, Float{Atmosphere::sCameraHeight});
+            shader.SetUniform(uniforms.mHazeCameraPosition, camera.GetNormalisedPosition());
+            shader.SetUniform(uniforms.mHazeSunDirection, light.mAirSunDirection);
+            glActiveTexture(GL_TEXTURE0 + Atmosphere::sSkyViewUnit);
+            glBindTexture(GL_TEXTURE_2D, mSky.GetAtmosphereSkyView());
+            glActiveTexture(GL_TEXTURE0);
+        }
 
         shader.SetUniform(uniforms.mLightDirection, light.mDirection);
         shader.SetUniform(uniforms.mLightAmbientColor, light.mAmbientColor);

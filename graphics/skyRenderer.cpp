@@ -91,6 +91,7 @@ SkyRenderer::SkyRenderer()
         .mAtmosphereSkyView = S("atmosphereSkyView"),
         .mAtmosphereCameraHeight = S("atmosphereCameraHeight"),
         .mAtmosphereExposure = S("atmosphereExposure")};
+    mSkyAirUniforms = AirUniforms::For(mSkyShader);
 
     const auto C = [&](const char* name){ return mCloudShadowShader.GetUniformLocation(name); };
     mCloudShadowUniforms = CloudShadowUniforms{
@@ -130,7 +131,7 @@ void SkyRenderer::Draw(const glm::mat4& viewProjection, glm::vec3 cameraPosition
     P::SetUniform(u.mPhysicalSky, sky.mPhysical ? 1 : 0);
     if (sky.mPhysical)
     {
-        Atmosphere::SetAirUniforms(mSkyShader, sky.mAtmosphere);
+        mSkyAirUniforms.Set(sky.mAtmosphere);
         P::SetUniform(u.mAtmosphereTransmittance, static_cast<int>(Atmosphere::sTransmittanceUnit));
         P::SetUniform(u.mAtmosphereSkyView, static_cast<int>(Atmosphere::sSkyViewUnit));
         P::SetUniform(u.mAtmosphereCameraHeight, Float{Atmosphere::sCameraHeight});

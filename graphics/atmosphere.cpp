@@ -40,17 +40,29 @@ Atmosphere::Atmosphere()
 {
 }
 
-void Atmosphere::SetAirUniforms(const ShaderProgramHandle& program, const AtmosphereParams& params)
+AirUniforms AirUniforms::For(const ShaderProgramHandle& program)
+{
+    const auto U = [&](const char* name){ return program.GetUniformLocation(name); };
+    return AirUniforms{
+        .mRayleighScattering = U("rayleighScattering"),
+        .mRayleighHeight = U("rayleighHeight"),
+        .mMieScattering = U("mieScattering"),
+        .mMieExtinction = U("mieExtinction"),
+        .mMieHeight = U("mieHeight"),
+        .mMieG = U("mieG"),
+        .mOzoneAbsorption = U("ozoneAbsorption")};
+}
+
+void AirUniforms::Set(const AtmosphereParams& params) const
 {
     using P = ShaderProgramHandle;
-    const auto U = [&](const char* name){ return program.GetUniformLocation(name); };
-    P::SetUniform(U("rayleighScattering"), params.mRayleighScattering);
-    P::SetUniform(U("rayleighHeight"), Float{params.mRayleighHeight});
-    P::SetUniform(U("mieScattering"), params.mMieScattering);
-    P::SetUniform(U("mieExtinction"), params.mMieExtinction);
-    P::SetUniform(U("mieHeight"), Float{params.mMieHeight});
-    P::SetUniform(U("mieG"), Float{params.mMieG});
-    P::SetUniform(U("ozoneAbsorption"), params.mOzoneAbsorption);
+    P::SetUniform(mRayleighScattering, params.mRayleighScattering);
+    P::SetUniform(mRayleighHeight, Float{params.mRayleighHeight});
+    P::SetUniform(mMieScattering, params.mMieScattering);
+    P::SetUniform(mMieExtinction, params.mMieExtinction);
+    P::SetUniform(mMieHeight, Float{params.mMieHeight});
+    P::SetUniform(mMieG, Float{params.mMieG});
+    P::SetUniform(mOzoneAbsorption, params.mOzoneAbsorption);
 }
 
 void Atmosphere::Update(const AtmosphereParams& params, glm::vec3 sunDirection)
@@ -68,13 +80,13 @@ void Atmosphere::Update(const AtmosphereParams& params, glm::vec3 sunDirection)
         mParams = params;
 
         mTransmittanceShader.UseProgramGL();
-        SetAirUniforms(mTransmittanceShader, params);
+        AirUniforms::For(mTransmittanceShader).Set(params);
         glBindFramebuffer(GL_FRAMEBUFFER, mTransmittanceFbo.Get());
         glViewport(0, 0, sTransmittanceWidth, sTransmittanceHeight);
         glDrawArrays(GL_TRIANGLES, 0, 3);
 
         mMultiScatterShader.UseProgramGL();
-        SetAirUniforms(mMultiScatterShader, params);
+        AirUniforms::For(mMultiScatterShader).Set(params);
         P::SetUniform(mMultiScatterShader.GetUniformLocation("groundAlbedo"), params.mGroundAlbedo);
         P::SetUniform(mMultiScatterShader.GetUniformLocation("transmittance"), 0);
         BindTexture(0, mTransmittance.Get());
@@ -83,7 +95,7 @@ void Atmosphere::Update(const AtmosphereParams& params, glm::vec3 sunDirection)
         glDrawArrays(GL_TRIANGLES, 0, 3);
 
         mSkyViewShader.UseProgramGL();
-        SetAirUniforms(mSkyViewShader, params);
+        AirUniforms::For(mSkyViewShader).Set(params);
         P::SetUniform(mSkyViewShader.GetUniformLocation("transmittance"), 0);
         P::SetUniform(mSkyViewShader.GetUniformLocation("multiScatter"), 1);
         P::SetUniform(mSkyViewShader.GetUniformLocation("cameraHeight"), Float{sCameraHeight});

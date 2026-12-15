@@ -998,7 +998,8 @@ int main(int argc, char** argv)
                     : glm::vec3{1},
                 .mSnow = Celestial::SnowCover(zoneNumber),
                 .mDome = config.mGraphics.mClouds ? cloudDome : std::nullopt,
-                .mPhysicalAtmosphere = physicalAtmosphere});
+                .mPhysicalAtmosphere = physicalAtmosphere,
+                .mAerialPerspective = config.mGraphics.mAerialPerspective});
             {
                 // The fog strength is a setting of its own
                 const auto fogStrength = light.mFogStrength;

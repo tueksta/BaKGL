@@ -31,6 +31,9 @@ struct Graphics
     float mAmbientOcclusion{0.8f};
     // Colour grading by time of day (golden hour, blue night)
     bool mColorGrading{true};
+    // Distance haze of the physical atmosphere (Realistic Sky), times real
+    // air: the game's views are too short for much real haze
+    float mAerialPerspective{12.0f};
 };
 
 struct Logging

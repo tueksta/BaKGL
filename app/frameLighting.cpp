@@ -102,18 +102,26 @@ FrameLighting ComputeFrameLighting(const FrameLightingInput& input)
         moonAmbient,
         glm::vec3{std::max(sunHeight, sTwilight) * world.mAmbientScale},
         dayAmount);
-    // Redder while the sun is low
-    const auto sunColor = glm::vec3{
-        1.,
-        std::sin(sinceSunrise * (twoPi / (57600 * 2))),
-        std::sin(sinceSunrise * (twoPi / (57600 * 2)))};
+    // The air for the physical sky and haze (Realistic Sky; none underground)
+    const auto physicalAir = input.mPhysicalAtmosphere && !input.mUnderground;
+    const auto air = AtmosphereFor(world, input.mSkyTint);
+    // Redder while the sun is low: through the air (physical), or by the time
+    // of day (simple model)
+    const auto sunColor = physicalAir
+        ? SunTransmittance(air, std::max(trueSun.y, 0.0f))
+            / glm::max(SunTransmittance(air, 1.0f), glm::vec3{1e-4f})
+        : glm::vec3{
+            1.,
+            std::sin(sinceSunrise * (twoPi / (57600 * 2))),
+            std::sin(sinceSunrise * (twoPi / (57600 * 2)))};
     light.mDiffuseColor = ambient * directLight * sunColor;
     // Harsher light under a hotter sun: cooler direct light
     light.mDiffuseColor *= world.mDaylightTint * (2.0f - world.mAmbientScale);
     light.mSpecularColor = ambient * directLight * sunColor;
-    if (world.mDuskStrength > 0.0f)
+    if (world.mDuskStrength > 0.0f && !physicalAir)
     {
-        // Blood red light on the land while the sun is low
+        // Blood red light on the land while the sun is low (the physical air
+        // reddens it by itself)
         const auto low = (1.0f - glm::smoothstep(0.0f, 0.4f, sunY)) * (1.0f - nightAmount);
         const auto red = glm::vec3{1.0f, 0.45f, 0.35f};
         light.mDiffuseColor *= glm::mix(glm::vec3{1.0f}, red, low);
@@ -162,10 +170,44 @@ FrameLighting ComputeFrameLighting(const FrameLightingInput& input)
     sky.mCompanionColor = world.mCompanionColor;
     sky.mClouds = light.mClouds;
     sky.mPhysical = input.mPhysicalAtmosphere;
-    if (sky.mPhysical)
-        sky.mAtmosphere = AtmosphereFor(world, input.mSkyTint);
+    sky.mAtmosphere = air;
+
+    light.mPhysicalAir = physicalAir;
+    light.mAir = air;
+    light.mAirKmPerUnit = sKmPerWorldUnit * input.mAerialPerspective;
+    light.mAirDay = dayAmount;
+    light.mAirSunDirection = trueSun;
 
     return result;
+}
+
+glm::vec3 SunTransmittance(const Graphics::AtmosphereParams& air, float sunHeight)
+{
+    // As in shaders/atmosphere.glsl: km, from 200 m above the ground
+    constexpr float planet = 6360.0f;
+    constexpr float top = 6460.0f;
+    constexpr float start = planet + 0.2f;
+    const auto mu = std::clamp(sunHeight, -1.0f, 1.0f);
+    const auto origin = glm::vec2{0.0f, start};
+    const auto dir = glm::vec2{std::sqrt(std::max(1.0f - mu * mu, 0.0f)), mu};
+    // Below the horizon the planet is in the way
+    const auto b = glm::dot(origin, dir);
+    if (b < 0.0f && b * b - (start * start - planet * planet) >= 0.0f)
+        return glm::vec3{0.0f};
+    const auto length = -b + std::sqrt(b * b - (start * start - top * top));
+    constexpr int steps = 40;
+    const auto dt = length / steps;
+    auto depth = glm::vec3{0.0f};
+    for (int i = 0; i < steps; ++i)
+    {
+        const auto height = glm::length(origin + dir * ((i + 0.5f) * dt)) - planet;
+        const auto r = std::exp(-height / air.mRayleighHeight);
+        const auto m = std::exp(-height / air.mMieHeight);
+        const auto o = std::max(0.0f, 1.0f - std::abs(height - 25.0f) / 15.0f);
+        depth += (air.mRayleighScattering * r + air.mMieExtinction * m
+            + air.mOzoneAbsorption * o) * dt;
+    }
+    return glm::exp(-depth);
 }
 
 Graphics::AtmosphereParams AtmosphereFor(const World& world, glm::vec3 tint)

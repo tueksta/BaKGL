@@ -4,6 +4,8 @@
 
 #include "light.glsl"
 #include "cloudDome.glsl"
+#include "atmosphere.glsl"
+#include "toneMap.glsl"
 
 uniform sampler2DShadow shadowMap;
 uniform float fogStrength;
@@ -18,6 +20,19 @@ uniform float cloudShadow;  // 0 = no cloud shadows (night, underground)
 uniform sampler2D cloudShadowMap;
 uniform vec2 cloudShadowOrigin;
 uniform float cloudShadowSize;
+
+// Distance haze from the physically based atmosphere (Realistic Sky): the
+// air between the camera and the surface dims it and adds the sky's colour
+// near the horizon in that direction (aerial perspective). 0: the simple
+// haze, fogColor by fogStrength.
+uniform int physicalAir;
+uniform float airKmPerUnit;     // km of air per world unit (stronger than real)
+uniform float airDay;           // 1 by day; at night the haze turns to fogColor
+uniform sampler2D atmosphereSkyView;
+uniform float atmosphereExposure;
+uniform float atmosphereCameraHeight;
+uniform vec3 hazeCameraPosition;
+uniform vec3 hazeSunDirection;  // towards the sun
 
 // Colour and alpha of the surface before lighting: the vertex colour, the
 // texture, or the object's own colour over the texture
@@ -115,6 +130,17 @@ vec3 LightSurface(vec3 diffuseColor, vec3 n, vec3 l, vec3 eye, float shadow,
             * (cosTheta * diffuseColor * light.mDiffuseColor
             + pow(cosAlpha, 4) * diffuseColor * light.mSpecularColor);
 
+    if (physicalAir == 1)
+    {
+        vec3 dir = normalize(worldPosition - hazeCameraPosition);
+        vec3 haze = ToneMap(atmosphereExposure * SkyRadiance(
+            atmosphereSkyView, dir, normalize(hazeSunDirection), atmosphereCameraHeight));
+        haze = mix(fogColor, haze, airDay);
+        // The air near the ground, per channel: blue fades first
+        vec3 extinction = MediumAt(atmosphereCameraHeight).extinction;
+        vec3 transmittance = exp(-extinction * distanceFromCamera * airKmPerUnit);
+        return litColor * transmittance + haze * (1.0 - transmittance);
+    }
     float fogFactor = exp(-distanceFromCamera * fogStrength);
     return mix(fogColor, litColor, fogFactor);
 }

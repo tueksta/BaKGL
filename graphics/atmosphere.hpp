@@ -28,6 +28,17 @@ struct AtmosphereParams
     bool operator==(const AtmosphereParams&) const = default;
 };
 
+// The air uniforms of a program that includes atmosphere.glsl
+struct AirUniforms
+{
+    GLuint mRayleighScattering, mRayleighHeight, mMieScattering, mMieExtinction;
+    GLuint mMieHeight, mMieG, mOzoneAbsorption;
+
+    static AirUniforms For(const ShaderProgramHandle& program);
+    // The program is in use
+    void Set(const AtmosphereParams& params) const;
+};
+
 class Atmosphere
 {
 public:
@@ -53,9 +64,6 @@ public:
 
     GLuint GetTransmittance() const { return mTransmittance.Get(); }
     GLuint GetSkyView() const { return mSkyView.Get(); }
-
-    // Sets a program's air uniforms (the shaders that include atmosphere.glsl)
-    static void SetAirUniforms(const ShaderProgramHandle& program, const AtmosphereParams& params);
 
 private:
     ShaderProgramHandle mTransmittanceShader;

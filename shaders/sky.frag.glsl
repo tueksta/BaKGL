@@ -61,6 +61,7 @@ uniform float moonLight;
 
 #include "clouds.glsl"
 #include "atmosphere.glsl"
+#include "toneMap.glsl"
 
 // 1: the air's colour from the physically based tables (atmosphere.glsl),
 // 0: from the simple model below (Classic)
@@ -211,8 +212,6 @@ float SideClouds(float az, float e, float rim, out vec2 nrm, out float thick)
     return density;
 }
 
-const float exposure = 6.5;
-
 // Relative amount of air along a direction: 1 straight up, about 29 at the
 // horizon
 float AirMass(float height)
@@ -227,13 +226,6 @@ float ViewAirMass(float height)
     return 1.0 / (max(height, 0.0) + 0.08);
 }
 
-// Exposure that keeps the colour: scale by the brightest channel instead
-// of each channel on its own, which would drive mixed light to white
-vec3 ToneMap(vec3 c)
-{
-    float peak = max(max(c.r, c.g), c.b) + 1e-6;
-    return c / peak * (1.0 - exp(-peak * exposure * 0.75));
-}
 
 float Fbm(vec2 p)
 {
@@ -368,16 +360,8 @@ Air AirAlong(vec3 ray, vec3 sun)
 // The sky's colour in a direction from the sky view table
 vec3 PhysicalAir(vec3 ray, vec3 sun)
 {
-    float r = sPlanetRadius + atmosphereCameraHeight;
-    vec2 rayFlat = ray.xz;
-    vec2 sunFlat = sun.xz;
-    float flatLengths = length(rayFlat) * length(sunFlat);
-    float lightViewCos = flatLengths > 1e-6 ? dot(rayFlat, sunFlat) / flatLengths : 1.0;
-    // Below the horizon the land covers the sky; where it does not (beyond
-    // the drawn land) the colour just above it continues, as in the simple
-    // model (right at the horizon it is a thin band of the brightest glow)
-    vec2 uv = SkyViewUv(max(ray.y, 0.04), lightViewCos, r);
-    return texture(atmosphereSkyView, uv).rgb * atmosphereExposure;
+    return SkyRadiance(atmosphereSkyView, ray, sun, atmosphereCameraHeight)
+        * atmosphereExposure;
 }
 
 // The sunlight after its way through the air, from the transmittance table

@@ -136,3 +136,18 @@ vec2 SkyViewUv(float viewZenithCos, float lightViewCos, float r)
     float u = sqrt(clamp(-lightViewCos * 0.5 + 0.5, 0.0, 1.0));
     return vec2(u, v);
 }
+
+// The sky's light in a direction (world, y up) from the sky view table, for
+// sunlight of strength 1. Below the horizon the land covers the sky; where
+// it does not (beyond the drawn land), and for the distance haze, the colour
+// just above the horizon continues (right at the horizon is a thin band of
+// the brightest glow).
+vec3 SkyRadiance(sampler2D skyView, vec3 ray, vec3 sun, float cameraHeight)
+{
+    float r = sPlanetRadius + cameraHeight;
+    vec2 rayFlat = ray.xz;
+    vec2 sunFlat = sun.xz;
+    float flatLengths = length(rayFlat) * length(sunFlat);
+    float lightViewCos = flatLengths > 1e-6 ? dot(rayFlat, sunFlat) / flatLengths : 1.0;
+    return texture(skyView, SkyViewUv(max(ray.y, 0.04), lightViewCos, r)).rgb;
+}

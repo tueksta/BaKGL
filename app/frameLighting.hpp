@@ -30,7 +30,8 @@ struct FrameLightingInput
     glm::vec3 mSkyTint{1.0f};       // see PaletteSkyTint, 1 = none
     float mSnow{0.0f};              // see SnowCover
     std::optional<CloudDome> mDome; // none: no clouds
-    bool mPhysicalAtmosphere{false};// Graphics.Atmosphere "Physical"
+    bool mPhysicalAtmosphere{false};// Game "PhysicalAtmosphere" (Realistic Sky)
+    float mAerialPerspective{12.0f};// Graphics "AerialPerspective"
 };
 
 struct FrameLighting
@@ -54,6 +55,17 @@ glm::vec3 PaletteSkyTint(const BAK::Palette& palette);
 // its simple model's values: Earth's air scaled by how the world's differs
 // from Midkemia's. The zone tint (see PaletteSkyTint) colours the air.
 Graphics::AtmosphereParams AtmosphereFor(const World& world, glm::vec3 tint);
+
+// The share of sunlight that reaches the ground through the air, by colour,
+// for a sun at this height (sine of its elevation); same model as the
+// transmittance table in shaders/atmosphere.glsl. 0 once the sun is below
+// the horizon.
+glm::vec3 SunTransmittance(const Graphics::AtmosphereParams& air, float sunHeight);
+
+// One world unit as km of air: the party's eye height (1 unit) is about
+// 1.7 m. config.json Graphics "AerialPerspective" multiplies it, since the
+// game's views are too short for much real haze.
+inline constexpr float sKmPerWorldUnit = 0.0017f;
 
 // The cloud dome over a zone, from the extent of its tiles
 std::optional<CloudDome> CloudDomeForZone(const BAK::WorldTileStore& tiles, float cloudSize);
