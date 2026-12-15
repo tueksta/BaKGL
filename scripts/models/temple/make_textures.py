@@ -45,6 +45,9 @@ base = np.array([214, 196, 160], float)
 stone = base * (1 + 0.04*grain[..., None] + 0.05*blotch[..., None] + 0.6*tint[..., None])
 stone = stone * (1 - 0.22*mortar[..., None])
 save("stone.jpg", stone)
+# The same stone without joints, for mouldings, cornices, pedestals and the
+# undersides, where blocks would look out of scale
+save("stone_plain.jpg", base * (1 + 0.04*grain[..., None] + 0.05*blotch[..., None]))
 
 # Column stone: the walls' stone without the block joints, with a drum joint
 # every 1.5 units (the texture covers 3 x 3 units on the columns)
