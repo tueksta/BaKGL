@@ -1,5 +1,6 @@
 #include "app/celestial.hpp"
 #include "app/frameLighting.hpp"
+#include "app/mouselook.hpp"
 #include "app/config.hpp"
 
 #include "bak/preferences.hpp"
@@ -384,10 +385,37 @@ int main(int argc, char** argv)
         Config::SaveNonRotatingMap(gLoadedConfigPath, nonRotatingMap);
     });
 
+    // Mouselook (config.json Game "Mouselook", also on the preferences
+    // screen): the mouse turns the view, clicks act on the crosshair
+    BAK::InitExtraPreferences(config.mGame.mMouselook);
+    auto mouselook = Mouselook{
+        config.mGame.mMouselook,
+        static_cast<float>(config.mGame.mMouseSensitivity)};
+    // Crosshair in the middle of the 3D view (GUI coordinates)
+    const auto viewCentreGui = glm::vec2{
+        zoneViewport.mX + zoneViewport.mWidth / 2.0f,
+        zoneViewport.mY + zoneViewport.mHeight / 2.0f};
+    const auto viewCentreWindow = viewCentreGui * guiScalar;
+    static constexpr auto sCrosshairColor = glm::vec4{1.0f, 0.95f, 0.85f, 0.7f};
+    auto crosshairHorizontal = Gui::Widget{
+        Gui::RectTag{}, viewCentreGui - glm::vec2{2.0f, 0.125f},
+        glm::vec2{4.0f, 0.25f}, sCrosshairColor, false};
+    auto crosshairVertical = Gui::Widget{
+        Gui::RectTag{}, viewCentreGui - glm::vec2{0.125f, 2.0f},
+        glm::vec2{0.25f, 4.0f}, sCrosshairColor, false};
+
     // Apply the player's preferences (KRONDOR.CFG): now, and again
     // whenever they are changed on the preferences screen
     const auto ApplyPreferences = [&](const BAK::Preferences& prefs)
     {
+        if (prefs.mMouselook != mouselook.IsEnabled())
+        {
+            mouselook.SetEnabled(prefs.mMouselook);
+            if (!gLoadedConfigPath.empty())
+                Config::SaveGameSetting(gLoadedConfigPath, "Mouselook",
+                    prefs.mMouselook ? "true" : "false");
+        }
+
         auto& audioManager = AudioA::GetAudioManager();
         audioManager.SetSoundEnabled(prefs.mSound);
         audioManager.SetMusicEnabled(prefs.mMusic);
@@ -471,6 +499,16 @@ int main(int argc, char** argv)
     auto InputAllowed = [&]{
         return (guiManager.InMainView() || guiManager.InCombatView())
             && !gameRunner.InputDisabled();
+    };
+
+    // The main view showing the 3D world (not the overhead map)
+    auto InMainWorldView = [&]{
+        return guiManager.InMainView()
+            && !gameRunner.mGameState.GetOverheadView();
+    };
+    auto IsInViewport = [&](glm::vec2 guiPos){
+        return guiPos.x >= zoneViewport.mX && guiPos.x < zoneViewport.mX + zoneViewport.mWidth
+            && guiPos.y >= zoneViewport.mY && guiPos.y < zoneViewport.mY + zoneViewport.mHeight;
     };
 
     auto ShiftHeld = [&]{
@@ -564,7 +602,8 @@ int main(int argc, char** argv)
         if (InputAllowed())
         {
             gameRunner.GetMovementManager().SetSpeedScale(ShiftHeld() ? 3.0f : 1.0f);
-            auto strafe = false;
+            // Level with the ground also when the view is tilted
+            auto strafe = mouselook.IsEnabled();
             gameRunner.GetMovementManager().MoveForward(strafe);
         }});
     inputHandler.Bind(GLFW_KEY_A, [&]{ if (InputAllowed()){gameRunner.GetMovementManager().MoveLeft();}});
@@ -580,7 +619,8 @@ int main(int argc, char** argv)
         if (InputAllowed())
         {
             gameRunner.GetMovementManager().SetSpeedScale(ShiftHeld() ? 3.0f : 1.0f);
-            auto strafe = false;
+            // Level with the ground also when the view is tilted
+            auto strafe = mouselook.IsEnabled();
             gameRunner.GetMovementManager().MoveBackward(strafe);
         }});
     inputHandler.Bind(GLFW_KEY_Q, [&]{
@@ -611,6 +651,21 @@ int main(int argc, char** argv)
         showImgui = !showImgui;
     });
 
+    // Mouselook: Cmd (Alt elsewhere) gives the mouse back to the GUI
+#if defined(__APPLE__)
+    for (const auto key : {GLFW_KEY_LEFT_SUPER, GLFW_KEY_RIGHT_SUPER})
+#else
+    for (const auto key : {GLFW_KEY_LEFT_ALT, GLFW_KEY_RIGHT_ALT})
+#endif
+    {
+        inputHandler.BindPressed(key, [&]{ mouselook.Release(); });
+    }
+    // F: act on what is under the crosshair, like a left click
+    inputHandler.BindPressed(GLFW_KEY_F, [&]{
+        if (mouselook.IsCaptured() && InputAllowed())
+            gameRunner.CheckClickable(renderer.GetClickedEntity(viewCentreWindow));
+    });
+
     inputHandler.Bind(GLFW_KEY_BACKSPACE,   [&]{ if (root.OnKeyEvent(Gui::KeyPress{GLFW_KEY_BACKSPACE})){ ;} });
     inputHandler.BindCharacter([&](char character){ if(root.OnKeyEvent(Gui::Character{character})){ ;} });
 
@@ -621,8 +676,22 @@ int main(int argc, char** argv)
         GLFW_MOUSE_BUTTON_LEFT,
         [&](auto clickPos)
         {
+            // Mouselook: clicks act on the crosshair
+            if (mouselook.IsCaptured())
+            {
+                if (InputAllowed())
+                    gameRunner.CheckClickable(renderer.GetClickedEntity(viewCentreWindow));
+                return;
+            }
             bool guiHandled = root.OnMouseEvent(
                 Gui::LeftMousePress{guiScaleInv * clickPos});
+            // A click into the 3D view captures the mouse again
+            if (!guiHandled && mouselook.IsEnabled() && InMainWorldView()
+                && !gameRunner.InputDisabled() && IsInViewport(guiScaleInv * clickPos))
+            {
+                mouselook.Capture();
+                return;
+            }
             if (!guiHandled && InputAllowed())
             {
                 const auto clickedId = renderer.GetClickedEntity(clickPos);
@@ -638,6 +707,8 @@ int main(int argc, char** argv)
         },
         [&](auto clickPos)
         {
+            if (mouselook.IsCaptured())
+                return;
             root.OnMouseEvent(
                 Gui::LeftMouseRelease{guiScaleInv * clickPos});
         }
@@ -647,6 +718,13 @@ int main(int argc, char** argv)
         GLFW_MOUSE_BUTTON_RIGHT,
         [&](auto click)
         {
+            // Mouselook: describe what is under the crosshair
+            if (mouselook.IsCaptured())
+            {
+                if (InputAllowed())
+                    gameRunner.HandleRightClick(renderer.GetClickedEntity(viewCentreWindow));
+                return;
+            }
             auto guiHandled = root.OnMouseEvent(
                 Gui::RightMousePress{guiScaleInv * click});
             if (!guiHandled && InputAllowed())
@@ -664,6 +742,8 @@ int main(int argc, char** argv)
         },
         [&](auto click)
         {
+            if (mouselook.IsCaptured())
+                return;
             root.OnMouseEvent(
                 Gui::RightMouseRelease{guiScaleInv * click});
         }
@@ -672,6 +752,14 @@ int main(int argc, char** argv)
     inputHandler.BindMouseMotion(
         [&](auto pos)
         {
+            if (mouselook.IsCaptured())
+            {
+                // Always tracked, applied only while the player may move
+                const auto angle = mouselook.Turn(glm::vec2{pos}, partyCamera.GetAngle());
+                if (InputAllowed())
+                    partyCamera.SetAngle(angle);
+                return;
+            }
             root.OnMouseEvent(
                 Gui::MouseMove{guiScaleInv * pos});
         }
@@ -763,7 +851,32 @@ int main(int argc, char** argv)
         }
 
         glfwPollEvents();
+        if (const auto captured = mouselook.Update(InMainWorldView()))
+        {
+            glfwSetInputMode(window.get(), GLFW_CURSOR,
+                *captured ? GLFW_CURSOR_DISABLED : GLFW_CURSOR_NORMAL);
+            if (*captured)
+            {
+                root.HideCursor();
+                root.AddChildBack(&crosshairHorizontal);
+                root.AddChildBack(&crosshairVertical);
+            }
+            else
+            {
+                root.RemoveChild(&crosshairHorizontal);
+                root.RemoveChild(&crosshairVertical);
+                // Back where the crosshair was
+                glfwSetCursorPos(window.get(), viewCentreWindow.x, viewCentreWindow.y);
+                root.ShowCursor();
+            }
+        }
         glfwGetCursorPos(window.get(), &pointerPosX, &pointerPosY);
+        if (mouselook.IsCaptured())
+        {
+            // Hover and picking at the crosshair
+            pointerPosX = viewCentreWindow.x;
+            pointerPosY = viewCentreWindow.y;
+        }
         inputHandler.HandleInput(window.get());
 
         // On-screen movement arrows: keep moving while the mouse button is held
@@ -1188,7 +1301,9 @@ int main(int argc, char** argv)
             return ss.str();
         };
         Config::SaveGameSetting(gLoadedConfigPath, "FovZoom", Format(partyCamera.GetFovZoom()));
-        Config::SaveGameSetting(gLoadedConfigPath, "CameraPitch", Format(glm::degrees(pitch)));
+        // With mouselook the tilt is wherever the player last looked
+        if (!mouselook.IsEnabled())
+            Config::SaveGameSetting(gLoadedConfigPath, "CameraPitch", Format(glm::degrees(pitch)));
     }
 
     if (showImgui)

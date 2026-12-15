@@ -61,6 +61,9 @@ struct Game
     double mCombatSpeed{1.0};
     bool mClipEnabled{false};
     bool mWallSlide{true};
+    // Mouselook (also on the preferences screen) and its speed
+    bool mMouselook{true};
+    double mMouseSensitivity{1.0};
     bool mNonRotatingMap{false};
     // Field of view relative to the zone's own (scroll wheel), widest by default
     double mFovZoom{1.8};

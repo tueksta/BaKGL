@@ -48,6 +48,9 @@ struct Preferences
     bool mIntroduction{true};
     // Not shown on the preferences screen, but kept so we don't clobber it
     bool mCdMusic{false};
+    // BaKGL's own setting, not in KRONDOR.CFG (config.json Game "Mouselook"):
+    // look with the mouse, move with the keys, act on the crosshair
+    bool mMouselook{true};
 
     static Preferences Defaults();
 };
@@ -58,6 +61,10 @@ const Preferences& GetPreferences();
 // Make prefs the current preferences and write them to KRONDOR.CFG.
 // Notifies the listener so the game can apply them right away.
 void SetPreferences(const Preferences& prefs);
+
+// Set the settings kept outside KRONDOR.CFG (from config.json) without
+// saving or notifying
+void InitExtraPreferences(bool mouselook);
 
 // Called with the new preferences whenever they change
 void SetPreferencesChangedListener(std::function<void(const Preferences&)>&& listener);

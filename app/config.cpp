@@ -98,6 +98,8 @@ Game LoadGame(const nlohmann::json& config)
         game.mCombatSpeed = c.value("CombatSpeed", 1.0);
         game.mClipEnabled = c.value("ClipEnabled", false);
         game.mWallSlide = c.value("WallSlide", true);
+        game.mMouselook = c.value("Mouselook", true);
+        game.mMouseSensitivity = c.value("MouseSensitivity", 1.0);
         game.mNonRotatingMap = c.value("NonRotatingMap", false);
         game.mFovZoom = c.value("FovZoom", 1.8);
         game.mCameraPitch = c.value("CameraPitch", 4.0);

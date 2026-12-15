@@ -33,6 +33,7 @@ public:
         std::function<void(unsigned)>&& onSelected);
 
     unsigned GetAction() const { return mAction; }
+    unsigned GetImage() const { return mSelectedImage; }
     void SetSelected(bool selected);
 
 private:
@@ -72,6 +73,8 @@ public:
     static constexpr unsigned sCombatMusic  = 207;
     static constexpr unsigned sIntroduction = 208;
     static constexpr unsigned sCdMusic      = 209;
+    // BaKGL's own checkbox, below Introduction (not in REQ_PREF.DAT)
+    static constexpr unsigned sMouselook    = 210;
 
     using LeavePreferencesFn = std::function<void()>;
 
@@ -88,6 +91,7 @@ public:
 private:
     void AddChildren();
     void RefreshChoices();
+    void AddMouselookChoice(const Icons& icons);
 
     bool IsSelected(unsigned action) const;
     void HandleChoice(unsigned action);

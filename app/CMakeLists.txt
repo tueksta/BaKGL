@@ -2,6 +2,7 @@ add_library(app
     celestial.hpp
     config.hpp config.cpp
     frameLighting.hpp frameLighting.cpp
+    mouselook.hpp mouselook.cpp
 )
 
 target_link_libraries(app com bak graphics)

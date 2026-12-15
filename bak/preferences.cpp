@@ -144,6 +144,11 @@ const Preferences& GetPreferences()
     return CurrentPreferences();
 }
 
+void InitExtraPreferences(bool mouselook)
+{
+    CurrentPreferences().mMouselook = mouselook;
+}
+
 void SetPreferencesChangedListener(std::function<void(const Preferences&)>&& listener)
 {
     Listener() = std::move(listener);

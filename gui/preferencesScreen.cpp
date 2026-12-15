@@ -14,6 +14,8 @@
 
 #include <glm/glm.hpp>
 
+#include <limits>
+
 namespace Gui {
 
 namespace {
@@ -118,7 +120,7 @@ PreferencesScreen::PreferencesScreen(
 {
     // Radio buttons and checkboxes. Reserve first: the widgets are
     // referenced by pointer once added as children, so must not move.
-    mChoices.reserve(mLayout.GetSize());
+    mChoices.reserve(mLayout.GetSize() + 1);
     for (unsigned i = 0; i < mLayout.GetSize(); i++)
     {
         const auto& widget = mLayout.GetWidget(i);
@@ -138,7 +140,7 @@ PreferencesScreen::PreferencesScreen(
     // Static text: title, group headings and the names of the options
     const auto labels = BAK::LoadLabels(sLabelFile);
     const auto lineHeight = static_cast<float>(mFont.GetFont().GetHeight()) + 2;
-    mLabels.reserve(labels.size());
+    mLabels.reserve(labels.size() + 1); // + Mouselook
     for (const auto& label : labels)
     {
         if (label.mText.empty())
@@ -158,11 +160,65 @@ PreferencesScreen::PreferencesScreen(
             isTitle);
     }
 
+    AddMouselookChoice(icons);
+
     Logging::LogDebug("PreferencesScreen") << "Loaded " << mChoices.size()
         << " choices and " << mLabels.size() << " labels\n";
 
     RefreshChoices();
     AddChildren();
+}
+
+// The Mouselook checkbox goes one row below Introduction (the step between
+// Combat Music and Introduction), with its label beside it like the others
+void PreferencesScreen::AddMouselookChoice(const Icons& icons)
+{
+    const PreferenceChoice* introduction = nullptr;
+    const PreferenceChoice* combatMusic = nullptr;
+    for (const auto& choice : mChoices)
+    {
+        if (choice.GetAction() == sIntroduction) introduction = &choice;
+        if (choice.GetAction() == sCombatMusic) combatMusic = &choice;
+    }
+    if (!introduction || !combatMusic)
+    {
+        Logging::LogWarn("PreferencesScreen") << "No Introduction checkbox, no Mouselook choice\n";
+        return;
+    }
+
+    const auto introPos = introduction->GetPositionInfo().mPosition;
+    const auto step = introPos - combatMusic->GetPositionInfo().mPosition;
+    const auto dims = introduction->GetPositionInfo().mDimensions;
+    const auto image = introduction->GetImage();
+    mChoices.emplace_back(
+        introPos + step,
+        dims,
+        icons,
+        image,
+        sMouselook,
+        [this](unsigned action){ HandleChoice(action); });
+
+    // The label nearest to the Introduction checkbox is its name
+    const TextBox* introLabel = nullptr;
+    auto best = std::numeric_limits<float>::max();
+    for (const auto& label : mLabels)
+    {
+        const auto pos = label.GetPositionInfo().mPosition;
+        const auto distance = glm::length(pos - introPos);
+        if (pos.x > introPos.x && distance < best)
+        {
+            best = distance;
+            introLabel = &label;
+        }
+    }
+    if (introLabel)
+    {
+        // Copied: emplace_back may move the labels
+        const auto pos = introLabel->GetPositionInfo().mPosition + step;
+        const auto dims = introLabel->GetPositionInfo().mDimensions;
+        auto& label = mLabels.emplace_back(pos, dims);
+        label.SetText(mFont, "Mouselook", false);
+    }
 }
 
 void PreferencesScreen::Enter()
@@ -195,6 +251,7 @@ bool PreferencesScreen::IsSelected(unsigned action) const
     case sCombatMusic:  return p.mCombatMusic;
     case sIntroduction: return p.mIntroduction;
     case sCdMusic:      return p.mCdMusic;
+    case sMouselook:    return p.mMouselook;
     default:            return false;
     }
 }
@@ -224,6 +281,7 @@ void PreferencesScreen::HandleChoice(unsigned action)
     case sCombatMusic:  p.mCombatMusic = !p.mCombatMusic; break;
     case sIntroduction: p.mIntroduction = !p.mIntroduction; break;
     case sCdMusic:      p.mCdMusic = !p.mCdMusic; break;
+    case sMouselook:    p.mMouselook = !p.mMouselook; break;
     default: break;
     }
     RefreshChoices();
