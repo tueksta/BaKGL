@@ -340,11 +340,14 @@ for x, out in ((ex1 - 0.25, 1), (ex0 + 0.25, -1)):
         # Shaded evenly: the moulding's shadow on it varies too fast for
         # the corner points (stripes and a light patch at the top)
         ent.face(pts if out > 0 else pts[::-1], "plain", flat_ao=True)
-    # moulding around the triangle, in two steps, mitred at the corners:
-    # the centre lines of the base and of the slopes (the slopes from
-    # (+-ey, Z_ENT_TOP + 0.1) up to (0, zr - 0.05)) meet at its corners
-    zb, z_slope, zc = Z_ENT_TOP + 0.08, Z_ENT_TOP + 0.1, zr - 0.05
-    y_corner = ey * (zc - zb) / (zc - z_slope)
+    # Moulding around the triangle, in two steps, mitred at the corners.
+    # Its slopes follow the roof's, the outer edge 0.05 under the roof
+    # (z_eave and eave as in the roof below), so it cannot poke through;
+    # the base runs along the top of the cornice.
+    roof_k = (Z_RIDGE - (Z_ENT_TOP - 0.05)) / HALF_W     # roof rise per unit
+    zb = Z_ENT_TOP + 0.08
+    zc = Z_RIDGE - 0.05 - 0.16 * math.hypot(1, roof_k)  # centre line at the top
+    y_corner = (zc - zb) / roof_k
     corners = [(-y_corner, zb), (y_corner, zb), (0, zc)]
     for depth, hw, y_end in ((0.17, 0.16, ey), (0.24, 0.07, ey - 0.05)):
         ent.mitred_frame(x, out, corners, hw, depth, y_end, "plain")
