@@ -36,7 +36,7 @@ public:
         GLBufferObject mVertices;
         GLBufferObject mIndices;
         GLsizei mIndexCount{0};
-        GLTexture mTexture;             // empty: no texture
+        GLuint mTexture{0};             // 0: no texture (owned by the model)
         glm::vec4 mBaseColor{1.0f};
         float mAlphaCutoff{0.0f};       // > 0: cut out below this alpha
         bool mDoubleSided{false};
@@ -57,6 +57,8 @@ private:
     Model3D() = default;
 
     std::vector<Primitive> mPrimitives;
+    // Each texture once, however many primitives use it
+    std::vector<GLTexture> mTextures;
     GLBufferObject mInstanceBuffer;
     GLsizei mInstanceCount{0};
     GLsizeiptr mInstanceCapacity{0};

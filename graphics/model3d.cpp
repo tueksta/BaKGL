@@ -11,6 +11,8 @@
 #include <algorithm>
 #include <cstddef>
 #include <limits>
+#include <map>
+#include <utility>
 
 namespace Graphics {
 
@@ -108,6 +110,21 @@ std::unique_ptr<Model3D> Model3D::Load(const std::filesystem::path& file)
     model->mMin = glm::vec3{std::numeric_limits<float>::max()};
     model->mMax = glm::vec3{std::numeric_limits<float>::lowest()};
 
+    // Each image (with its sampler) is loaded once: parts that share a
+    // material, or materials that share an image, share one GL texture
+    std::map<std::pair<const cgltf_image*, const cgltf_sampler*>, GLuint> textures;
+    const auto GetTexture = [&](const cgltf_texture& texture) -> GLuint
+    {
+        const auto key = std::make_pair(texture.image, texture.sampler);
+        if (const auto it = textures.find(key); it != textures.end())
+            return it->second;
+        auto loaded = LoadTexture(texture, file.parent_path());
+        const auto id = loaded ? loaded.Get() : 0;
+        if (loaded) model->mTextures.push_back(std::move(loaded));
+        textures.emplace(key, id);
+        return id;
+    };
+
     const auto AddPrimitive = [&](const cgltf_primitive& primitive, const glm::mat4& transform)
     {
         if (primitive.type != cgltf_primitive_type_triangles) return;
@@ -160,7 +177,7 @@ std::unique_ptr<Model3D> Model3D::Load(const std::filesystem::path& file)
             const auto& pbr = material->pbr_metallic_roughness;
             out.mBaseColor = glm::make_vec4(pbr.base_color_factor);
             if (pbr.base_color_texture.texture)
-                out.mTexture = LoadTexture(*pbr.base_color_texture.texture, file.parent_path());
+                out.mTexture = GetTexture(*pbr.base_color_texture.texture);
             if (material->alpha_mode == cgltf_alpha_mode_mask)
                 out.mAlphaCutoff = std::max(material->alpha_cutoff, 0.01f);
             else if (material->alpha_mode == cgltf_alpha_mode_blend)

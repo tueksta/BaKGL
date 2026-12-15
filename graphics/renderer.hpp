@@ -690,10 +690,10 @@ private:
 
     static void BindModelTexture(const Model3D::Primitive& primitive, const ModelShaderUniforms& u)
     {
-        const bool textured = static_cast<bool>(primitive.mTexture);
+        const bool textured = primitive.mTexture != 0;
         ShaderProgramHandle::SetUniform(u.mUseTexture, textured ? 1 : 0);
         glActiveTexture(GL_TEXTURE0 + sModelTextureUnit);
-        glBindTexture(GL_TEXTURE_2D, textured ? primitive.mTexture.Get() : 0);
+        glBindTexture(GL_TEXTURE_2D, primitive.mTexture);
     }
 
     // Unit of the 3D models' textures (0: zone textures, 1: shadow map,
