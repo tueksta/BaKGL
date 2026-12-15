@@ -62,10 +62,12 @@ class Part:
         self.name = name
         self.bm = bmesh.new()
         self.uv = self.bm.loops.layers.uv.new("UVMap")
+        # 1: shaded evenly (one baked AO value per plane, see the bake)
+        self.flat_ao = self.bm.faces.layers.int.new("flat_ao")
         self.mats = []
         self.vbands = {}   # material -> (z0, height): v follows z exactly
-        # material -> (repeat in units, z of a course joint): courses fitted
-        # to this part's walls instead of TILE from z = 0
+        # material -> (repeat along, repeat up (units), z of a course joint):
+        # courses fitted to this part's walls instead of TILE from z = 0
         self.courses = {}
 
     def mat_index(self, key):
@@ -73,18 +75,19 @@ class Part:
             self.mats.append(key)
         return self.mats.index(key)
 
-    def face(self, pts, mat, smooth=False, uv=None):
+    def face(self, pts, mat, smooth=False, uv=None, flat_ao=False):
         verts = [self.bm.verts.new(p) for p in pts]
         f = self.bm.faces.new(verts)
         f.material_index = self.mat_index(mat)
         f.smooth = smooth
+        f[self.flat_ao] = int(flat_ao)
         n = (Vector(pts[1]) - Vector(pts[0])).cross(Vector(pts[2]) - Vector(pts[0]))
         for loop, p in zip(f.loops, pts):
             loop[self.uv].uv = uv(p) if uv else self.project(p, n, mat)
         return f
 
     def project(self, p, n, mat):
-        t, z_joint = self.courses.get(mat, (TILE[mat], 0.0))
+        t, tv, z_joint = self.courses.get(mat, (TILE[mat], TILE[mat], 0.0))
         ax = max(range(3), key=lambda i: abs(n[i]))
         if ax == 2:
             return (p[0] / t, p[1] / t)
@@ -92,7 +95,7 @@ class Part:
         if mat in self.vbands:
             z0, h = self.vbands[mat]
             return (u / t, (p[2] - z0) / h)
-        return (u / t, (p[2] - z_joint) / t)
+        return (u / t, (p[2] - z_joint) / tv)
 
     def face_towards(self, pts, normal, mat):
         """A face wound so that it faces along normal."""
@@ -208,10 +211,12 @@ class Part:
 # (one course of blocks from the ground to the cornice, see below) ---------------------------------------------------------
 podium = Part("Podium")
 CT = 0.2   # podium cornice
-# The walls show one course of blocks from the ground to the cornice (8
-# courses per texture repeat), the joints at the ground and under the cornice
-podium.courses["stone"] = (8 * (Z_PODIUM - CT), 0.0)
-STONE_TILE = podium.courses["stone"][0]
+# The walls show one course of blocks up to the cornice, the joint under the
+# cornice; the course reaches 0.4 into the ground, so no joint shows where
+# the ground lies a little lower. Blocks as long as on the steps.
+COURSE = Z_PODIUM - CT + 0.4
+STONE_TILE = 8 * (Z_PODIUM - CT)
+podium.courses["stone"] = (STONE_TILE, 8 * COURSE, Z_PODIUM - CT)
 podium.box(X_BACK + 0.15, STAIR_X, -HALF_W + 0.15, HALF_W - 0.15, Z_FOOT, Z_PODIUM - CT, "stone")
 podium.box(X_BACK, STAIR_X + 0.1, -HALF_W, HALF_W, Z_PODIUM - CT, Z_PODIUM, "plain",
            top="stone")   # cornice; its top is the porch floor
@@ -263,7 +268,7 @@ podium.finish()
 # --- cella (closed hall) with its doorway --------------------------------------
 cella = Part("Cella")
 # 8 whole courses from the porch floor to the top of the wall
-cella.courses["stone"] = (Z_COL_TOP - Z_PODIUM, Z_PODIUM)
+cella.courses["stone"] = (Z_COL_TOP - Z_PODIUM, Z_COL_TOP - Z_PODIUM, Z_PODIUM)
 # (its top is under the entablature: left out, it would fight with the
 # entablature's underside)
 cella.box(CELLA_BACK, CELLA_FRONT, -COL_Y[-1], COL_Y[-1], Z_PODIUM, Z_COL_TOP, "stone",
@@ -332,7 +337,9 @@ for x, out in ((ex1 - 0.25, 1), (ex0 + 0.25, -1)):
         zb = Z_ENT_TOP + (zr - Z_ENT_TOP) * (i + 1) / rows
         pts = [(x, -half(za), za), (x, half(za), za)]
         pts += [(x, 0, zb)] if i == rows - 1 else [(x, half(zb), zb), (x, -half(zb), zb)]
-        ent.face(pts if out > 0 else pts[::-1], "plain")
+        # Shaded evenly: the moulding's shadow on it varies too fast for
+        # the corner points (stripes and a light patch at the top)
+        ent.face(pts if out > 0 else pts[::-1], "plain", flat_ao=True)
     # moulding around the triangle, in two steps, mitred at the corners:
     # the centre lines of the base and of the slopes (the slopes from
     # (+-ey, Z_ENT_TOP + 0.1) up to (0, zr - 0.05)) meet at its corners
@@ -421,6 +428,18 @@ bpy.data.objects.remove(ground)
 
 for ob in meshes:
     attr = ob.data.color_attributes["AO"]
+    # Faces marked flat_ao: the mean of each plane (by facing) for all of them
+    flat = ob.data.attributes.get("flat_ao")
+    if flat is not None:
+        planes = {}
+        for poly in ob.data.polygons:
+            if flat.data[poly.index].value:
+                key = tuple(round(c) for c in poly.normal)
+                planes.setdefault(key, []).extend(poly.loop_indices)
+        for loops in planes.values():
+            mean = sum(attr.data[i].color[0] for i in loops) / len(loops)
+            for i in loops:
+                attr.data[i].color = (mean, mean, mean, 1.0)
     for c in attr.data:
         ao = c.color[0]
         v = 1.0 - AO_STRENGTH * (1.0 - ao)
