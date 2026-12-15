@@ -46,6 +46,13 @@ stone = base * (1 + 0.04*grain[..., None] + 0.05*blotch[..., None] + 0.6*tint[..
 stone = stone * (1 - 0.22*mortar[..., None])
 save("stone.jpg", stone)
 
+# Column stone: the walls' stone without the block joints, with a drum joint
+# every 1.5 units (the texture covers 3 x 3 units on the columns)
+drum = np.zeros((N, N)); drum[(yy % (N // 2)) < 3] = 1
+column = base * (1 + 0.04*grain[..., None] + 0.05*blotch[..., None])
+column = column * (1 - 0.18*drum[..., None])
+save("column.jpg", column)
+
 # Marble: 8 x 8 units, warm white with soft grey veins
 t = fbm(N, beta=3.8, seed=3)
 veins = np.abs(np.sin((xx + yy*0.35) * 2*np.pi*3/N + 2.5*t))
@@ -66,7 +73,15 @@ var = np.zeros((N, N))
 for r_ in range(8):
     for c_ in range(8):
         var[r_*row:(r_+1)*row, c_*(N//8):(c_+1)*(N//8)] = rng.normal(0, 0.07)
-tiles = np.array([150, 66, 48], float) * (shade[..., None] + var[..., None] + 0.04*fbm(N, beta=1.5, seed=5)[..., None])
+tiles = np.array([118, 56, 42], float) * (shade[..., None] + var[..., None] + 0.05*fbm(N, beta=1.5, seed=5)[..., None])
+# dirt: soft dark patches, streaks running down the slope (v), grey lichen
+dirt = np.clip(fbm(N, beta=3.0, seed=8), -1, 2.5) * 0.5 + 0.5
+streak = fbm(N, beta=2.2, seed=9)
+streak = np.real(np.fft.ifft2(np.fft.fft2(streak) * (np.abs(np.fft.fftfreq(N))[:, None] < 0.004)))
+streak = (streak - streak.mean()) / (streak.std() + 1e-9)
+lichen = np.clip(fbm(N, beta=2.4, seed=10) - 1.4, 0, 1)
+tiles = tiles * (1 - 0.18*dirt[..., None] - 0.07*np.clip(streak, -2, 2)[..., None])
+tiles = tiles * (1 - lichen[..., None]) + np.array([120, 120, 100]) * lichen[..., None]
 save("tiles.jpg", tiles)
 
 # Entablature band: covers its whole height (8 units) vertically, 8 units

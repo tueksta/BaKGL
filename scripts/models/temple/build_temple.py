@@ -24,7 +24,7 @@ Z_COL_TOP = 7.0            # top of the capitals
 Z_ENT_TOP = 8.0            # top of the entablature
 Z_RIDGE = 10.5
 COL_Y = [-5.4, -1.8, 1.8, 5.4]
-COL_X = [10.1 - 3.9 * k for k in range(6)]   # 10.1 .. -9.4
+COL_X = [9.95 - 3.87 * k for k in range(6)]   # 9.95 .. -9.4
 CELLA_FRONT = COL_X[2]     # porch: the first two column rows stand free
 CELLA_BACK = COL_X[-1]
 
@@ -43,7 +43,7 @@ def material(name, image=None, color=(1, 1, 1, 1)):
 
 MAT = {
     "stone": material("Stone", "stone.jpg"),
-    "marble": material("Marble", "marble.jpg"),
+    "marble": material("Column stone", "column.jpg"),
     "tiles": material("Roof tiles", "tiles.jpg"),
     "frieze": material("Entablature", "frieze.jpg"),
     "door": material("Doorway", None, (0.05, 0.04, 0.035, 1)),
@@ -98,7 +98,7 @@ class Part:
         if not skip_bottom:
             self.face([c[3], c[2], c[1], c[0]], mat)
 
-    def frustum(self, cx, cy, z0, z1, r0, r1, mat, sides=16, cap=True):
+    def frustum(self, cx, cy, z0, z1, r0, r1, mat, sides=24, cap=True):
         ring = lambda z, r: [(cx + r * math.cos(2 * math.pi * i / sides),
                               cy + r * math.sin(2 * math.pi * i / sides), z)
                              for i in range(sides)]
@@ -155,11 +155,20 @@ cella.finish()
 cols = Part("Columns")
 def column(x, y):
     z = Z_PODIUM
-    cols.box(x - 0.42, x + 0.42, y - 0.42, y + 0.42, z, z + 0.15, "marble")       # plinth
-    cols.frustum(x, y, z + 0.15, z + 0.3, 0.4, 0.34, "marble")                     # torus (simplified)
-    cols.frustum(x, y, z + 0.3, Z_COL_TOP - 0.7, 0.32, 0.27, "marble", cap=False)   # shaft
-    cols.frustum(x, y, Z_COL_TOP - 0.7, Z_COL_TOP - 0.18, 0.27, 0.40, "marble", cap=False)  # capital
-    cols.box(x - 0.45, x + 0.45, y - 0.45, y + 0.45, Z_COL_TOP - 0.18, Z_COL_TOP, "marble")  # abacus
+    R0, R1 = 0.42, 0.36            # shaft radius at the bottom and the top
+    top = Z_COL_TOP - 0.85         # where the shaft meets the capital
+    cols.box(x - 0.6, x + 0.6, y - 0.6, y + 0.6, z, z + 0.18, "marble")       # plinth
+    # base mouldings: large ring, hollow, small ring, fillet
+    for z0, z1, ra, rb in ((0.18, 0.30, 0.56, 0.52), (0.30, 0.36, 0.47, 0.46),
+                           (0.36, 0.44, 0.50, 0.47), (0.44, 0.50, 0.45, R0)):
+        cols.frustum(x, y, z + z0, z + z1, ra, rb, "marble", cap=False)
+    cols.frustum(x, y, z + 0.50, top, R0, R1, "marble", cap=False)            # shaft
+    # neck rings below the capital
+    for z0, z1, ra, rb in ((0.00, 0.06, R1, R1 + 0.05), (0.06, 0.12, R1 + 0.05, R1),
+                           (0.16, 0.22, R1, R1 + 0.04), (0.22, 0.26, R1 + 0.04, R1)):
+        cols.frustum(x, y, top + z0, top + z1, ra, rb, "marble", cap=False)
+    cols.frustum(x, y, top + 0.26, Z_COL_TOP - 0.2, R1, 0.55, "marble", cap=False)  # capital
+    cols.box(x - 0.62, x + 0.62, y - 0.62, y + 0.62, Z_COL_TOP - 0.2, Z_COL_TOP, "marble")  # abacus
 for x in COL_X:
     for y in (COL_Y[0], COL_Y[-1]):
         column(x, y)
@@ -170,8 +179,8 @@ cols.finish()
 
 # --- entablature and roof ----------------------------------------------------------
 ent = Part("Entablature")
-ex0, ex1 = COL_X[-1] - 0.5, COL_X[0] + 0.5
-ey = COL_Y[-1] + 0.5
+ex0, ex1 = COL_X[-1] - 0.65, COL_X[0] + 0.65
+ey = COL_Y[-1] + 0.65
 ENT_CORNICE = 0.15
 ent.vbands["frieze"] = (Z_COL_TOP, Z_ENT_TOP - ENT_CORNICE - Z_COL_TOP)
 ent.box(ex0, ex1, -ey, ey, Z_COL_TOP, Z_ENT_TOP - ENT_CORNICE, "frieze", top="stone", skip_bottom=False)
