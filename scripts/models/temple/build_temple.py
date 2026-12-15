@@ -208,12 +208,14 @@ def column(x, y):
                            (0.36, 0.44, 0.50, 0.47), (0.44, 0.50, 0.45, R0)):
         cols.frustum(x, y, z + z0, z + z1, ra, rb, "marble", cap=False)
     cols.frustum(x, y, z + 0.50, top, R0, R1, "marble", cap=False)            # shaft
-    # neck rings below the capital
-    for z0, z1, ra, rb in ((0.00, 0.06, R1, R1 + 0.05), (0.06, 0.12, R1 + 0.05, R1),
-                           (0.16, 0.22, R1, R1 + 0.04), (0.22, 0.26, R1 + 0.04, R1)):
-        cols.frustum(x, y, top + z0, top + z1, ra, rb, "marble", cap=False)
+    # neck rings below the capital; the upper one gilded
+    for z0, z1, ra, rb, mat in ((0.00, 0.06, R1, R1 + 0.05, "marble"),
+                                (0.06, 0.12, R1 + 0.05, R1, "marble"),
+                                (0.16, 0.22, R1, R1 + 0.04, "gold"),
+                                (0.22, 0.26, R1 + 0.04, R1, "gold")):
+        cols.frustum(x, y, top + z0, top + z1, ra, rb, mat, cap=False)
     cols.frustum(x, y, top + 0.26, Z_COL_TOP - 0.2, R1, 0.55, "marble", cap=False)  # capital
-    cols.bevel_box(x - 0.62, x + 0.62, y - 0.62, y + 0.62, Z_COL_TOP - 0.2, Z_COL_TOP, "gold", 0.04)  # abacus
+    cols.bevel_box(x - 0.62, x + 0.62, y - 0.62, y + 0.62, Z_COL_TOP - 0.2, Z_COL_TOP, "marble", 0.04)  # abacus
 for x in COL_X:
     for y in (COL_Y[0], COL_Y[-1]):
         column(x, y)
