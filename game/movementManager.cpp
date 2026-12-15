@@ -307,7 +307,7 @@ void MovementManager::SetFollowRoadButtonVisible(bool visible)
 
 namespace {
 
-constexpr double sHopSeconds = 0.6;
+constexpr double sHopSeconds = 0.45;
 // Highest point of a hop, as a part of the eye height
 constexpr float sHopHeight = 0.8f;
 

@@ -246,6 +246,11 @@ void MainView::HandleButton(unsigned buttonIndex)
     }
 }
 
+bool MainView::IsShowingPopup() const
+{
+    return mShowingBookmarkDialog || mShowingLoadBookmarkDialog;
+}
+
 void MainView::SetCanSaveBookmark(bool canSaveBookmark)
 {
     mCanSaveBookmark = canSaveBookmark;

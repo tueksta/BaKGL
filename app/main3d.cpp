@@ -501,10 +501,12 @@ int main(int argc, char** argv)
             && !gameRunner.InputDisabled();
     };
 
-    // The main view showing the 3D world (not the overhead map)
+    // The main view showing the 3D world (not the overhead map, no
+    // bookmark question over it)
     auto InMainWorldView = [&]{
         return guiManager.InMainView()
-            && !gameRunner.mGameState.GetOverheadView();
+            && !gameRunner.mGameState.GetOverheadView()
+            && !guiManager.GetMainView().IsShowingPopup();
     };
     auto IsInViewport = [&](glm::vec2 guiPos){
         return guiPos.x >= zoneViewport.mX && guiPos.x < zoneViewport.mX + zoneViewport.mWidth

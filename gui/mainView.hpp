@@ -55,6 +55,7 @@ public:
     void SetHeading(BAK::GameHeading heading) override;
     void UpdatePartyMembers(const BAK::GameState& gameState);
     void SetCanSaveBookmark(bool can) override;
+    bool IsShowingPopup() const override;
     void SetFollowRoadVisible(bool visible) override;
     void SetFollowRoadActive(bool active) override;
     void SetZoomOutVisible(bool visible) override;

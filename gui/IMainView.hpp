@@ -19,6 +19,8 @@ class IMainView
 public:
     virtual void SetHeading(BAK::GameHeading heading) = 0;
     virtual void SetCanSaveBookmark(bool canSaveBookmark) = 0;
+    // A question is shown over the view (save / restore the bookmark)
+    virtual bool IsShowingPopup() const = 0;
     virtual void SetFollowRoadVisible(bool visible) = 0;
     virtual void SetFollowRoadActive(bool active) = 0;
     virtual void SetZoomOutVisible(bool visible) = 0;
