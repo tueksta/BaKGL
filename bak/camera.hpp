@@ -20,6 +20,10 @@ public:
     glm::mat4 CalculatePerspectiveMatrix(glm::vec2 viewportDimensions, float fieldOfView);
     void UseOrthoMatrix(unsigned width, unsigned height);
     void UsePerspectiveMatrix();
+    // Shows more around the same view: the projection's x and y are scaled
+    // by `scale` (< 1: wider), so the old view is the middle part of the
+    // picture (drawing with a margin, see Graphics::PostProcess)
+    void WidenView(glm::vec2 scale);
 
     void SetGameLocation(const BAK::GamePositionAndHeading& location);
     // Player preferences (step size / turn size), on top of SetSpeedScale

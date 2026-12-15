@@ -360,8 +360,11 @@ int main(int argc, char** argv)
     // read the whole image; same anti-aliasing as the window
     GLint windowSamples = 0;
     glGetIntegerv(GL_SAMPLES, &windowSamples);
+    // With a margin around it (config.json Graphics "ViewMargin"), so the
+    // ambient occlusion and god rays also see past the visible edges
     auto postProcess = Graphics::PostProcess{
-        zoneViewportScreen.z, zoneViewportScreen.w, std::max(windowSamples, 1)};
+        zoneViewportScreen.z, zoneViewportScreen.w, std::max(windowSamples, 1),
+        config.mGraphics.mViewMargin};
     // View of the last drawn 3D picture (see drawWorld)
     auto lastDrawnView = glm::mat4{0.0f};
 
@@ -1060,11 +1063,15 @@ int main(int argc, char** argv)
             else
             {
                 gpuTimers.Begin(Graphics::GpuTimers::Sky);
+                // The scene is drawn with a wider view to fill the margin of
+                // the post effect image; picking keeps the plain camera
+                auto sceneCamera = GetRenderCamera();
+                sceneCamera.WidenView(postProcess.GetViewScale());
                 renderer.UpdateCloudShadows(light, GetRenderCamera());
                 postProcess.BeginScene();
                 if (!gameRunner.mGameState.IsUnderground())
                 {
-                    renderer.DrawSky(GetRenderCamera(), frameLighting.mSky);
+                    renderer.DrawSky(sceneCamera, frameLighting.mSky);
                 }
                 gpuTimers.End(Graphics::GpuTimers::Sky);
                 gpuTimers.Begin(Graphics::GpuTimers::Scene);
@@ -1076,7 +1083,7 @@ int main(int argc, char** argv)
                         gameRunner.mSystems->GetRenderables(),
                         light,
                         lightCamera,
-                        GetRenderCamera(),
+                        sceneCamera,
                         false,
                         gameRunner.IsCombatCameraActive(),
                         &gameRunner.mSystems->GetRenderableGrid(gameRunner.GetZoneRenderData()));
@@ -1088,7 +1095,7 @@ int main(int argc, char** argv)
                             gameRunner.mSystems->GetSprites(),
                             light,
                             lightCamera,
-                            GetRenderCamera(),
+                            sceneCamera,
                             true,
                             false,
                             &gameRunner.mSystems->GetSpriteGrid(gameRunner.GetZoneRenderData()));
@@ -1102,14 +1109,14 @@ int main(int argc, char** argv)
                                 std::span<const DynamicRenderable>{&obj, 1},
                                 light,
                                 lightCamera,
-                                GetRenderCamera(),
+                                sceneCamera,
                                 true);
                         }
 
                         renderer.DrawText3D(
                             gameRunner.mGlyphStore.GetRenderData(),
                             gameRunner.mSystems->GetTextRenderables(),
-                            GetRenderCamera());
+                            sceneCamera);
                     }
                     else
                     {
@@ -1119,7 +1126,7 @@ int main(int argc, char** argv)
                             gameRunner.GetPartyMarker(),
                             light,
                             lightCamera,
-                            GetRenderCamera(),
+                            sceneCamera,
                             false);
                         glEnable(GL_DEPTH_TEST);
                     }
@@ -1132,7 +1139,7 @@ int main(int argc, char** argv)
                         gameRunner.GetClipRenderables(),
                         light,
                         lightCamera,
-                        GetRenderCamera(),
+                        sceneCamera,
                         false);
                 }
 
@@ -1141,7 +1148,7 @@ int main(int argc, char** argv)
                 // direct sunlight (none at night or underground)
                 auto effects = Graphics::PostProcess::Effects{};
                 auto& godRays = effects.mGodRays;
-                const auto& camera = GetRenderCamera();
+                const auto& camera = sceneCamera;
                 const auto sunClip = camera.GetProjectionMatrix() * camera.GetViewMatrix()
                     * glm::vec4{frameLighting.mSky.mSunDirection, 0.0f};
                 if (sunClip.w > 0.0f && !gameRunner.mGameState.IsUnderground())

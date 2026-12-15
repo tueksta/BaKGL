@@ -3,6 +3,7 @@
 #include "com/logger.hpp"
 
 #include <algorithm>
+#include <cmath>
 
 namespace Graphics {
 
@@ -15,10 +16,14 @@ ShaderProgramHandle CompilePass(const char* fragment)
 }
 }
 
-PostProcess::PostProcess(int width, int height, int samples)
+PostProcess::PostProcess(int width, int height, int samples, float margin)
 :
-    mWidth{std::max(width, 1)},
-    mHeight{std::max(height, 1)},
+    mVisibleWidth{std::max(width, 1)},
+    mVisibleHeight{std::max(height, 1)},
+    mMarginX{static_cast<int>(std::round(mVisibleWidth * std::max(margin, 0.0f)))},
+    mMarginY{static_cast<int>(std::round(mVisibleHeight * std::max(margin, 0.0f)))},
+    mWidth{mVisibleWidth + 2 * mMarginX},
+    mHeight{mVisibleHeight + 2 * mMarginY},
     mSamples{std::max(samples, 1)},
     mHalfWidth{std::max(mWidth / 2, 1)},
     mHalfHeight{std::max(mHeight / 2, 1)},
@@ -47,6 +52,7 @@ PostProcess::PostProcess(int width, int height, int samples)
     mCompositeShadowTint{mCompositeShader.GetUniformLocation("shadowTint")},
     mCompositeHighlightTint{mCompositeShader.GetUniformLocation("highlightTint")},
     mCompositeExposure{mCompositeShader.GetUniformLocation("exposure")},
+    mCompositeViewRect{mCompositeShader.GetUniformLocation("viewRect")},
     mCopyPicture{mCopyShader.GetUniformLocation("picture")}
 {
     // Multisampled scene image
@@ -76,14 +82,22 @@ PostProcess::PostProcess(int width, int height, int samples)
     mAoTexture = MakeTexture2D(mHalfWidth, mHalfHeight, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_LINEAR);
     mAoFbo = MakeColorFramebuffer("Ambient occlusion", mAoTexture.Get());
 
-    // Finished picture
-    mFinalTexture = MakeTexture2D(mWidth, mHeight, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST);
+    // Finished picture: the visible part only
+    mFinalTexture = MakeTexture2D(mVisibleWidth, mVisibleHeight, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST);
     mFinalFbo = MakeColorFramebuffer("Final", mFinalTexture.Get());
 
     mVao = GLVertexArray::Create();
 
     Logging::LogInfo("PostProcess") << "Scene image " << mWidth << "x" << mHeight
-        << " samples: " << mSamples << "\n";
+        << " (visible " << mVisibleWidth << "x" << mVisibleHeight
+        << ") samples: " << mSamples << "\n";
+}
+
+glm::vec2 PostProcess::GetViewScale() const
+{
+    return {
+        static_cast<float>(mVisibleWidth) / static_cast<float>(mWidth),
+        static_cast<float>(mVisibleHeight) / static_cast<float>(mHeight)};
 }
 
 void PostProcess::BeginScene()
@@ -171,7 +185,7 @@ void PostProcess::Composite(glm::ivec4 windowViewport)
     glBindTexture(GL_TEXTURE_2D, mDepthTexture.Get());
     // Composite and grade into the finished picture
     glBindFramebuffer(GL_FRAMEBUFFER, mFinalFbo.Get());
-    glViewport(0, 0, mWidth, mHeight);
+    glViewport(0, 0, mVisibleWidth, mVisibleHeight);
     glActiveTexture(GL_TEXTURE2);
     glBindTexture(GL_TEXTURE_2D, mRaysTexture.Get());
     glActiveTexture(GL_TEXTURE3);
@@ -191,6 +205,11 @@ void PostProcess::Composite(glm::ivec4 windowViewport)
     ShaderProgramHandle::SetUniform(mCompositeShadowTint, grade.mShadowTint);
     ShaderProgramHandle::SetUniform(mCompositeHighlightTint, grade.mHighlightTint);
     ShaderProgramHandle::SetUniform(mCompositeExposure, Float{grade.mExposure});
+    // The visible middle of the scene image: offset and size, 0 to 1
+    ShaderProgramHandle::SetUniform(mCompositeViewRect, glm::vec4{
+        static_cast<float>(mMarginX) / static_cast<float>(mWidth),
+        static_cast<float>(mMarginY) / static_cast<float>(mHeight),
+        GetViewScale()});
     glDrawArrays(GL_TRIANGLES, 0, 3);
 
     CopyToWindow(windowViewport);

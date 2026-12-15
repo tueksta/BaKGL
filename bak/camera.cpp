@@ -73,6 +73,16 @@ void Camera::UsePerspectiveMatrix()
     mProjectionMatrix = CalculatePerspectiveMatrix(mViewportDimensions, fov);
 }
 
+void Camera::WidenView(glm::vec2 scale)
+{
+    // Clip x and y of every column
+    for (int column = 0; column < 4; ++column)
+    {
+        mProjectionMatrix[column][0] *= scale.x;
+        mProjectionMatrix[column][1] *= scale.y;
+    }
+}
+
 void Camera::SetFovZoom(float zoom)
 {
     mFovZoom = zoom;

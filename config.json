@@ -21,6 +21,10 @@
         // Distance haze with Realistic Sky, times real air (the views are too
         // short for much real haze)
         "AerialPerspective": 12.0,
+        // The 3D view is drawn this much larger on each side, hidden, so
+        // ambient occlusion and god rays see past its edges (0 = off;
+        // 0.125 costs about 56 % more pixels in the world pass)
+        "ViewMargin": 0.125,
         "DebugDisableFades": false,
         "DebugRenderEncounters": false
     },

@@ -34,6 +34,10 @@ struct Graphics
     // Distance haze of the physical atmosphere (Realistic Sky), times real
     // air: the game's views are too short for much real haze
     float mAerialPerspective{12.0f};
+    // The 3D view is drawn this much larger on each side (share of its
+    // size), hidden, so ambient occlusion and god rays see past its edges;
+    // 0 = off. Costs about (1 + 2 x margin)^2 times the pixels.
+    float mViewMargin{0.125f};
 };
 
 struct Logging

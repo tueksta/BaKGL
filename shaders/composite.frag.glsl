@@ -2,8 +2,12 @@
 
 // Final image of the 3D view: the scene, darkened in corners by the ambient
 // occlusion, plus the god rays, then colour graded for the time of day
-in vec2 uv;
+in vec2 uv;                     // 0 to 1 over the visible picture
 out vec4 color;
+
+// The visible picture within the scene image (which can extend past it by
+// a margin): offset and size, 0 to 1
+uniform vec4 viewRect;
 
 uniform sampler2D sceneColor;
 uniform sampler2D godRays;
@@ -21,7 +25,7 @@ uniform float exposure;         // 1 = unchanged
 
 // Occlusion blurred over 3x3 texels of the half resolution image, only
 // from texels at a similar depth (so edges stay sharp)
-float BlurredOcclusion()
+float BlurredOcclusion(vec2 uv)
 {
     float depth = texture(sceneDepth, uv).r;
     float sum = 0.0;
@@ -40,11 +44,12 @@ float BlurredOcclusion()
 
 void main()
 {
-    vec3 c = texture(sceneColor, uv).rgb;
+    vec2 at = viewRect.xy + uv * viewRect.zw;
+    vec3 c = texture(sceneColor, at).rgb;
     if (aoStrength > 0.0)
-        c *= mix(1.0, BlurredOcclusion(), aoStrength);
+        c *= mix(1.0, BlurredOcclusion(at), aoStrength);
 
-    vec3 rays = texture(godRays, uv).rgb;
+    vec3 rays = texture(godRays, at).rgb;
     // Light adds up, but softly near white so nothing clips harshly
     c = c + rays * (1.0 - c * 0.5);
 

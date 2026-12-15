@@ -13,6 +13,11 @@ namespace Graphics {
 // colour and depth textures, and then drawn into the window by passes that
 // can read the whole image: ambient occlusion, god rays and colour grading.
 //
+// The off-screen image can be larger than the visible 3D view by a margin
+// on each side (drawn with a correspondingly wider view, see
+// GetViewScale): the ambient occlusion and the god rays then see past the
+// edges of the visible picture. Only the visible middle reaches the window.
+//
 //   BeginScene()  bind the off-screen image (viewport = whole image)
 //   ... draw sky and world as before ...
 //   EndScene()    resolve; ambient occlusion and god rays at half
@@ -52,7 +57,9 @@ public:
         Grade mGrade{};
     };
 
-    PostProcess(int width, int height, int samples);
+    // width, height: the visible 3D view in pixels; margin: extra on each
+    // side, as a share of the visible size (0: none)
+    PostProcess(int width, int height, int samples, float margin);
 
     PostProcess(const PostProcess&) = delete;
     PostProcess& operator=(const PostProcess&) = delete;
@@ -66,12 +73,19 @@ public:
     // is paused behind another screen; a plain copy, nothing is redrawn)
     void RedrawLast(glm::ivec4 windowViewport);
 
-    glm::ivec2 GetSize() const { return {mWidth, mHeight}; }
+    // The visible part as a share of the scene image, per axis: the camera's
+    // projection is scaled by this to draw the wider view
+    glm::vec2 GetViewScale() const;
 
 private:
     void Composite(glm::ivec4 windowViewport);
     void CopyToWindow(glm::ivec4 windowViewport);
 
+    int mVisibleWidth;
+    int mVisibleHeight;
+    int mMarginX;
+    int mMarginY;
+    // The scene image: visible size plus the margins
     int mWidth;
     int mHeight;
     int mSamples;
@@ -107,7 +121,8 @@ private:
     GLuint mAoSceneDepth, mAoProjection, mAoInverseProjection, mAoRadius, mAoMaxDistance;
     GLuint mCompositeSceneColor, mCompositeGodRays, mCompositeAo, mCompositeDepth,
         mCompositeAoTexel, mCompositeAoStrength, mCompositeSaturation, mCompositeContrast,
-        mCompositeShadowTint, mCompositeHighlightTint, mCompositeExposure;
+        mCompositeShadowTint, mCompositeHighlightTint, mCompositeExposure,
+        mCompositeViewRect;
     GLuint mCopyPicture;
 };
 
