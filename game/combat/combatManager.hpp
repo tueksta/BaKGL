@@ -77,8 +77,6 @@ public:
     const Grid& GetGrid() const { return mGrid; }
     void SetGridColor(glm::vec4 color) { mGridColor = color; }
 
-    void SetDisplayAllCells(bool value) { mDisplayAllCells = value; }
-    void ToggleDisplayAllCells() { mDisplayAllCells = !mDisplayAllCells; }
 
 private:
     Combatant* GetCombatant(BAK::CharIndex character);
@@ -138,7 +136,6 @@ private:
     // Need to propagate this per-combatant that gets injured but this will do for now
     std::uint16_t mHitModifierFlags{};
     std::optional<GridPos> mHovered{};
-    bool mDisplayAllCells{};
     glm::vec4 mGridColor{};
 };
 

@@ -80,7 +80,10 @@ public:
     void UpdateTerrainHeight();
     // A little hop (Space), just for fun: the view rises and falls back
     void Hop();
-    void UpdateHop(double elapsedSeconds);
+    // Crouch (C held): the view sinks, and rises again when let go
+    void SetCrouching(bool crouching) { mCrouching = crouching; }
+    // Advances the hop and the crouch, and sets the view height
+    void UpdateHeight(double elapsedSeconds);
 
     void SetClipEnabled(bool clip) { mClipEnabled = clip; }
     bool GetClipEnabled() const { return mClipEnabled; }
@@ -106,6 +109,9 @@ private:
     float mDefaultHeight{BAK::gBakCameraHeight};
     // Seconds into the current hop; none while not hopping
     std::optional<double> mHopTime{};
+    bool mCrouching{false};
+    // 0 standing, 1 fully crouched
+    float mCrouch{0.0f};
     bool mClipEnabled{false};
     bool mWallSlide{true};
 

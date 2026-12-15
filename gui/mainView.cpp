@@ -516,9 +516,6 @@ bool MainView::OnKeyEvent(const KeyEvent& event)
     case 'f': // full map, from the overhead map
         if (mIsInMapView) HandleMapView();
         return true;
-    case 'c': // cast
-        if (!mIsInMapView) HandleCast();
-        return true;
     case 'b': // bookmark
         if (!mIsInMapView && mCanSaveBookmark)
         {

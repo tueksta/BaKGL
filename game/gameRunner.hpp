@@ -121,7 +121,6 @@ public:
     void HideGrid();
     void ShowCombatFloor();
     void RemoveUndergroundCombatFloor();
-    void ToggleDisplayAllCells();
     bool IsGridVisible() const { return mGridVisible; }
     void SetClipDisplayMode(ClipDisplayMode mode);
     const std::vector<Renderable>& GetClipRenderables() const { return mClipRenderables; }

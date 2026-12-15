@@ -1673,11 +1673,6 @@ void GameRunner::ShowGrid()
     }
 }
 
-void GameRunner::ToggleDisplayAllCells()
-{
-    mCombatManager.ToggleDisplayAllCells();
-}
-
 void GameRunner::UpdateGridCellColors()
 {
     for (unsigned i = 0; i < mGridCells.size(); i++)

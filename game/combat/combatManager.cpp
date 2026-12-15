@@ -940,11 +940,6 @@ glm::vec4 CombatManager::GetGridCellColor(unsigned col, unsigned row)
         }
     }
 
-    if (mDisplayAllCells && !mGrid.IsDisabled(pos))
-    {
-        return mGridColor;
-    }
-
     return glm::vec4{};
 }
 

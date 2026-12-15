@@ -310,6 +310,10 @@ namespace {
 constexpr double sHopSeconds = 0.45;
 // Highest point of a hop, as a part of the eye height
 constexpr float sHopHeight = 0.8f;
+// How far a crouch lowers the view, as a part of the eye height
+constexpr float sCrouchDepth = 0.4f;
+// Time to go fully down or back up
+constexpr double sCrouchSeconds = 0.12;
 
 }
 
@@ -322,8 +326,9 @@ void MovementManager::UpdateTerrainHeight()
         const auto t = static_cast<float>(*mHopTime / sHopSeconds);
         hop = 4.0f * t * (1.0f - t) * sHopHeight * mDefaultHeight;
     }
+    const auto crouch = mCrouch * sCrouchDepth * mDefaultHeight;
     mCamera.SetHeight(
-        ComputeTerrainHeight(mCamera.GetGameLocation().mPosition) + hop);
+        ComputeTerrainHeight(mCamera.GetGameLocation().mPosition) + hop - crouch);
 }
 
 void MovementManager::Hop()
@@ -334,17 +339,27 @@ void MovementManager::Hop()
     }
 }
 
-void MovementManager::UpdateHop(double elapsedSeconds)
+void MovementManager::UpdateHeight(double elapsedSeconds)
 {
-    if (!mHopTime)
+    const auto target = mCrouching ? 1.0f : 0.0f;
+    if (!mHopTime && mCrouch == target)
     {
         return;
     }
-    *mHopTime += elapsedSeconds;
-    if (*mHopTime >= sHopSeconds)
+
+    if (mHopTime)
     {
-        mHopTime.reset();
+        *mHopTime += elapsedSeconds;
+        if (*mHopTime >= sHopSeconds)
+        {
+            mHopTime.reset();
+        }
     }
+
+    const auto step = static_cast<float>(elapsedSeconds / sCrouchSeconds);
+    mCrouch = mCrouching
+        ? std::min(1.0f, mCrouch + step)
+        : std::max(0.0f, mCrouch - step);
     UpdateTerrainHeight();
 }
 

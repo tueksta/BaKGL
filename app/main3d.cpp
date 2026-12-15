@@ -447,12 +447,7 @@ int main(int argc, char** argv)
         .mFogColor =      glm::vec3{.15, .31,  .36}
     };
 
-    bool useLightCamera = false;
     const auto GetRenderCamera = [&]() -> const Camera& {
-        if (useLightCamera)
-        {
-            return lightCamera;
-        }
         if (guiManager.InMainView() && gameRunner.mGameState.GetOverheadView())
         {
             return viewCamera;
@@ -558,18 +553,6 @@ int main(int argc, char** argv)
             glfwSetWindowShouldClose(window.get(), GLFW_TRUE);
         }
     });
-    inputHandler.BindPressed(GLFW_KEY_G, [&]{
-        if (glfwGetKey(window.get(), GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS
-            || glfwGetKey(window.get(), GLFW_KEY_RIGHT_SHIFT) == GLFW_PRESS)
-        {
-            if (guiManager.InMainView()) useLightCamera = false;
-        }
-        else
-        {
-            gameRunner.ToggleDisplayAllCells();
-        }
-    });
-    inputHandler.Bind(GLFW_KEY_H,     [&]{ if (guiManager.InMainView()) useLightCamera = true; });
     // Page Up / Page Down zoom the overhead map out / in (Quick Reference card)
     inputHandler.BindPressed(GLFW_KEY_PAGE_UP, [&]{
         if (guiManager.InMainView() && gameRunner.mGameState.GetOverheadView())
@@ -665,6 +648,10 @@ int main(int argc, char** argv)
         if (InMainWorldView() && InputAllowed())
             gameRunner.GetMovementManager().Hop();
     });
+    // C: crouch while held. Bind is polled, so this is reset every frame
+    // before the input is handled and set again while the key is down.
+    bool crouchHeld = false;
+    inputHandler.Bind(GLFW_KEY_C, [&]{ crouchHeld = true; });
     // F: act on what is under the crosshair, like a left click
     inputHandler.BindPressed(GLFW_KEY_F, [&]{
         if (mouselook.IsCaptured() && InputAllowed())
@@ -882,6 +869,7 @@ int main(int argc, char** argv)
             pointerPosX = viewCentreWindow.x;
             pointerPosY = viewCentreWindow.y;
         }
+        crouchHeld = false;
         inputHandler.HandleInput(window.get());
 
         // On-screen movement arrows: keep moving while the mouse button is held
@@ -922,7 +910,9 @@ int main(int argc, char** argv)
         if (guiManager.InMainView())
         {
             gameRunner.GetMovementManager().Update();
-            gameRunner.GetMovementManager().UpdateHop(deltaTime);
+            gameRunner.GetMovementManager().SetCrouching(
+                crouchHeld && InMainWorldView() && InputAllowed());
+            gameRunner.GetMovementManager().UpdateHeight(deltaTime);
         }
 
         // The 3D world is only drawn while it can change on screen: in the
