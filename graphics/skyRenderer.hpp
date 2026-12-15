@@ -4,6 +4,7 @@
 // the zone, cached in a cube texture around the camera, and their shadows
 // on the land, worked out once per frame into a small texture.
 
+#include "graphics/atmosphere.hpp"
 #include "graphics/glResources.hpp"
 #include "graphics/shaderProgram.hpp"
 
@@ -60,6 +61,10 @@ struct SkyState
     float mCompanionRadius;     // 0 = no companion star
     glm::vec3 mCompanionColor;
     CloudLayer mClouds{};
+    // Sky colour from the physically based atmosphere (Graphics.Atmosphere
+    // "Physical") instead of the simple model
+    bool mPhysical{false};
+    AtmosphereParams mAtmosphere{};
 };
 
 class SkyRenderer
@@ -109,6 +114,9 @@ private:
     static constexpr int sCloudCacheSize = 768;
     static constexpr int sCloudShadowTexels = 512;
     static constexpr float sCloudShadowRegion = 10000.0f; // world units
+    // The atmosphere tables' light (sunlight of strength 1) to the sky's
+    // exposure: the physical sky at noon about as bright as the simple one
+    static constexpr float sAtmosphereExposure = 6.1f;
 
     void UpdateCloudCache(glm::vec3 cameraPosition, const SkyState& sky);
 
@@ -128,7 +136,11 @@ private:
         GLuint mSkyAngle, mMoonLight;
         GLuint mCloudCover, mCloudOffset, mCloudScale, mDomeCentre, mDomeRadii;
         GLuint mSkyMode, mCacheFace, mCacheSize, mCloudCache;
+        GLuint mPhysicalSky, mAtmosphereTransmittance, mAtmosphereSkyView;
+        GLuint mAtmosphereCameraHeight, mAtmosphereExposure;
     } mSkyUniforms;
+
+    Atmosphere mAtmosphere;
 
     struct CloudShadowUniforms
     {

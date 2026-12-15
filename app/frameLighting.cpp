@@ -161,8 +161,32 @@ FrameLighting ComputeFrameLighting(const FrameLightingInput& input)
     sky.mCompanionRadius = world.mCompanionRadius;
     sky.mCompanionColor = world.mCompanionColor;
     sky.mClouds = light.mClouds;
+    sky.mPhysical = input.mPhysicalAtmosphere;
+    if (sky.mPhysical)
+        sky.mAtmosphere = AtmosphereFor(world, input.mSkyTint);
 
     return result;
+}
+
+Graphics::AtmosphereParams AtmosphereFor(const World& world, glm::vec3 tint)
+{
+    const auto& midkemia = Midkemia();
+    // Midkemia's simple model has Earth's colour ratios, so Earth's values
+    // fit it; other worlds scale them by their own
+    const auto earth = Graphics::AtmosphereParams{};
+    const auto Ratio = [](glm::vec3 a, glm::vec3 b){ return a / glm::max(b, glm::vec3{1e-6f}); };
+    auto params = earth;
+    // Tint the air, keeping its brightness
+    const auto tintLuminance = glm::dot(tint, glm::vec3{0.2126f, 0.7152f, 0.0722f});
+    const auto airTint = tintLuminance > 0.0f ? tint / tintLuminance : glm::vec3{1.0f};
+    params.mRayleighScattering = earth.mRayleighScattering
+        * Ratio(world.mBetaRayleigh, midkemia.mBetaRayleigh) * airTint;
+    const auto mieRatio = Ratio(world.mBetaMie, midkemia.mBetaMie);
+    params.mMieScattering = earth.mMieScattering * mieRatio;
+    params.mMieExtinction = earth.mMieExtinction * mieRatio;
+    params.mOzoneAbsorption = earth.mOzoneAbsorption
+        * Ratio(world.mBetaOzone, midkemia.mBetaOzone);
+    return params;
 }
 
 glm::vec3 PaletteSkyTint(const BAK::Palette& palette)

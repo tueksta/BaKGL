@@ -85,7 +85,12 @@ SkyRenderer::SkyRenderer()
         .mSkyMode = S("skyMode"),
         .mCacheFace = S("cacheFace"),
         .mCacheSize = S("cacheSize"),
-        .mCloudCache = S("cloudCache")};
+        .mCloudCache = S("cloudCache"),
+        .mPhysicalSky = S("physicalSky"),
+        .mAtmosphereTransmittance = S("atmosphereTransmittance"),
+        .mAtmosphereSkyView = S("atmosphereSkyView"),
+        .mAtmosphereCameraHeight = S("atmosphereCameraHeight"),
+        .mAtmosphereExposure = S("atmosphereExposure")};
 
     const auto C = [&](const char* name){ return mCloudShadowShader.GetUniformLocation(name); };
     mCloudShadowUniforms = CloudShadowUniforms{
@@ -116,7 +121,26 @@ void SkyRenderer::Draw(const glm::mat4& viewProjection, glm::vec3 cameraPosition
 {
     using P = ShaderProgramHandle;
     const auto& u = mSkyUniforms;
+    // The atmosphere tables first (they use programs and framebuffers of
+    // their own)
+    if (sky.mPhysical)
+        mAtmosphere.Update(sky.mAtmosphere, sky.mSunDirection);
+
     mSkyShader.UseProgramGL();
+    P::SetUniform(u.mPhysicalSky, sky.mPhysical ? 1 : 0);
+    if (sky.mPhysical)
+    {
+        Atmosphere::SetAirUniforms(mSkyShader, sky.mAtmosphere);
+        P::SetUniform(u.mAtmosphereTransmittance, static_cast<int>(Atmosphere::sTransmittanceUnit));
+        P::SetUniform(u.mAtmosphereSkyView, static_cast<int>(Atmosphere::sSkyViewUnit));
+        P::SetUniform(u.mAtmosphereCameraHeight, Float{Atmosphere::sCameraHeight});
+        P::SetUniform(u.mAtmosphereExposure, Float{sAtmosphereExposure});
+        glActiveTexture(GL_TEXTURE0 + Atmosphere::sTransmittanceUnit);
+        glBindTexture(GL_TEXTURE_2D, mAtmosphere.GetTransmittance());
+        glActiveTexture(GL_TEXTURE0 + Atmosphere::sSkyViewUnit);
+        glBindTexture(GL_TEXTURE_2D, mAtmosphere.GetSkyView());
+        glActiveTexture(GL_TEXTURE0);
+    }
     P::SetUniform(u.mInvViewProjection, glm::inverse(viewProjection));
     P::SetUniform(u.mCameraPosition, cameraPosition);
     P::SetUniform(u.mSunDirection, sky.mSunDirection);

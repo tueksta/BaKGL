@@ -32,6 +32,9 @@ list(APPEND FULLSCREEN_SHADERS
     ambientOcclusion
     composite
     copy
+    atmosphereTransmittance
+    atmosphereMultiScatter
+    atmosphereSkyView
 )
 # (*.glsl files without .vert or .frag are shared code, pulled in with
 # #include "name.glsl")

@@ -51,6 +51,9 @@ struct Preferences
     // BaKGL's own setting, not in KRONDOR.CFG (config.json Game "Mouselook"):
     // look with the mouse, move with the keys, act on the crosshair
     bool mMouselook{true};
+    // Also BaKGL's own (config.json Game "PhysicalAtmosphere"): the sky from
+    // the physically based atmosphere instead of the simple model
+    bool mPhysicalAtmosphere{true};
 
     static Preferences Defaults();
 };
@@ -64,7 +67,7 @@ void SetPreferences(const Preferences& prefs);
 
 // Set the settings kept outside KRONDOR.CFG (from config.json) without
 // saving or notifying
-void InitExtraPreferences(bool mouselook);
+void InitExtraPreferences(bool mouselook, bool physicalAtmosphere);
 
 // Called with the new preferences whenever they change
 void SetPreferencesChangedListener(std::function<void(const Preferences&)>&& listener);

@@ -64,6 +64,9 @@ struct Game
     // Mouselook (also on the preferences screen) and its speed
     bool mMouselook{true};
     double mMouseSensitivity{1.0};
+    // Sky from the physically based atmosphere (also on the preferences
+    // screen as Realistic Sky); false: the simple model
+    bool mPhysicalAtmosphere{true};
     bool mNonRotatingMap{false};
     // Field of view relative to the zone's own (scroll wheel), widest by default
     double mFovZoom{1.8};

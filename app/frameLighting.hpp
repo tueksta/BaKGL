@@ -30,6 +30,7 @@ struct FrameLightingInput
     glm::vec3 mSkyTint{1.0f};       // see PaletteSkyTint, 1 = none
     float mSnow{0.0f};              // see SnowCover
     std::optional<CloudDome> mDome; // none: no clouds
+    bool mPhysicalAtmosphere{false};// Graphics.Atmosphere "Physical"
 };
 
 struct FrameLighting
@@ -48,6 +49,11 @@ FrameLighting ComputeFrameLighting(const FrameLightingInput& input);
 // Midkemian zones share Krondor's blue; the sky is tinted by how the zone's
 // sky hue differs from zone 1's (none for the Midkemian zones).
 glm::vec3 PaletteSkyTint(const BAK::Palette& palette);
+
+// The world's air in physical units (see Graphics::AtmosphereParams), from
+// its simple model's values: Earth's air scaled by how the world's differs
+// from Midkemia's. The zone tint (see PaletteSkyTint) colours the air.
+Graphics::AtmosphereParams AtmosphereFor(const World& world, glm::vec3 tint);
 
 // The cloud dome over a zone, from the extent of its tiles
 std::optional<CloudDome> CloudDomeForZone(const BAK::WorldTileStore& tiles, float cloudSize);

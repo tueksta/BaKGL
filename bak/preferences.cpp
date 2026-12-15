@@ -144,9 +144,10 @@ const Preferences& GetPreferences()
     return CurrentPreferences();
 }
 
-void InitExtraPreferences(bool mouselook)
+void InitExtraPreferences(bool mouselook, bool physicalAtmosphere)
 {
     CurrentPreferences().mMouselook = mouselook;
+    CurrentPreferences().mPhysicalAtmosphere = physicalAtmosphere;
 }
 
 void SetPreferencesChangedListener(std::function<void(const Preferences&)>&& listener)

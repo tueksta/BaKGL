@@ -389,7 +389,10 @@ int main(int argc, char** argv)
 
     // Mouselook (config.json Game "Mouselook", also on the preferences
     // screen): the mouse turns the view, clicks act on the crosshair
-    BAK::InitExtraPreferences(config.mGame.mMouselook);
+    BAK::InitExtraPreferences(config.mGame.mMouselook, config.mGame.mPhysicalAtmosphere);
+    // Realistic Sky (config.json Game "PhysicalAtmosphere", also on the
+    // preferences screen)
+    bool physicalAtmosphere = config.mGame.mPhysicalAtmosphere;
     auto mouselook = Mouselook{
         config.mGame.mMouselook,
         static_cast<float>(config.mGame.mMouseSensitivity)};
@@ -416,6 +419,14 @@ int main(int argc, char** argv)
             if (!gLoadedConfigPath.empty())
                 Config::SaveGameSetting(gLoadedConfigPath, "Mouselook",
                     prefs.mMouselook ? "true" : "false");
+        }
+
+        if (prefs.mPhysicalAtmosphere != physicalAtmosphere)
+        {
+            physicalAtmosphere = prefs.mPhysicalAtmosphere;
+            if (!gLoadedConfigPath.empty())
+                Config::SaveGameSetting(gLoadedConfigPath, "PhysicalAtmosphere",
+                    physicalAtmosphere ? "true" : "false");
         }
 
         auto& audioManager = AudioA::GetAudioManager();
@@ -986,7 +997,8 @@ int main(int argc, char** argv)
                     ? Celestial::PaletteSkyTint(gameRunner.mZoneData->mPalette)
                     : glm::vec3{1},
                 .mSnow = Celestial::SnowCover(zoneNumber),
-                .mDome = config.mGraphics.mClouds ? cloudDome : std::nullopt});
+                .mDome = config.mGraphics.mClouds ? cloudDome : std::nullopt,
+                .mPhysicalAtmosphere = physicalAtmosphere});
             {
                 // The fog strength is a setting of its own
                 const auto fogStrength = light.mFogStrength;

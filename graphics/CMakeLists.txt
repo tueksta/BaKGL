@@ -19,6 +19,7 @@ add_library(graphics
     quad.hpp quad.cpp
     renderData.hpp renderData.cpp
     shaderProgram.hpp shaderProgram.cpp
+    atmosphere.hpp atmosphere.cpp
     skyRenderer.hpp skyRenderer.cpp
     sphere.hpp sphere.cpp
     sprites.hpp sprites.cpp

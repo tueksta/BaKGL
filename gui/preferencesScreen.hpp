@@ -9,6 +9,7 @@
 
 #include <glm/glm.hpp>
 
+#include <string>
 #include <vector>
 
 namespace Gui {
@@ -75,6 +76,7 @@ public:
     static constexpr unsigned sCdMusic      = 209;
     // BaKGL's own checkbox, below Introduction (not in REQ_PREF.DAT)
     static constexpr unsigned sMouselook    = 210;
+    static constexpr unsigned sAtmosphere   = 211;
 
     using LeavePreferencesFn = std::function<void()>;
 
@@ -91,7 +93,8 @@ public:
 private:
     void AddChildren();
     void RefreshChoices();
-    void AddMouselookChoice(const Icons& icons);
+    // A checkbox of BaKGL's own, `rows` rows below Introduction
+    void AddExtraChoice(const Icons& icons, unsigned action, const std::string& name, float rows);
 
     bool IsSelected(unsigned action) const;
     void HandleChoice(unsigned action);

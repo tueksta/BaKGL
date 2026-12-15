@@ -140,7 +140,7 @@ PreferencesScreen::PreferencesScreen(
     // Static text: title, group headings and the names of the options
     const auto labels = BAK::LoadLabels(sLabelFile);
     const auto lineHeight = static_cast<float>(mFont.GetFont().GetHeight()) + 2;
-    mLabels.reserve(labels.size() + 1); // + Mouselook
+    mLabels.reserve(labels.size() + 2); // + BaKGL's own choices
     for (const auto& label : labels)
     {
         if (label.mText.empty())
@@ -160,7 +160,8 @@ PreferencesScreen::PreferencesScreen(
             isTitle);
     }
 
-    AddMouselookChoice(icons);
+    AddExtraChoice(icons, sMouselook, "Mouselook", 1);
+    AddExtraChoice(icons, sAtmosphere, "Realistic Sky", 2);
 
     Logging::LogDebug("PreferencesScreen") << "Loaded " << mChoices.size()
         << " choices and " << mLabels.size() << " labels\n";
@@ -169,9 +170,11 @@ PreferencesScreen::PreferencesScreen(
     AddChildren();
 }
 
-// The Mouselook checkbox goes one row below Introduction (the step between
-// Combat Music and Introduction), with its label beside it like the others
-void PreferencesScreen::AddMouselookChoice(const Icons& icons)
+// BaKGL's own checkboxes go below Introduction, in rows as far apart as
+// Combat Music and Introduction, with their labels beside them like the
+// others
+void PreferencesScreen::AddExtraChoice(
+    const Icons& icons, unsigned action, const std::string& name, float rows)
 {
     const PreferenceChoice* introduction = nullptr;
     const PreferenceChoice* combatMusic = nullptr;
@@ -182,12 +185,12 @@ void PreferencesScreen::AddMouselookChoice(const Icons& icons)
     }
     if (!introduction || !combatMusic)
     {
-        Logging::LogWarn("PreferencesScreen") << "No Introduction checkbox, no Mouselook choice\n";
+        Logging::LogWarn("PreferencesScreen") << "No Introduction checkbox, no " << name << " choice\n";
         return;
     }
 
     const auto introPos = introduction->GetPositionInfo().mPosition;
-    const auto step = introPos - combatMusic->GetPositionInfo().mPosition;
+    const auto step = (introPos - combatMusic->GetPositionInfo().mPosition) * rows;
     const auto dims = introduction->GetPositionInfo().mDimensions;
     const auto image = introduction->GetImage();
     mChoices.emplace_back(
@@ -195,7 +198,7 @@ void PreferencesScreen::AddMouselookChoice(const Icons& icons)
         dims,
         icons,
         image,
-        sMouselook,
+        action,
         [this](unsigned action){ HandleChoice(action); });
 
     // The label nearest to the Introduction checkbox is its name
@@ -217,7 +220,7 @@ void PreferencesScreen::AddMouselookChoice(const Icons& icons)
         const auto pos = introLabel->GetPositionInfo().mPosition + step;
         const auto dims = introLabel->GetPositionInfo().mDimensions;
         auto& label = mLabels.emplace_back(pos, dims);
-        label.SetText(mFont, "Mouselook", false);
+        label.SetText(mFont, name, false);
     }
 }
 
@@ -252,6 +255,7 @@ bool PreferencesScreen::IsSelected(unsigned action) const
     case sIntroduction: return p.mIntroduction;
     case sCdMusic:      return p.mCdMusic;
     case sMouselook:    return p.mMouselook;
+    case sAtmosphere:   return p.mPhysicalAtmosphere;
     default:            return false;
     }
 }
@@ -282,6 +286,7 @@ void PreferencesScreen::HandleChoice(unsigned action)
     case sIntroduction: p.mIntroduction = !p.mIntroduction; break;
     case sCdMusic:      p.mCdMusic = !p.mCdMusic; break;
     case sMouselook:    p.mMouselook = !p.mMouselook; break;
+    case sAtmosphere:   p.mPhysicalAtmosphere = !p.mPhysicalAtmosphere; break;
     default: break;
     }
     RefreshChoices();

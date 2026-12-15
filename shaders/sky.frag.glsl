@@ -60,6 +60,16 @@ uniform float skyAngle;
 uniform float moonLight;
 
 #include "clouds.glsl"
+#include "atmosphere.glsl"
+
+// 1: the air's colour from the physically based tables (atmosphere.glsl),
+// 0: from the simple model below (Classic)
+uniform int physicalSky;
+uniform sampler2D atmosphereTransmittance;
+uniform sampler2D atmosphereSkyView;
+uniform float atmosphereCameraHeight;   // km
+// Scales the tables' light (sunlight of strength 1) to this sky's exposure
+uniform float atmosphereExposure;
 
 // The clouds are expensive, so they are drawn into a cube texture around the
 // camera a face at a time and the sky only looks them up:
@@ -355,13 +365,46 @@ Air AirAlong(vec3 ray, vec3 sun)
     return air;
 }
 
+// The sky's colour in a direction from the sky view table
+vec3 PhysicalAir(vec3 ray, vec3 sun)
+{
+    float r = sPlanetRadius + atmosphereCameraHeight;
+    vec2 rayFlat = ray.xz;
+    vec2 sunFlat = sun.xz;
+    float flatLengths = length(rayFlat) * length(sunFlat);
+    float lightViewCos = flatLengths > 1e-6 ? dot(rayFlat, sunFlat) / flatLengths : 1.0;
+    // Below the horizon the land covers the sky; where it does not (beyond
+    // the drawn land) the colour just above it continues, as in the simple
+    // model (right at the horizon it is a thin band of the brightest glow)
+    vec2 uv = SkyViewUv(max(ray.y, 0.04), lightViewCos, r);
+    return texture(atmosphereSkyView, uv).rgb * atmosphereExposure;
+}
+
+// The sunlight after its way through the air, from the transmittance table
+vec3 PhysicalSunLight(vec3 sun)
+{
+    float r = sPlanetRadius + atmosphereCameraHeight;
+    return texture(atmosphereTransmittance, TransmittanceUv(r, sun.y)).rgb;
+}
+
 // The sky behind the clouds: the air, the sun and its companion, the stars,
 // and the moons and planets
 vec3 SkyColor(vec3 ray, vec3 sun, Air air)
 {
-    vec3 sky = (air.sunLight * air.inScatter + air.fill) * air.day * skyTint;
-    // Same light level as the landscape, so the sky darkens with it at dusk
-    sky *= brightness;
+    vec3 sky;
+    vec3 sunLight = air.sunLight;
+    if (physicalSky == 1)
+    {
+        // Darkens with the sun by itself; the zone tint is in the air
+        sky = PhysicalAir(ray, sun);
+        sunLight = PhysicalSunLight(sun);
+    }
+    else
+    {
+        sky = (air.sunLight * air.inScatter + air.fill) * air.day * skyTint;
+        // Same light level as the landscape, so the sky darkens with it at dusk
+        sky *= brightness;
+    }
 
     if (duskStrength > 0.0)
     {
@@ -377,9 +420,9 @@ vec3 SkyColor(vec3 ray, vec3 sun, Air air)
     // The sun's disc, coloured by the air it shines through, and its corona
     float angleToSun = acos(clamp(air.cosAngle, -1.0, 1.0));
     float sunDisc = 1.0 - smoothstep(sunRadius * 0.85, sunRadius, angleToSun);
-    sky += sunDisc * air.sunLight * sunColor * 8.0 * air.day;
+    sky += sunDisc * sunLight * sunColor * 8.0 * air.day;
     float corona = exp(-max(angleToSun - sunRadius, 0.0) / (sunRadius * 1.5));
-    sky += (1.0 - sunDisc) * corona * coronaColor * air.sunLight * 0.8 * air.day;
+    sky += (1.0 - sunDisc) * corona * coronaColor * sunLight * 0.8 * air.day;
 
     // Companion star
     if (companionRadius > 0.0)
