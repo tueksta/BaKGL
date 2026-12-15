@@ -153,6 +153,7 @@ struct ModelShaderUniforms
     GLuint mBaseAlpha;
     GLuint mAlphaCutoff;
     GLuint mSnow;
+    GLuint mWorldOrigin;
 
     static ModelShaderUniforms For(const ShaderProgramHandle& shader)
     {
@@ -165,7 +166,8 @@ struct ModelShaderUniforms
             .mBaseColor = U("baseColor"),
             .mBaseAlpha = U("baseAlpha"),
             .mAlphaCutoff = U("alphaCutoff"),
-            .mSnow = U("snow")};
+            .mSnow = U("snow"),
+            .mWorldOrigin = U("worldOrigin")};
     }
 };
 
@@ -687,12 +689,20 @@ private:
         mModel3DShader.UseProgramGL();
         SetWorldUniforms(mModel3DShader, mModel3DWorld, light, lightCamera, camera);
         const auto& u = mModel3DUniforms;
-        ShaderProgramHandle::SetUniform(u.mVP, camera.GetProjectionMatrix() * camera.GetViewMatrix());
+        // Relative to the camera (see ModelOverrides::RelativeTo)
+        const auto origin = camera.GetNormalisedPosition();
+        ShaderProgramHandle::SetUniform(u.mVP, ModelOverrides::RelativeTo(
+            camera.GetProjectionMatrix() * camera.GetViewMatrix(), origin));
+        ShaderProgramHandle::SetUniform(mModel3DWorld.mV,
+            ModelOverrides::RelativeTo(camera.GetViewMatrix(), origin));
+        ShaderProgramHandle::SetUniform(u.mLightSpaceMatrix, ModelOverrides::RelativeTo(
+            lightCamera.GetProjectionMatrix() * lightCamera.GetViewMatrix(), origin));
+        ShaderProgramHandle::SetUniform(u.mWorldOrigin, origin);
         ShaderProgramHandle::SetUniform(u.mSnow, Float{light.mSnow});
         ShaderProgramHandle::SetUniform(u.mModelTexture, static_cast<int>(sModelTextureUnit));
         // Leaves are seen from both sides
         const auto cull = ScopedCapability{GL_CULL_FACE, false};
-        mModelOverrides->DrawInstances([&](const Model3D& model)
+        mModelOverrides->DrawInstances(origin, [&](const Model3D& model)
         {
             for (const auto& primitive : model.GetPrimitives())
             {
@@ -709,15 +719,17 @@ private:
     }
 
     // The 3D models collected in this shadow pass
-    void DrawModelShadows(const glm::mat4& lightSpaceMatrix)
+    // origin: the light camera's position (see ModelOverrides::RelativeTo)
+    void DrawModelShadows(const glm::mat4& lightSpaceMatrix, glm::vec3 origin)
     {
         if (mModelOverrides == nullptr || !mModelOverrides->HasInstances()) return;
         mShadowModel3DShader.UseProgramGL();
         const auto& u = mShadowModel3DUniforms;
-        ShaderProgramHandle::SetUniform(u.mLightSpaceMatrix, lightSpaceMatrix);
+        ShaderProgramHandle::SetUniform(u.mLightSpaceMatrix,
+            ModelOverrides::RelativeTo(lightSpaceMatrix, origin));
         ShaderProgramHandle::SetUniform(u.mModelTexture, static_cast<int>(sModelTextureUnit));
         const auto cull = ScopedCapability{GL_CULL_FACE, false};
-        mModelOverrides->DrawInstances([&](const Model3D& model)
+        mModelOverrides->DrawInstances(origin, [&](const Model3D& model)
         {
             for (const auto& primitive : model.GetPrimitives())
             {
@@ -849,7 +861,7 @@ public:
             );
         });
 
-        DrawModelShadows(lightSpaceMatrix);
+        DrawModelShadows(lightSpaceMatrix, lightCamera.GetNormalisedPosition());
     }
 
     template <typename Camera>

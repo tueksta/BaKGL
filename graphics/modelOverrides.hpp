@@ -58,18 +58,29 @@ public:
     }
 
     // Calls fn(model) for each model with instances this pass (sent to the
-    // GPU), then forgets the instances
+    // GPU relative to origin, see RelativeTo), then forgets the instances
     template <typename Fn>
-    void DrawInstances(Fn&& fn)
+    void DrawInstances(glm::vec3 origin, Fn&& fn)
     {
         for (auto& [model, instances] : mInstances)
         {
             if (instances.empty()) continue;
+            for (auto& m : instances) m = MoveOrigin(m, origin);
             model->SetInstances(instances);
             fn(*model);
             instances.clear();
         }
     }
+
+    // The models are drawn relative to a point near the camera, not in
+    // world coordinates: those are thousands of units out in the zones, and
+    // in 32-bit floats the GPU's depth then wavers by centimetres from
+    // corner to corner, so surfaces close behind each other flicker through.
+    // instance: model to world; returns model to world minus origin.
+    static glm::mat4 MoveOrigin(const glm::mat4& instance, glm::vec3 origin);
+    // matrix: world to clip (or camera) space; returns the same for
+    // positions relative to origin, worked out in double precision
+    static glm::mat4 RelativeTo(const glm::mat4& matrix, glm::vec3 origin);
 
 private:
     Model3D* GetModel(const std::filesystem::path& file);

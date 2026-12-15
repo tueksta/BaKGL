@@ -61,6 +61,18 @@ bool ModelOverrides::TryReplaceModel(const std::string& name, unsigned objectOff
     return true;
 }
 
+glm::mat4 ModelOverrides::MoveOrigin(const glm::mat4& instance, glm::vec3 origin)
+{
+    auto moved = instance;
+    moved[3] = glm::vec4{glm::dvec3{instance[3]} - glm::dvec3{origin}, instance[3].w};
+    return moved;
+}
+
+glm::mat4 ModelOverrides::RelativeTo(const glm::mat4& matrix, glm::vec3 origin)
+{
+    return glm::mat4{glm::dmat4{matrix} * glm::translate(glm::dmat4{1.0}, glm::dvec3{origin})};
+}
+
 void ModelOverrides::AddInstance(unsigned objectOffset, const glm::mat4& objectModelMatrix)
 {
     const auto it = mTargets.find(objectOffset);

@@ -1,7 +1,9 @@
 #version 330 core
 
 // 3D models drawn instead of world sprites (see graphics/modelOverrides.hpp):
-// one model matrix per instance
+// one model matrix per instance. Positions are relative to worldOrigin (near
+// the camera), and VP, V and lightSpaceMatrix take such positions: world
+// coordinates are too large for steady depths (ModelOverrides::RelativeTo).
 
 #include "light.glsl"
 #include "heatShimmer.glsl"
@@ -24,17 +26,18 @@ out float DistanceFromCamera;
 
 uniform mat4 VP;
 uniform mat4 V;
-uniform vec3 cameraPosition_worldspace;
 uniform mat4 lightSpaceMatrix;
+uniform vec3 worldOrigin;
 
 void main()
 {
-    vec4 world = instanceMatrix * vec4(vertexPosition_modelspace, 1.0);
-    WorldPosition = world.xyz;
-    gl_Position = VP * world;
-    Position_lightSpace = (lightSpaceMatrix * world).xyz;
+    vec4 relative = instanceMatrix * vec4(vertexPosition_modelspace, 1.0);
+    // For the lighting, clouds and haze, which are smooth enough for it
+    WorldPosition = relative.xyz + worldOrigin;
+    gl_Position = VP * relative;
+    Position_lightSpace = (lightSpaceMatrix * relative).xyz;
 
-    vec3 positionCamera = (V * world).xyz;
+    vec3 positionCamera = (V * relative).xyz;
     EyeDirection_cameraspace = normalize(-positionCamera);
     lightDirection_cameraspace = -normalize((V * vec4(light.mDirection, 0.0)).xyz);
     // Instances are scaled evenly, so the matrix itself turns the normals
@@ -43,6 +46,6 @@ void main()
 
     vertexColor = vertexColor_modelspace;
     uv = vertexUv;
-    DistanceFromCamera = distance(WorldPosition, cameraPosition_worldspace);
+    DistanceFromCamera = length(positionCamera);
     gl_Position = HeatShimmer(gl_Position, WorldPosition, DistanceFromCamera);
 }
