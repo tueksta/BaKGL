@@ -64,6 +64,9 @@ class Part:
         self.uv = self.bm.loops.layers.uv.new("UVMap")
         self.mats = []
         self.vbands = {}   # material -> (z0, height): v follows z exactly
+        # material -> (repeat in units, z of a course joint): courses fitted
+        # to this part's walls instead of TILE from z = 0
+        self.courses = {}
 
     def mat_index(self, key):
         if key not in self.mats:
@@ -81,7 +84,7 @@ class Part:
         return f
 
     def project(self, p, n, mat):
-        t = TILE[mat]
+        t, z_joint = self.courses.get(mat, (TILE[mat], 0.0))
         ax = max(range(3), key=lambda i: abs(n[i]))
         if ax == 2:
             return (p[0] / t, p[1] / t)
@@ -89,7 +92,58 @@ class Part:
         if mat in self.vbands:
             z0, h = self.vbands[mat]
             return (u / t, (p[2] - z0) / h)
-        return (u / t, p[2] / t)
+        return (u / t, (p[2] - z_joint) / t)
+
+    def face_towards(self, pts, normal, mat):
+        """A face wound so that it faces along normal."""
+        n = (Vector(pts[1]) - Vector(pts[0])).cross(Vector(pts[2]) - Vector(pts[0]))
+        return self.face(pts if n.dot(Vector(normal)) >= 0 else pts[::-1], mat)
+
+    def mitred_frame(self, x, out, corners, half_width, depth, y_end, mat):
+        """A moulding along a triangle (corners: (y, z) of its centre line)
+        in the plane x, sticking out by depth (direction out: +1/-1 x): one
+        piece with mitred corners, the sharp base corners cut off at
+        |y| = y_end."""
+        def offset(d):
+            # Corners of the outline moved d outwards (d < 0: inwards)
+            k = len(corners)
+            lines = []
+            for i in range(k):
+                a, b = Vector(corners[i]), Vector(corners[(i + 1) % k])
+                e = (b - a).normalized()
+                nrm = Vector((e.y, -e.x))
+                if nrm.dot(a - sum((Vector(c) for c in corners), Vector((0, 0))) / k) < 0:
+                    nrm = -nrm
+                lines.append((a + nrm * d, e))
+            pts = []
+            for i in range(k):
+                (p1, e1), (p2, e2) = lines[i - 1], lines[i]
+                t = ((p2 - p1).x * e2.y - (p2 - p1).y * e2.x) / (e1.x * e2.y - e1.y * e2.x)
+                pts.append(p1 + e1 * t)
+            return pts
+        inner = offset(-half_width)        # base left, base right, apex
+        o = offset(half_width)
+        def at_y(p, q, y):                 # the point of line p-q at y
+            return p + (q - p) * ((y - p.x) / (q.x - p.x))
+        # outer outline with the base corners cut: apex, right slope end,
+        # right base end, left base end, left slope end
+        ls, lb = at_y(o[2], o[0], -y_end), at_y(o[1], o[0], -y_end)
+        rs, rb = at_y(o[2], o[1], y_end), at_y(o[0], o[1], y_end)
+        il, ir, ia = inner
+        P3 = lambda v, dx=depth: (x + out * dx, v.x, v.y)
+        front = (out, 0, 0)
+        for ring in ([ia, o[2], rs, ir], [ir, rs, rb], [ir, rb, lb, il],
+                     [il, lb, ls], [il, ls, o[2], ia]):
+            self.face_towards([P3(v) for v in ring], front, mat)
+        centre = sum(inner, Vector((0, 0))) / 3
+        def strips(outline, outward):
+            for i in range(len(outline)):
+                a, b = outline[i], outline[(i + 1) % len(outline)]
+                mid = (a + b) / 2
+                d = (mid - centre) * (1 if outward else -1)
+                self.face_towards([P3(a, 0), P3(b, 0), P3(b), P3(a)], (0, d.x, d.y), mat)
+        strips([o[2], rs, rb, lb, ls], True)
+        strips([il, ir, ia], False)
 
     def box(self, x0, x1, y0, y1, z0, z1, mat, top=None, skip_bottom=True, bottom=None,
             skip_top=False):
@@ -140,21 +194,6 @@ class Part:
             self.face([tuple(v.co) for v in f.verts], mat)
         tmp.free()
 
-    def bar(self, a, b, half_width, depth, mat):
-        """A bar from a to b in a plane x = const, sticking out by depth (+x)."""
-        a, b = Vector(a), Vector(b)
-        d = (b - a).normalized()
-        n = Vector((0, -d.z, d.y)) * half_width          # across the bar, in the plane
-        x_out = Vector((depth, 0, 0))
-        q = [a - n, b - n, b + n, a + n]
-        q_out = [p + x_out for p in q]
-        # facing -x: the same faces, wound the other way
-        order = (lambda pts: pts) if depth > 0 else (lambda pts: pts[::-1])
-        self.face(order([tuple(p) for p in q_out]), mat)                # front
-        for i in range(4):                                               # sides
-            j = (i + 1) % 4
-            self.face(order([tuple(q[i]), tuple(q[j]), tuple(q_out[j]), tuple(q_out[i])]), mat)
-
     def finish(self):
         me = bpy.data.meshes.new(self.name)
         self.bm.to_mesh(me)
@@ -165,9 +204,14 @@ class Part:
         scene.collection.objects.link(ob)
         return ob
 
-# --- podium and stairs ---------------------------------------------------------
+# --- podium and stairs
+# (one course of blocks from the ground to the cornice, see below) ---------------------------------------------------------
 podium = Part("Podium")
 CT = 0.2   # podium cornice
+# The walls show one course of blocks from the ground to the cornice (8
+# courses per texture repeat), the joints at the ground and under the cornice
+podium.courses["stone"] = (8 * (Z_PODIUM - CT), 0.0)
+STONE_TILE = podium.courses["stone"][0]
 podium.box(X_BACK + 0.15, STAIR_X, -HALF_W + 0.15, HALF_W - 0.15, Z_FOOT, Z_PODIUM - CT, "stone")
 podium.box(X_BACK, STAIR_X + 0.1, -HALF_W, HALF_W, Z_PODIUM - CT, Z_PODIUM, "plain",
            top="stone")   # cornice; its top is the porch floor
@@ -195,11 +239,11 @@ COURSE_V = 1 / 8                 # one course in the stone texture's v
 def step_uv(nose, top, course):
     v0 = course * COURSE_V + 0.02 * COURSE_V       # just past the joint
     def tread(p):
-        return (p[1] / TILE["stone"], v0 + (nose - p[0]) / depth * 0.98 * COURSE_V)
+        return (p[1] / STONE_TILE, v0 + (nose - p[0]) / depth * 0.98 * COURSE_V)
     def riser(p):
         # (v from the nose the same way as on the tread: down the riser it
         # stays inside the course, clear of the next joint)
-        return (p[1] / TILE["stone"], v0 + (top - p[2]) / TILE["stone"])
+        return (p[1] / STONE_TILE, v0 + (top - p[2]) / STONE_TILE)
     return tread, riser
 
 for k in range(STEPS):
@@ -218,6 +262,8 @@ podium.finish()
 
 # --- cella (closed hall) with its doorway --------------------------------------
 cella = Part("Cella")
+# 8 whole courses from the porch floor to the top of the wall
+cella.courses["stone"] = (Z_COL_TOP - Z_PODIUM, Z_PODIUM)
 # (its top is under the entablature: left out, it would fight with the
 # entablature's underside)
 cella.box(CELLA_BACK, CELLA_FRONT, -COL_Y[-1], COL_Y[-1], Z_PODIUM, Z_COL_TOP, "stone",
@@ -287,13 +333,14 @@ for x, out in ((ex1 - 0.25, 1), (ex0 + 0.25, -1)):
         pts = [(x, -half(za), za), (x, half(za), za)]
         pts += [(x, 0, zb)] if i == rows - 1 else [(x, half(zb), zb), (x, -half(zb), zb)]
         ent.face(pts if out > 0 else pts[::-1], "plain")
-    # mouldings along the two slopes and the base, in two steps
-    for depth, hw in ((0.17, 0.16), (0.24, 0.07)):
-        for s_ in (-1, 1):
-            a = (x, s_ * ey, Z_ENT_TOP + 0.1)
-            b = (x, 0, zr - 0.05)
-            ent.bar(a, b, hw, depth * out, "plain")
-        ent.bar((x, -ey, Z_ENT_TOP + 0.08), (x, ey, Z_ENT_TOP + 0.08), hw, depth * out, "plain")
+    # moulding around the triangle, in two steps, mitred at the corners:
+    # the centre lines of the base and of the slopes (the slopes from
+    # (+-ey, Z_ENT_TOP + 0.1) up to (0, zr - 0.05)) meet at its corners
+    zb, z_slope, zc = Z_ENT_TOP + 0.08, Z_ENT_TOP + 0.1, zr - 0.05
+    y_corner = ey * (zc - zb) / (zc - z_slope)
+    corners = [(-y_corner, zb), (y_corner, zb), (0, zc)]
+    for depth, hw, y_end in ((0.17, 0.16, ey), (0.24, 0.07, ey - 0.05)):
+        ent.mitred_frame(x, out, corners, hw, depth, y_end, "plain")
 ent.finish()
 
 roof = Part("Roof")
