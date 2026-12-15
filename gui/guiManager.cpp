@@ -183,6 +183,15 @@ GuiManager::GuiManager(
     }
 }
 
+[[nodiscard]] bool GuiManager::OnKeyEvent(const KeyEvent& event)
+{
+    if (mFadeState != FadeState::Idle)
+    {
+        return true;
+    }
+    return Widget::OnKeyEvent(event);
+}
+
 ScreenStack& GuiManager::GetScreenStack()
 {
     return mScreenStack;

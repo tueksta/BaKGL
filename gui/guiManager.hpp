@@ -65,7 +65,10 @@ public:
         Graphics::SpriteManager& spriteManager,
         BAK::GameState& gameState);
         
+    // Ignored during a fade: the screen it leads to is not there yet (a
+    // key pressed twice would queue a second fade to the same screen)
     [[nodiscard]] bool OnMouseEvent(const MouseEvent& event) override;
+    [[nodiscard]] bool OnKeyEvent(const KeyEvent& event) override;
 
     ScreenStack& GetScreenStack() override;
     void LoadGame(std::string save, std::optional<BAK::Chapter> chapter) override;
