@@ -305,10 +305,47 @@ void MovementManager::SetFollowRoadButtonVisible(bool visible)
     }
 }
 
+namespace {
+
+constexpr double sHopSeconds = 0.5;
+// Highest point of a hop, as a part of the eye height
+constexpr float sHopHeight = 0.5f;
+
+}
+
 void MovementManager::UpdateTerrainHeight()
 {
+    // A parabola: up and back down in sHopSeconds
+    auto hop = 0.0f;
+    if (mHopTime)
+    {
+        const auto t = static_cast<float>(*mHopTime / sHopSeconds);
+        hop = 4.0f * t * (1.0f - t) * sHopHeight * mDefaultHeight;
+    }
     mCamera.SetHeight(
-        ComputeTerrainHeight(mCamera.GetGameLocation().mPosition));
+        ComputeTerrainHeight(mCamera.GetGameLocation().mPosition) + hop);
+}
+
+void MovementManager::Hop()
+{
+    if (!mHopTime)
+    {
+        mHopTime = 0.0;
+    }
+}
+
+void MovementManager::UpdateHop(double elapsedSeconds)
+{
+    if (!mHopTime)
+    {
+        return;
+    }
+    *mHopTime += elapsedSeconds;
+    if (*mHopTime >= sHopSeconds)
+    {
+        mHopTime.reset();
+    }
+    UpdateTerrainHeight();
 }
 
 void MovementManager::RefreshAfterZoneLoad()

@@ -660,6 +660,11 @@ int main(int argc, char** argv)
     {
         inputHandler.BindPressed(key, [&]{ mouselook.Release(); });
     }
+    // Space: hop (held: hop again on landing)
+    inputHandler.Bind(GLFW_KEY_SPACE, [&]{
+        if (InMainWorldView() && InputAllowed())
+            gameRunner.GetMovementManager().Hop();
+    });
     // F: act on what is under the crosshair, like a left click
     inputHandler.BindPressed(GLFW_KEY_F, [&]{
         if (mouselook.IsCaptured() && InputAllowed())
@@ -917,6 +922,7 @@ int main(int argc, char** argv)
         if (guiManager.InMainView())
         {
             gameRunner.GetMovementManager().Update();
+            gameRunner.GetMovementManager().UpdateHop(deltaTime);
         }
 
         // The 3D world is only drawn while it can change on screen: in the

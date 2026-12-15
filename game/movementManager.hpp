@@ -78,6 +78,9 @@ public:
 
     void RefreshAfterZoneLoad();
     void UpdateTerrainHeight();
+    // A little hop (Space), just for fun: the view rises and falls back
+    void Hop();
+    void UpdateHop(double elapsedSeconds);
 
     void SetClipEnabled(bool clip) { mClipEnabled = clip; }
     bool GetClipEnabled() const { return mClipEnabled; }
@@ -101,6 +104,8 @@ private:
     Systems* mSystems{nullptr};
     const DoorLocationMap* mDoorLocations{nullptr};
     float mDefaultHeight{BAK::gBakCameraHeight};
+    // Seconds into the current hop; none while not hopping
+    std::optional<double> mHopTime{};
     bool mClipEnabled{false};
     bool mWallSlide{true};
 
