@@ -134,6 +134,8 @@ MainMenuScreen::MainMenuScreen(
     mCurrentChapter{std::nullopt},
     mLogger{Logging::LogState::GetLogger("Gui::MainMenuScreen")}
 {
+    // The layout's button was sized for the original "Cancel"
+    mContinue.GrowToFitLabel();
 }
 
 void MainMenuScreen::EnterMainMenu(bool gameRunning, std::optional<BAK::Chapter> currentChapter)

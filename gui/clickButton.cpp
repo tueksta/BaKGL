@@ -8,6 +8,7 @@
 
 #include "graphics/glm.hpp"
 
+#include <cmath>
 #include <functional>
 
 namespace Gui {
@@ -127,6 +128,23 @@ void ClickButton::SetText(std::string_view label, bool centerVertical)
         : textPos.y;
 
     mText.SetPosition(glm::vec2{xPos, yPos});
+}
+
+void ClickButton::GrowToFitLabel()
+{
+    // The label's width on one line, measured in a box wide enough for it
+    constexpr auto textPos = glm::vec2{3, 2};
+    const auto pos = GetPositionInfo().mPosition;
+    const auto dims = GetPositionInfo().mDimensions;
+    auto probe = TextBox{glm::vec2{0}, glm::vec2{1000, dims.y}};
+    const auto labelWidth = probe.SetText(mFont, mLabel).first.x;
+    const auto neededWidth = std::ceil(labelWidth + 2 * textPos.x);
+    if (neededWidth <= dims.x)
+    {
+        return;
+    }
+    SetPosition(pos - glm::vec2{std::ceil((neededWidth - dims.x) / 2), 0});
+    SetDimensions(glm::vec2{neededWidth, dims.y});
 }
 
 void ClickButton::SetDimensions(glm::vec2 dims)

@@ -43,6 +43,8 @@ public:
         std::function<void()>&& onRightMousePress = []{});
     
     void SetText(std::string_view label, bool centerVertical = false);
+    // Widens the button, around its centre, if its label does not fit
+    void GrowToFitLabel();
     void SetDimensions(glm::vec2 dims) override;
     bool OnMouseEvent(const MouseEvent& event) override;
     bool LeftMousePressed(glm::vec2 click);
