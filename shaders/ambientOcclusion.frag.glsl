@@ -12,7 +12,7 @@ out vec4 color;
 uniform sampler2D sceneDepth;
 uniform mat4 projection;
 uniform mat4 inverseProjection;
-uniform float radius;       // world units
+uniform float radius;       // world units, far away (see SampleRadius)
 uniform float maxDistance;  // no occlusion further away than this
 
 const int sSamples = 12;
@@ -22,6 +22,16 @@ vec3 ViewPosition(vec2 at)
     float depth = texture(sceneDepth, at).r;
     vec4 p = inverseProjection * vec4(vec3(at, depth) * 2.0 - 1.0, 1.0);
     return p.xyz / p.w;
+}
+
+// Close by the search radius is smaller: corners, mouldings and where
+// things stand on the ground. A large radius there reached into parts that
+// are on screen or not depending on the view (a building's darkening
+// changed while looking up and down). Further away the full radius, for
+// the landscape.
+float SampleRadius(float viewDistance)
+{
+    return radius * mix(0.25, 1.0, smoothstep(20.0, 120.0, viewDistance));
 }
 
 float Hash(vec2 p)
@@ -66,7 +76,9 @@ void main()
     vec3 bitangent = cross(normal, tangent);
     mat3 tbn = mat3(tangent, bitangent, normal);
 
+    float sampleRadius = SampleRadius(viewDistance);
     float occlusion = 0.0;
+    int counted = 0;
     for (int i = 0; i < sSamples; ++i)
     {
         // Points spread over the half sphere, more of them close by
@@ -77,21 +89,24 @@ void main()
         vec3 dir = vec3(r * cos(phi), r * sin(phi), z);
         float scale = fi / float(sSamples);
         scale = mix(0.15, 1.0, scale * scale);
-        vec3 samplePoint = position + tbn * dir * radius * scale;
+        vec3 samplePoint = position + tbn * dir * sampleRadius * scale;
 
         vec4 clip = projection * vec4(samplePoint, 1.0);
         vec2 at = clip.xy / clip.w * 0.5 + 0.5;
+        // Off screen: nothing known there, so it does not count either way
+        // (counting it as open made the screen edges lighter)
         if (at.x < 0.0 || at.x > 1.0 || at.y < 0.0 || at.y > 1.0) continue;
+        ++counted;
         // The scene point seen there occludes if it rises above this
         // surface (towards its normal) and is close by. Points on the same
         // flat surface never occlude, however coarse the depth far away.
         vec3 toOccluder = ViewPosition(at) - position;
         float dist = length(toOccluder);
         float rise = dot(toOccluder, normal) / max(dist, 1e-4);
-        float near = 1.0 - smoothstep(radius, radius * 2.0, dist);
+        float near = 1.0 - smoothstep(sampleRadius, sampleRadius * 2.0, dist);
         occlusion += smoothstep(0.15, 0.6, rise) * near;
     }
-    float ao = 1.0 - occlusion / float(sSamples);
+    float ao = counted > 0 ? 1.0 - occlusion / float(counted) : 1.0;
     // Surfaces seen almost edge on: their depth is too coarse to judge
     ao = mix(1.0, ao, smoothstep(0.015, 0.05, normal.z));
     // Fade out with distance
