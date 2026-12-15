@@ -602,8 +602,16 @@ int main(int argc, char** argv)
             auto strafe = true;
             gameRunner.GetMovementManager().MoveBackward(strafe);
         }});
-    inputHandler.Bind(GLFW_KEY_LEFT, [&]{ if (InputAllowed()){gameRunner.GetMovementManager().MoveLeft();}});
-    inputHandler.Bind(GLFW_KEY_RIGHT,[&]{ if (InputAllowed()){gameRunner.GetMovementManager().MoveRight();}});
+    // Sideways steps: running with Shift like forward and back
+    const auto StepSideways = [&](bool right)
+    {
+        auto& movement = gameRunner.GetMovementManager();
+        movement.SetSpeedScale(ShiftHeld() ? 3.0f : 1.0f);
+        if (right) movement.MoveRight();
+        else movement.MoveLeft();
+    };
+    inputHandler.Bind(GLFW_KEY_LEFT, [&]{ if (InputAllowed()) StepSideways(false); });
+    inputHandler.Bind(GLFW_KEY_RIGHT,[&]{ if (InputAllowed()) StepSideways(true); });
 
     inputHandler.Bind(GLFW_KEY_W, [&]{
         if (InputAllowed())
@@ -613,7 +621,7 @@ int main(int argc, char** argv)
             auto strafe = mouselook.IsEnabled();
             gameRunner.GetMovementManager().MoveForward(strafe);
         }});
-    inputHandler.Bind(GLFW_KEY_A, [&]{ if (InputAllowed()){gameRunner.GetMovementManager().MoveLeft();}});
+    inputHandler.Bind(GLFW_KEY_A, [&]{ if (InputAllowed()) StepSideways(false); });
     inputHandler.Bind(GLFW_KEY_D, [&]{
         // Not when pressed with Cmd/Ctrl: Cmd+D toggles the debug windows.
         // The modifiers reported with the last key press, not glfwGetKey:
@@ -621,7 +629,7 @@ int main(int argc, char** argv)
         // took it) would otherwise block D for good.
         const auto modifierHeld = inputHandler.GetPressedModifiers()
             & (GLFW_MOD_SUPER | GLFW_MOD_CONTROL);
-        if (InputAllowed() && !modifierHeld){gameRunner.GetMovementManager().MoveRight();}});
+        if (InputAllowed() && !modifierHeld) StepSideways(true); });
     inputHandler.Bind(GLFW_KEY_S, [&]{
         if (InputAllowed())
         {

@@ -176,32 +176,34 @@ float Camera::GetScaledMoveSpeed() const
 
 void Camera::MoveForward()
 {
-    mPendingDelta += GetDirection() * (mMoveSpeed * mMoveFactor * mSpeedScale * mDeltaTime);
+    mPendingDelta += GetDirection() * (GetScaledMoveSpeed() * mDeltaTime);
 }
 
 void Camera::MoveBackward()
 {
-    mPendingDelta -= GetDirection() * (mMoveSpeed * mMoveFactor * mSpeedScale * mDeltaTime);
+    mPendingDelta -= GetDirection() * (GetScaledMoveSpeed() * mDeltaTime);
 }
 
 void Camera::StrafeForward()
 {
-    mPendingDelta += GetForward() * (mMoveSpeed * mMoveFactor * mSpeedScale * mDeltaTime);
+    mPendingDelta += GetForward() * (GetScaledMoveSpeed() * mDeltaTime);
 }
 
 void Camera::StrafeBackward()
 {
-    mPendingDelta -= GetForward() * (mMoveSpeed * mMoveFactor * mSpeedScale * mDeltaTime);
+    mPendingDelta -= GetForward() * (GetScaledMoveSpeed() * mDeltaTime);
 }
 
+// Sideways at the same speed as forward (running, crouching, underground);
+// they ignored the speed scale before
 void Camera::StrafeRight()
 {
-    mPendingDelta += GetRight() * (mMoveSpeed * mMoveFactor * mDeltaTime);
+    mPendingDelta += GetRight() * (GetScaledMoveSpeed() * mDeltaTime);
 }
 
 void Camera::StrafeLeft()
 {
-    mPendingDelta -= GetRight() * (mMoveSpeed * mMoveFactor * mDeltaTime);
+    mPendingDelta -= GetRight() * (GetScaledMoveSpeed() * mDeltaTime);
 }
 
 void Camera::StrafeUp()
