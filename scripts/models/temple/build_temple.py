@@ -88,8 +88,9 @@ class Part:
             return (u / t, (p[2] - z0) / h)
         return (u / t, p[2] / t)
 
-    def box(self, x0, x1, y0, y1, z0, z1, mat, top=None, skip_bottom=True):
+    def box(self, x0, x1, y0, y1, z0, z1, mat, top=None, skip_bottom=True, bottom=None):
         top = top or mat
+        bottom = bottom or mat
         c = [(x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0),
              (x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)]
         sides = [(0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)]
@@ -97,7 +98,7 @@ class Part:
             self.face([c[i] for i in s], mat)
         self.face([c[4], c[5], c[6], c[7]], top)
         if not skip_bottom:
-            self.face([c[3], c[2], c[1], c[0]], mat)
+            self.face([c[3], c[2], c[1], c[0]], bottom)
 
     def frustum(self, cx, cy, z0, z1, r0, r1, mat, sides=24, cap=True):
         ring = lambda z, r: [(cx + r * math.cos(2 * math.pi * i / sides),
@@ -211,10 +212,10 @@ def column(x, y):
     # neck rings below the capital; the upper one gilded
     for z0, z1, ra, rb, mat in ((0.00, 0.06, R1, R1 + 0.05, "marble"),
                                 (0.06, 0.12, R1 + 0.05, R1, "marble"),
-                                (0.16, 0.22, R1, R1 + 0.04, "gold"),
-                                (0.22, 0.26, R1 + 0.04, R1, "gold")):
+                                (0.15, 0.24, R1, R1 + 0.07, "gold"),
+                                (0.24, 0.31, R1 + 0.07, R1, "gold")):
         cols.frustum(x, y, top + z0, top + z1, ra, rb, mat, cap=False)
-    cols.frustum(x, y, top + 0.26, Z_COL_TOP - 0.2, R1, 0.55, "marble", cap=False)  # capital
+    cols.frustum(x, y, top + 0.31, Z_COL_TOP - 0.2, R1, 0.55, "marble", cap=False)  # capital
     cols.bevel_box(x - 0.62, x + 0.62, y - 0.62, y + 0.62, Z_COL_TOP - 0.2, Z_COL_TOP, "marble", 0.04)  # abacus
 for x in COL_X:
     for y in (COL_Y[0], COL_Y[-1]):
@@ -230,7 +231,8 @@ ex0, ex1 = COL_X[-1] - 0.65, COL_X[0] + 0.65
 ey = COL_Y[-1] + 0.65
 ENT_CORNICE = 0.15
 ent.vbands["frieze"] = (Z_COL_TOP, Z_ENT_TOP - ENT_CORNICE - Z_COL_TOP)
-ent.box(ex0, ex1, -ey, ey, Z_COL_TOP, Z_ENT_TOP - ENT_CORNICE, "frieze", top="stone", skip_bottom=False)
+ent.box(ex0, ex1, -ey, ey, Z_COL_TOP, Z_ENT_TOP - ENT_CORNICE, "frieze", top="stone",
+        skip_bottom=False, bottom="stone")   # the porch ceiling in plain stone
 ent.box(ex0 - 0.15, ex1 + 0.15, -(ey + 0.25), ey + 0.25, Z_ENT_TOP - ENT_CORNICE, Z_ENT_TOP, "stone")
 # Pediments: the triangles at both ends, set back a little under the roof
 zr = Z_RIDGE - 0.17

@@ -101,10 +101,10 @@ frieze = np.array([214, 196, 160], float) * (f[..., None] + 0.04*grain2[..., Non
 save("frieze.jpg", frieze)
 # Weathered gold for the tops of the columns: 1.5 x 1.5 units
 g1 = fbm(N, beta=2.0, seed=11); g2 = fbm(N, beta=3.2, seed=12)
-grime = np.clip(g2 * 0.5 + 0.3, 0, 1)
-patina = np.clip(fbm(N, beta=2.6, seed=13) - 1.1, 0, 1)
+grime = np.clip(g2 * 0.35 + 0.15, 0, 1)
+patina = np.clip(fbm(N, beta=2.6, seed=13) - 1.6, 0, 1) * 0.6
 gold = np.array([186, 148, 70], float) * (1 + 0.10*g1[..., None])
-gold = gold * (1 - 0.45*grime[..., None])
+gold = gold * (1.08 - 0.30*grime[..., None])
 gold = gold * (1 - patina[..., None]) + np.array([110, 120, 90]) * patina[..., None]
 save("gold.jpg", gold)
 print("textures written")
