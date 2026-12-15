@@ -82,12 +82,12 @@ inline const World& Midkemia()
         .mCompanionRadius = 0.0f,
         .mCompanionColor = {0, 0, 0},
         .mBodies = {
-            // Large Moon: 1.3x our Moon, silvery white, main moonlight
-            Body{28.0, 0.35, glm::radians(55.0), 0.15, 1.0f, 0.0148f, {0.92f, 0.93f, 0.96f}, 0.0f},
-            // Middle Moon: 0.8x, pale gold
-            Body{19.0, 0.70, glm::radians(65.0), -0.25, 0.5f, 0.0091f, {0.95f, 0.85f, 0.62f}, 0.0f},
-            // Small Moon: 0.4x, pale blue
-            Body{11.0, 0.10, glm::radians(45.0), 0.35, 0.15f, 0.0045f, {0.70f, 0.80f, 1.00f}, 0.0f}},
+            // Large Moon: silvery white, main moonlight (1.7 degrees across)
+            Body{28.0, 0.35, glm::radians(55.0), 0.15, 1.0f, 0.0296f, {0.92f, 0.93f, 0.96f}, 0.0f},
+            // Middle Moon: pale gold
+            Body{19.0, 0.70, glm::radians(65.0), -0.25, 0.5f, 0.0182f, {0.95f, 0.85f, 0.62f}, 0.0f},
+            // Small Moon: pale blue
+            Body{11.0, 0.10, glm::radians(45.0), 0.35, 0.15f, 0.0090f, {0.70f, 0.80f, 1.00f}, 0.0f}},
         .mNightTint = {0.75f, 0.85f, 1.15f},
         .mDaylightTint = {1.0f, 1.0f, 1.0f},
         .mAmbientScale = 1.0f,

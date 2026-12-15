@@ -404,7 +404,18 @@ vec3 SkyColor(vec3 ray, vec3 sun, Air air)
     // The sun's disc, coloured by the air it shines through, and its corona
     float angleToSun = acos(clamp(air.cosAngle, -1.0, 1.0));
     float sunDisc = 1.0 - smoothstep(sunRadius * 0.85, sunRadius, angleToSun);
-    sky += sunDisc * sunLight * sunColor * 8.0 * air.day;
+    vec3 disc = sunLight * sunColor * 8.0;
+    if (physicalSky == 1)
+    {
+        // The sun is far brighter than the sky around it, also at sunset
+        // when the air dims and reddens it. Brighter than the simple model's,
+        // and fading towards a warm white, as the eye sees a bright light
+        // (a deep red would look darker than the orange glow around it).
+        disc = sunLight * sunColor;
+        float peak = max(max(disc.r, disc.g), disc.b);
+        disc = mix(disc, peak * vec3(1.0, 0.9, 0.7), 0.4) * 60.0;
+    }
+    sky += sunDisc * disc * air.day;
     float corona = exp(-max(angleToSun - sunRadius, 0.0) / (sunRadius * 1.5));
     sky += (1.0 - sunDisc) * corona * coronaColor * sunLight * 0.8 * air.day;
 
