@@ -501,7 +501,13 @@ int main(int argc, char** argv)
         centre += right * (std::floor(r / texelSize) * texelSize - r);
         centre += up * (std::floor(u / texelSize) * texelSize - u);
 
-        lightCamera.SetPosition((centre - 100.0f * lightDir) * BAK::gWorldScale);
+        // The shadow camera starts this far back along the light. Its depth
+        // range (1 to 1000) has to take in everything that can throw a shadow
+        // into the square: with the square ahead of the camera, trees behind
+        // the party lie far up the light ray (100 cut them off when the sun
+        // was behind the party).
+        constexpr auto sShadowBack = 450.0f;
+        lightCamera.SetPosition((centre - sShadowBack * lightDir) * BAK::gWorldScale);
     };
 
     auto InputAllowed = [&]{
