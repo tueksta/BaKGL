@@ -1,11 +1,16 @@
 #pragma once
 
-// World sprites replaced by 3D models. When a zone is loaded, every sprite
-// kind (tree0, tree1a, ...) looks for a model file; where there is one,
-// its sprites are not drawn as pictures but as copies of the model
-// (instanced): same place, scaled to the sprite's height, turned by a
-// random but fixed angle per place. Picking and collision still use the
-// sprites.
+// World objects replaced by 3D models (glTF .glb). When a zone is loaded,
+// every object kind looks for `<folder>/<name>.glb`; where there is one, its
+// objects are drawn as copies of that model (instanced). Picking and
+// collision still use the original objects.
+//
+// - Sprites (tree0, tree1a, ...): same place, scaled to the sprite's height,
+//   turned by a random but fixed angle per place.
+// - 3D models (temple, ...): same place and turn as the original. The file
+//   is in world units / 100 (1 = the party's eye height), with Blender's
+//   axes: x and y as in the game's model, z up, origin at the original
+//   model's origin (ground level).
 
 #include "graphics/model3d.hpp"
 
@@ -31,15 +36,19 @@ public:
     // height in world units) if `<folder>/<name>.glb` exists. Variants
     // ending in "a" (tree1a) use the model of the base kind (tree1).
     // Returns true if it is replaced.
-    bool TryReplace(const std::string& name, unsigned objectOffset, float spriteHeight);
+    bool TryReplaceSprite(const std::string& name, unsigned objectOffset, float spriteHeight);
+
+    // Replace 3D model kind `name` if `<folder>/<name>.glb` exists.
+    // `itemScale` is the scale the original's model matrix applies.
+    bool TryReplaceModel(const std::string& name, unsigned objectOffset, float itemScale);
 
     bool Replaces(const RenderData* renderData, unsigned objectOffset) const
     {
         return renderData == mRenderData && mTargets.contains(objectOffset);
     }
 
-    // A replaced sprite in view this pass (its model matrix)
-    void AddInstance(unsigned objectOffset, const glm::mat4& spriteModelMatrix);
+    // A replaced object in view this pass (the original's model matrix)
+    void AddInstance(unsigned objectOffset, const glm::mat4& objectModelMatrix);
 
     bool HasInstances() const
     {
@@ -68,8 +77,11 @@ private:
     struct Target
     {
         Model3D* mModel;
-        float mScale;           // model units to the sprite's height
-        glm::vec3 mBaseOffset;  // moves the model's base centre to 0
+        bool mSprite;
+        // Sprites: model units to the sprite's height. 3D models: undoes
+        // the original's scale, which is in its model matrix.
+        float mScale;
+        glm::vec3 mBaseOffset;  // sprites: moves the model's base centre to 0
     };
 
     const RenderData* mRenderData{nullptr};

@@ -28,7 +28,7 @@ Model3D* ModelOverrides::GetModel(const std::filesystem::path& file)
     return it->second.get();
 }
 
-bool ModelOverrides::TryReplace(const std::string& name, unsigned objectOffset, float spriteHeight)
+bool ModelOverrides::TryReplaceSprite(const std::string& name, unsigned objectOffset, float spriteHeight)
 {
     if (mTargets.contains(objectOffset)) return true;
     auto* model = GetModel(mFolder / (name + ".glb"));
@@ -41,6 +41,7 @@ bool ModelOverrides::TryReplace(const std::string& name, unsigned objectOffset, 
     const auto centre = (model->GetMin() + model->GetMax()) * 0.5f;
     mTargets.emplace(objectOffset, Target{
         model,
+        true,
         spriteHeight / size.y,
         glm::vec3{-centre.x, -model->GetMin().y, -centre.z}});
     mInstances.try_emplace(model);
@@ -49,14 +50,31 @@ bool ModelOverrides::TryReplace(const std::string& name, unsigned objectOffset, 
     return true;
 }
 
-void ModelOverrides::AddInstance(unsigned objectOffset, const glm::mat4& spriteModelMatrix)
+bool ModelOverrides::TryReplaceModel(const std::string& name, unsigned objectOffset, float itemScale)
+{
+    if (mTargets.contains(objectOffset)) return true;
+    auto* model = GetModel(mFolder / (name + ".glb"));
+    if (model == nullptr || itemScale <= 0.0f) return false;
+    mTargets.emplace(objectOffset, Target{model, false, 1.0f / itemScale, glm::vec3{0}});
+    mInstances.try_emplace(model);
+    Logging::LogDebug("ModelOverrides") << "Model " << name << " replaced\n";
+    return true;
+}
+
+void ModelOverrides::AddInstance(unsigned objectOffset, const glm::mat4& objectModelMatrix)
 {
     const auto it = mTargets.find(objectOffset);
     if (it == mTargets.end()) return;
     const auto& target = it->second;
-    const auto position = glm::vec3{spriteModelMatrix[3]};
+    if (!target.mSprite)
+    {
+        mInstances[target.mModel].push_back(
+            glm::scale(objectModelMatrix, glm::vec3{target.mScale}));
+        return;
+    }
+    const auto position = glm::vec3{objectModelMatrix[3]};
     // The sprite's own scale (its y axis), times the model's
-    const auto scale = glm::length(glm::vec3{spriteModelMatrix[1]}) * target.mScale;
+    const auto scale = glm::length(glm::vec3{objectModelMatrix[1]}) * target.mScale;
     // A fixed, random looking turn per place, so copies do not look alike
     const auto hash = std::sin(position.x * 12.9898f + position.z * 78.233f) * 43758.5453f;
     const auto angle = (hash - std::floor(hash)) * 6.2831853f;

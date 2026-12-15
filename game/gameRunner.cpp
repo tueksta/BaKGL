@@ -324,7 +324,7 @@ void GameRunner::DoTransition(
 void GameRunner::LoadSystems()
 {
     mSystems = std::make_unique<Systems>();
-    // Sprites that have a 3D model in the overrides are drawn as models
+    // Objects that have a 3D model in the overrides are drawn as models
     mModelOverrides.BeginZone(
         mZoneRenderData.get(),
         Paths::Get().GetModDirectoryPath() / "models");
@@ -447,13 +447,17 @@ void GameRunner::LoadSystems()
                 {
                     mSystems->AddSprite(renderable);
                     // (sprite vertices: the first is a top corner)
-                    mModelOverrides.TryReplace(
+                    mModelOverrides.TryReplaceSprite(
                         objectName,
                         objectOffset.first,
                         static_cast<float>(zoneItem.GetVertices()[0].y) / BAK::gWorldScale);
                 }
                 else
+                {
                     mSystems->AddRenderable(renderable);
+                    mModelOverrides.TryReplaceModel(
+                        objectName, objectOffset.first, zoneItem.GetScale());
+                }
 
                 if (BAK::IsUndergroundEntity(entityType))
                 {

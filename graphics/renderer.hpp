@@ -580,9 +580,10 @@ public:
         });
 
         if (cullFaces) glDisable(GL_CULL_FACE);
+        // Replaced objects of this pass (sprites: with alpha to coverage)
+        DrawModelInstances(light, lightCamera, camera);
         if (isSprite)
         {
-            DrawModelInstances(light, lightCamera, camera);
             glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
             glDisable(GL_SAMPLE_ALPHA_TO_ONE);
         }
@@ -632,7 +633,8 @@ private:
         shader.SetUniform(uniforms.mV, camera.GetViewMatrix());
     }
 
-    // The 3D models collected in this scene pass (alpha to coverage is on)
+    // The 3D models collected in this scene pass (alpha to coverage is on
+    // in the sprite pass)
     template <typename Camera>
     void DrawModelInstances(const Light& light, const Camera& lightCamera, const Camera& camera)
     {
