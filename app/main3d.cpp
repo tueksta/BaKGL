@@ -53,10 +53,12 @@ extern "C" {
 #include <functional>
 #include <memory>
 #include <numbers>
+#include <optional>
 #include <iomanip>
 #include <limits>
 #include <span>
 #include <sstream>
+#include <utility>
 
 #undef main
 struct Options
@@ -664,15 +666,52 @@ int main(int argc, char** argv)
     Graphics::InputHandler::BindKeyboardToWindow(window.get(), inputHandler);
     Graphics::InputHandler::BindMouseToWindow(window.get(), inputHandler);
 
+    // Clicks on the world act on release, and only if the button is let go
+    // over the same thing it was pressed on (like a GUI button). The pick is
+    // made at the crosshair while mouselook has the mouse.
+    struct WorldPress
+    {
+        unsigned mEntity;
+        bool mAtCrosshair;
+    };
+    std::optional<WorldPress> leftPress{};
+    std::optional<WorldPress> rightPress{};
+    const auto PickWorld = [&](glm::vec2 clickPos, bool atCrosshair)
+    {
+        return renderer.GetClickedEntity(atCrosshair ? viewCentreWindow : clickPos);
+    };
+    const auto PressWorld = [&](glm::vec2 clickPos) -> std::optional<WorldPress>
+    {
+        if (!InputAllowed())
+            return std::nullopt;
+        const bool atCrosshair = mouselook.IsCaptured();
+        return WorldPress{PickWorld(clickPos, atCrosshair), atCrosshair};
+    };
+    const auto ReleaseWorld = [&](
+        std::optional<WorldPress>& press, glm::vec2 clickPos, bool isRightClick)
+    {
+        const auto pressed = std::exchange(press, std::nullopt);
+        if (!pressed || !InputAllowed()
+            || PickWorld(clickPos, pressed->mAtCrosshair) != pressed->mEntity)
+        {
+            return;
+        }
+        if (gameRunner.IsGridVisible())
+            gameRunner.HandleGridCellClick(pressed->mEntity, isRightClick);
+        else if (isRightClick)
+            gameRunner.HandleRightClick(pressed->mEntity);
+        else
+            gameRunner.CheckClickable(pressed->mEntity);
+    };
+
     inputHandler.BindMouse(
         GLFW_MOUSE_BUTTON_LEFT,
         [&](auto clickPos)
         {
-            // Mouselook: clicks act on the crosshair
+            leftPress.reset();
             if (mouselook.IsCaptured())
             {
-                if (InputAllowed())
-                    gameRunner.CheckClickable(renderer.GetClickedEntity(viewCentreWindow));
+                leftPress = PressWorld(clickPos);
                 return;
             }
             bool guiHandled = root.OnMouseEvent(
@@ -684,60 +723,43 @@ int main(int argc, char** argv)
                 mouselook.Capture();
                 return;
             }
-            if (!guiHandled && InputAllowed())
-            {
-                const auto clickedId = renderer.GetClickedEntity(clickPos);
-                if (gameRunner.IsGridVisible())
-                {
-                    gameRunner.HandleGridCellClick(clickedId, false);
-                }
-                else
-                {
-                    gameRunner.CheckClickable(clickedId);
-                }
-            }
+            if (!guiHandled)
+                leftPress = PressWorld(clickPos);
         },
         [&](auto clickPos)
         {
-            if (mouselook.IsCaptured())
-                return;
-            root.OnMouseEvent(
-                Gui::LeftMouseRelease{guiScaleInv * clickPos});
+            if (!mouselook.IsCaptured())
+            {
+                root.OnMouseEvent(
+                    Gui::LeftMouseRelease{guiScaleInv * clickPos});
+            }
+            ReleaseWorld(leftPress, clickPos, false);
         }
     );
 
     inputHandler.BindMouse(
         GLFW_MOUSE_BUTTON_RIGHT,
-        [&](auto click)
+        [&](auto clickPos)
         {
-            // Mouselook: describe what is under the crosshair
+            rightPress.reset();
             if (mouselook.IsCaptured())
             {
-                if (InputAllowed())
-                    gameRunner.HandleRightClick(renderer.GetClickedEntity(viewCentreWindow));
+                rightPress = PressWorld(clickPos);
                 return;
             }
-            auto guiHandled = root.OnMouseEvent(
-                Gui::RightMousePress{guiScaleInv * click});
-            if (!guiHandled && InputAllowed())
-            {
-                const auto clickedId = renderer.GetClickedEntity(click);
-                if (gameRunner.IsGridVisible())
-                {
-                    gameRunner.HandleGridCellClick(clickedId, true);
-                }
-                else
-                {
-                    gameRunner.HandleRightClick(clickedId);
-                }
-            }
+            const auto guiHandled = root.OnMouseEvent(
+                Gui::RightMousePress{guiScaleInv * clickPos});
+            if (!guiHandled)
+                rightPress = PressWorld(clickPos);
         },
-        [&](auto click)
+        [&](auto clickPos)
         {
-            if (mouselook.IsCaptured())
-                return;
-            root.OnMouseEvent(
-                Gui::RightMouseRelease{guiScaleInv * click});
+            if (!mouselook.IsCaptured())
+            {
+                root.OnMouseEvent(
+                    Gui::RightMouseRelease{guiScaleInv * clickPos});
+            }
+            ReleaseWorld(rightPress, clickPos, true);
         }
     );
 
