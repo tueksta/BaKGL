@@ -9,7 +9,8 @@ Everything is generated: no outside images or models.
     blender -b -P build_temple.py -- /tmp/temple /tmp/temple/temple.blend /tmp/temple/temple.glb
     cp /tmp/temple/temple.glb <GraphicsOverrides>/models/
 
-Units: 1 = 100 world units = the party's eye height. Axes as in Blender:
-x along the building (entrance at +x), y across, z up, ground at z = 0.
-The original is 240 x 80 with its top at 74.6 and its foundation down to
--20.48; this model keeps those bounds. About 5,000 triangles.
+Units: 1 = 100 world units = the party's eye height. Axes as in the game's
+model: z up, ground at z = 0. The visible original is 13.5 wide (x -6.75 to
+6.75), runs from y -13 (entrance) to 10.75 and has its ridge at 10.5; its
+model also has a few points far outside the building, so its bounding box
+is much larger. About 2,300 triangles.
