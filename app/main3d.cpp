@@ -610,12 +610,12 @@ int main(int argc, char** argv)
         }});
     inputHandler.Bind(GLFW_KEY_A, [&]{ if (InputAllowed()){gameRunner.GetMovementManager().MoveLeft();}});
     inputHandler.Bind(GLFW_KEY_D, [&]{
-        // Not while Cmd/Ctrl is held: Cmd+D toggles the debug windows
-        const auto modifierHeld =
-            glfwGetKey(window.get(), GLFW_KEY_LEFT_SUPER) == GLFW_PRESS
-            || glfwGetKey(window.get(), GLFW_KEY_RIGHT_SUPER) == GLFW_PRESS
-            || glfwGetKey(window.get(), GLFW_KEY_LEFT_CONTROL) == GLFW_PRESS
-            || glfwGetKey(window.get(), GLFW_KEY_RIGHT_CONTROL) == GLFW_PRESS;
+        // Not when pressed with Cmd/Ctrl: Cmd+D toggles the debug windows.
+        // The modifiers reported with the last key press, not glfwGetKey:
+        // a Cmd release that the game never saw (e.g. a screenshot shortcut
+        // took it) would otherwise block D for good.
+        const auto modifierHeld = inputHandler.GetPressedModifiers()
+            & (GLFW_MOD_SUPER | GLFW_MOD_CONTROL);
         if (InputAllowed() && !modifierHeld){gameRunner.GetMovementManager().MoveRight();}});
     inputHandler.Bind(GLFW_KEY_S, [&]{
         if (InputAllowed())
