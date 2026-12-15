@@ -23,24 +23,24 @@ def save(name, rgb):
 
 yy, xx = np.mgrid[0:N, 0:N]
 
-# Sandstone ashlar: 16 x 16 units, courses 2 units high, blocks 3 to 6 long
+# Sandstone ashlar: 8 courses of 4 blocks, each course shifted by half a
+# block (running bond). All joints are evenly spaced and the pattern wraps
+# in both directions, so the tiles meet without a seam or a sliver block.
 grain = fbm(N, beta=1.6, seed=1)
 blotch = fbm(N, beta=3.2, seed=2)
-course_h = N // 8
+COURSES, BLOCKS, JOINT = 8, 4, 3
+course_h, block_w = N // COURSES, N // BLOCKS
 mortar = np.zeros((N, N)); tint = np.zeros((N, N))
-for c in range(8):
+for c in range(COURSES):
     y0 = c * course_h
-    x = int(rng.integers(0, N))
-    edges = []
-    while len(edges) == 0 or (edges[-1] - edges[0]) < N:
-        edges.append(x); x += int(rng.integers(192, 384))
-    rows = slice(y0, y0 + course_h)
-    mortar[y0:y0+3, :] = 1
-    for i in range(len(edges) - 1):
-        a, b = edges[i] % N, edges[i+1] % N
-        cols = np.arange(edges[i], edges[i+1]) % N
-        tint[rows, cols[:, None].T] = rng.normal(0, 0.06)
-        mortar[rows, np.arange(edges[i], edges[i]+3) % N] = 1
+    shift = (c % 2) * block_w // 2
+    # Joints centred on the block edges (wrapping around the texture's edge)
+    mortar[np.arange(y0 - JOINT // 2, y0 - JOINT // 2 + JOINT) % N, :] = 1
+    for i in range(BLOCKS):
+        x0 = shift + i * block_w
+        cols = np.arange(x0, x0 + block_w) % N
+        tint[y0:y0 + course_h, cols] = rng.normal(0, 0.06)
+        mortar[y0:y0 + course_h, np.arange(x0 - JOINT // 2, x0 - JOINT // 2 + JOINT) % N] = 1
 base = np.array([214, 196, 160], float)
 stone = base * (1 + 0.04*grain[..., None] + 0.05*blotch[..., None] + 0.6*tint[..., None])
 stone = stone * (1 - 0.22*mortar[..., None])
