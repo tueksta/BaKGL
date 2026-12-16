@@ -82,6 +82,18 @@ public:
         return joined;
     }
 
+    // Whether land other than a bridge stands out of water at this height
+    bool RaisedAt(glm::vec2 p, float waterHeight) const
+    {
+        const auto it = mCells.find(Key(CellOf(p.x), CellOf(p.y)));
+        if (it == mCells.end()) return false;
+        return std::any_of(it->second.begin(), it->second.end(), [&](unsigned i){
+            const auto& land = mLand[i];
+            return land.mLabel != "bridge"
+                && land.mTop > waterHeight + WaterSurvey::sRaised
+                && Covers(land.mTriangle, p); });
+    }
+
 private:
     const std::vector<WaterSurvey::Land>& mLand;
     std::unordered_map<long long, std::vector<unsigned>> mCells{};
@@ -95,9 +107,12 @@ void WaterSurvey::AddWater(const std::string& model, const std::array<glm::vec3,
     mWater.emplace_back(Water{model, triangle});
 }
 
-void WaterSurvey::AddLand(const std::string& label, const Triangle& triangle)
+void WaterSurvey::AddLand(const std::string& label, const std::array<glm::vec3, 3>& triangle)
 {
-    mLand.emplace_back(Land{label, triangle});
+    mLand.emplace_back(Land{
+        label,
+        Flat(triangle),
+        std::max({triangle[0].z, triangle[1].z, triangle[2].z})});
 }
 
 std::vector<WaterSurvey::Report> WaterSurvey::Run() const
@@ -185,7 +200,7 @@ WaterSurvey::Field WaterSurvey::BuildField(float cellSize) const
     {
         if (!IsFlat(w)) continue;
         const auto t = Flat(w.mTriangle);
-        water.Add(t);
+        water.Add(t, w.mTriangle[0].z);
         for (const auto& p : t) { lo = glm::min(lo, p); hi = glm::max(hi, p); }
     }
     Field field{};
@@ -209,14 +224,20 @@ WaterSurvey::Field WaterSurvey::BuildField(float cellSize) const
     std::vector<std::uint8_t> kinds(static_cast<std::size_t>(width) * height, Unknown);
     const LandIndex land{mLand};
     const auto Index = [&](int x, int y){ return static_cast<std::size_t>(y) * width + x; };
+    const auto Centre = [&](int x, int y){
+        return field.mOrigin + (glm::vec2{x, y} + 0.5f) * cellSize; };
+    // Water, unless an island stands in it there
+    const auto IsWet = [&](glm::vec2 p){
+        const auto height = water.HeightAt(p);
+        return height && !land.RaisedAt(p, *height); };
     const auto KindAt = [&](int x, int y) -> Kind
     {
         if (x < 0 || y < 0 || x >= width || y >= height) return Nothing;
         auto& kind = kinds[Index(x, y)];
         if (kind == Unknown)
         {
-            const auto centre = field.mOrigin + (glm::vec2{x, y} + 0.5f) * cellSize;
-            if (water.Touches(centre, 0.0f)) kind = Wet;
+            const auto centre = Centre(x, y);
+            if (IsWet(centre)) kind = Wet;
             else
             {
                 const auto label = land.LabelAt(centre);
@@ -240,8 +261,7 @@ WaterSurvey::Field WaterSurvey::BuildField(float cellSize) const
         {
             for (int x = 0; x < width; x++)
             {
-                const auto centre = field.mOrigin + (glm::vec2{x, y} + 0.5f) * cellSize;
-                if (!water.Touches(centre, 0.0f)) continue;
+                if (!IsWet(Centre(x, y))) continue;
                 kinds[Index(x, y)] = Wet;
                 stack.emplace_back(x, y);
                 seen[Index(x, y)] = true;

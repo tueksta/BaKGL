@@ -954,7 +954,7 @@ void GameRunner::AddWater(
             : (terrain >= firstTerrain && terrain <= lastTerrain)
                 ? std::string{BAK::ToString(static_cast<BAK::Terrain>(terrain - firstTerrain))}
                 : std::string{"model"};
-        mWaterSurvey.AddLand(label, flat);
+        mWaterSurvey.AddLand(label, points);
     }
 }
 

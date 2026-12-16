@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cmath>
+#include <optional>
 #include <unordered_map>
 #include <vector>
 
@@ -22,16 +23,19 @@ public:
     void Clear()
     {
         mTriangles.clear();
+        mHeights.clear();
         mCells.clear();
     }
 
-    void Add(const Triangle& t)
+    // (height: of the water surface, game units)
+    void Add(const Triangle& t, float height = 0.0f)
     {
         // Flat on the map (a face seen edge on from above): nothing to stand on
         const auto area = Cross(t[1] - t[0], t[2] - t[0]);
         if (std::abs(area) < 1.0f) return;
         const auto index = static_cast<unsigned>(mTriangles.size());
         mTriangles.emplace_back(t);
+        mHeights.emplace_back(height);
         const auto lo = glm::min(glm::min(t[0], t[1]), t[2]);
         const auto hi = glm::max(glm::max(t[0], t[1]), t[2]);
         for (auto cx = CellOf(lo.x); cx <= CellOf(hi.x); cx++)
@@ -40,6 +44,16 @@ public:
     }
 
     bool Empty() const { return mTriangles.empty(); }
+
+    // The height of the water at a point, if there is water
+    std::optional<float> HeightAt(glm::vec2 point) const
+    {
+        const auto it = mCells.find(Key(CellOf(point.x), CellOf(point.y)));
+        if (it == mCells.end()) return std::nullopt;
+        for (const auto index : it->second)
+            if (DistanceTo(mTriangles[index], point) == 0.0f) return mHeights[index];
+        return std::nullopt;
+    }
 
     // Whether a circle (centre, radius) touches water
     bool Touches(glm::vec2 centre, float radius) const
@@ -92,6 +106,7 @@ private:
     }
 
     std::vector<Triangle> mTriangles;
+    std::vector<float> mHeights;
     std::unordered_map<long long, std::vector<unsigned>> mCells;
 };
 

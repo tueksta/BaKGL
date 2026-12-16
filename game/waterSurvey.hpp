@@ -44,7 +44,8 @@ public:
     // Per spot of water, in a grid over the zone's water (RGBA8 texels,
     // row by row from mOrigin, x east then y north):
     //  R  depth: distance to the nearest real shore, 0 to sDepthScale.
-    //     Bridges and the edge of the world are no shore.
+    //     Bridges and the edge of the world are no shore; land standing
+    //     in the water (islands, rocks) is.
     //  G  sea: 1 on the open sea, fading to 0 up the rivers. Water is sea
     //     near where it runs into the edge of the world, measured along
     //     the water.
@@ -65,6 +66,8 @@ public:
     };
 
     static constexpr float sDepthScale = 6400.0f;
+    // Land this far above the water in it is an island, not a sunken face
+    static constexpr float sRaised = 50.0f;
     // Along the water from the edge of the world: all sea, then river
     static constexpr float sSeaFull = 15000.0f;
     static constexpr float sSeaNone = 30000.0f;
@@ -78,10 +81,12 @@ public:
     {
         std::string mLabel;
         Triangle mTriangle;
+        // Its highest point (game units)
+        float mTop;
     };
 
     void AddWater(const std::string& model, const std::array<glm::vec3, 3>& triangle);
-    void AddLand(const std::string& label, const Triangle& triangle);
+    void AddLand(const std::string& label, const std::array<glm::vec3, 3>& triangle);
 
     std::vector<Report> Run() const;
     // Cells of cellSize, or larger for a zone too large for that

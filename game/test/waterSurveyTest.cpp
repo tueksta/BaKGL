@@ -7,7 +7,6 @@ namespace Game {
 namespace {
 
 using Water = std::array<glm::vec3, 3>;
-using Flat = WaterSurvey::Triangle;
 
 // Square [x0, x1] x [y0, y1] as two triangles
 void AddSquare(WaterSurvey& survey, const std::string& model, float x0, float x1, float height)
@@ -16,10 +15,11 @@ void AddSquare(WaterSurvey& survey, const std::string& model, float x0, float x1
     survey.AddWater(model, Water{glm::vec3{x0, 0, height}, {x1, 100, height}, {x0, 100, height}});
 }
 
-void AddLand(WaterSurvey& survey, const std::string& label, glm::vec2 lo, glm::vec2 hi)
+void AddLand(WaterSurvey& survey, const std::string& label, glm::vec2 lo, glm::vec2 hi,
+    float height = 0.0f)
 {
-    survey.AddLand(label, Flat{lo, {hi.x, lo.y}, hi});
-    survey.AddLand(label, Flat{lo, hi, {lo.x, hi.y}});
+    survey.AddLand(label, Water{glm::vec3{lo, height}, {hi.x, lo.y, height}, {hi, height}});
+    survey.AddLand(label, Water{glm::vec3{lo, height}, {hi, height}, {lo.x, hi.y, height}});
 }
 
 }
@@ -55,7 +55,7 @@ TEST(WaterSurveyTest, SeamBetweenModelsIsNoShoreAndEdgeOnFacesCount)
     AddSquare(survey, "r1", 0, 100, 0);
     AddSquare(survey, "r2", 100, 200, 10);
     // A waterfall face seen edge on, standing just beyond r2's right side
-    survey.AddLand("Waterfall", Flat{glm::vec2{205, 0}, {205, 100}, {205, 100}});
+    survey.AddLand("Waterfall", Water{glm::vec3{205, 0, 0}, {205, 100, 0}, {205, 100, 300}});
 
     const auto reports = survey.Run();
     ASSERT_EQ(reports.size(), 2u);
@@ -145,6 +145,21 @@ TEST(WaterSurveyTest, LakeHasNoSeaAndNoFlow)
     EXPECT_EQ((*lake)[1], 0);
     EXPECT_EQ((*lake)[2], 128);
     EXPECT_EQ((*lake)[3], 128);
+}
+
+TEST(WaterSurveyTest, IslandIsShoreButSunkenLandIsNot)
+{
+    WaterSurvey survey{};
+    AddWaterRect(survey, {0, 0}, {20000, 20000});
+    AddLand(survey, "Ground", {-5000, -5000}, {25000, 25000}, -100);  // the sea floor
+    AddLand(survey, "model", {9000, 9000}, {11000, 11000}, 800);     // an island
+    const auto field = survey.BuildField(400.0f);
+    // On the island: no water
+    EXPECT_EQ((*field.At({10000, 10000}))[0], 0);
+    // 1000 from the island, 7000 from the nearest bank
+    EXPECT_NEAR((*field.At({10000, 12000}))[0], 255.0f * 1000 / WaterSurvey::sDepthScale, 12.0f);
+    // Far from both: deep (capped)
+    EXPECT_GT((*field.At({3000, 3000}))[0], 90);
 }
 
 }
