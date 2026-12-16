@@ -98,8 +98,11 @@ def noise_wh(seed, beta):
     n = fbm(N, beta=beta, seed=seed)
     return np.asarray(Image.fromarray(n.astype(np.float32)).resize((W, H), Image.BILINEAR), float)
 
-mask *= np.clip((noise_wh(21, 2.4) + 0.8) * 1.2, 0, 1)   # weathered away in places
-fill = np.clip(0.8 + 0.25 * noise_wh(22, 1.8), 0, 1)     # how full of earth
+# The sign stays readable, the runes are nearly gone: below the sign more
+# of the lines is worn away and the grooves are fuller
+runes = (np.arange(H) > band_top - groove * 2)[:, None]
+mask *= np.clip((noise_wh(21, 2.4) + np.where(runes, 0.3, 1.8)) * 1.2, 0, 1)
+fill = np.clip(np.where(runes, 0.95, 0.55) + 0.25 * noise_wh(22, 1.8), 0, 1)
 
 # --- carved look: depth from the blurred mask, lit from the upper left -------
 depth = np.asarray(Image.fromarray((mask * 255).astype(np.uint8))
