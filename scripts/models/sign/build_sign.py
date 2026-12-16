@@ -3,7 +3,7 @@
 # A square pillar on a low slab, a recessed neck, a head block and a pointed
 # cap, like the sprite (without its bush). The game scales a model that
 # replaces a sprite to the sprite's height, so only the proportions count;
-# built 1.5 units tall. The same carving on all four sides: the stone's
+# built 1.5 units tall, about a third as wide. The same carving on all four sides: the stone's
 # turn in the game is not known, and one model serves every town.
 import bpy, os, sys
 from mathutils import Vector
@@ -15,13 +15,13 @@ tex_dir, out_blend, out_glb = sys.argv[-3], sys.argv[-2], sys.argv[-1]
 bpy.ops.wm.read_factory_settings(use_empty=True)
 
 # --- dimensions (units; ground at z = 0) ----------------------------------------
-BASE_W, BASE_TOP = 0.80, 0.08
-BODY_W0, BODY_W1, BODY_TOP = 0.74, 0.66, 0.92    # body: carved sides
-NECK_W, NECK_TOP = 0.56, 0.98
-HEAD_W, HEAD_TOP = 0.64, 1.24
-CAP_W, CAP_TOP = 0.68, 1.50
+BASE_W, BASE_TOP = 0.58, 0.08
+BODY_W0, BODY_W1, BODY_TOP = 0.52, 0.46, 0.92    # body: carved sides
+NECK_W, NECK_TOP = 0.39, 0.98
+HEAD_W, HEAD_TOP = 0.45, 1.24
+CAP_W, CAP_TOP = 0.48, 1.50
 # (make_textures.py draws the carving for a side of FACE_W x FACE_H =
-# 0.70 x 0.84, the body's mean width and height, and samples the stone at
+# 0.49 x 0.84, the body's mean width and height, and samples the stone at
 # STONE_TILE units per repeat)
 STONE_TILE = 1.5
 
@@ -62,7 +62,7 @@ square(stone, BODY_W0, BASE_TOP, BODY_TOP, 0.025, top_inset=(BODY_W0 - BODY_W1) 
        side=carved(BASE_TOP, BODY_TOP))
 square(stone, NECK_W, BODY_TOP, NECK_TOP, 0.01)
 square(stone, HEAD_W, NECK_TOP, HEAD_TOP, 0.025)
-square(stone, CAP_W, HEAD_TOP, CAP_TOP, 0.012, top_inset=CAP_W / 2 - 0.015)   # pointed cap
+square(stone, CAP_W, HEAD_TOP, CAP_TOP, 0.01, top_inset=CAP_W / 2 - 0.012)   # pointed cap
 stone.finish()
 
 bake_ao(grid=0.08, distance=0.3, strength=0.6)

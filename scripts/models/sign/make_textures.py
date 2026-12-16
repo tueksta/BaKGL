@@ -17,16 +17,30 @@ N = 1024
 # Units of the stone texture per repeat and the size of a pillar side, as in
 # build_sign.py (the face texture samples the stone at the same density)
 STONE_TILE = 1.5
-FACE_W, FACE_H = 0.70, 0.84
+FACE_W, FACE_H = 0.49, 0.84
 
-# --- stone: grey with a warm tint, fine grain, blotches, lichen ------------
+def streaks(seed, rows=48):
+    """Noise stretched downwards (rain stains), periodic in both directions."""
+    small = fbm(N, beta=2.2, seed=seed)[::N // rows]          # rows x N
+    y = np.arange(N) * rows / N
+    i0 = np.floor(y).astype(int); t = (y - i0)[:, None]
+    return small[i0 % rows] * (1 - t) + small[(i0 + 1) % rows] * t
+
+# --- stone: unkept for centuries: stained, pitted, lichen ------------------
 grain = fbm(N, beta=1.4, seed=11)
 blotch = fbm(N, beta=3.0, seed=12)
 lichen_n = fbm(N, beta=2.6, seed=13)
-base = np.array([168, 162, 150], float)
-stone = base * (1 + 0.06 * grain[..., None] + 0.08 * blotch[..., None])
-lichen = np.clip((lichen_n - 1.3) * 1.5, 0, 1)[..., None]       # sparse patches
-stone = stone * (1 - 0.45 * lichen) + np.array([120, 140, 105]) * 0.45 * lichen
+lichen2_n = fbm(N, beta=2.8, seed=14)
+pits = fbm(N, beta=0.6, seed=15)
+stain = streaks(16)
+base = np.array([150, 144, 132], float)
+stone = base * (1 + 0.08 * grain[..., None] + 0.14 * blotch[..., None])
+stone *= (1 - 0.18 * np.clip(stain, 0, 2.5) / 2.5)[..., None]    # dark rain streaks
+stone *= (1 - 0.35 * np.clip((pits - 2.2) * 2, 0, 1))[..., None]  # pitting
+for noise, threshold, colour, amount in ((lichen_n, 0.7, (118, 132, 92), 0.6),    # grey-green
+                                        (lichen2_n, 1.3, (150, 148, 90), 0.55)):  # yellowish
+    m = np.clip((noise - threshold) * 1.2, 0, 1)[..., None]
+    stone = stone * (1 - amount * m) + np.array(colour) * amount * m
 texgen.save(f"{out}/sign_stone.jpg", stone)
 
 # --- carving mask, drawn with cairo at the face's proportions ------------------
@@ -78,17 +92,32 @@ for g in range(glyphs):
 surface.flush()
 mask = np.ndarray((H, surface.get_stride()), np.uint8, surface.get_data())[:, :W] / 255.0
 
+# --- worn and filled with dirt: lines broken, grooves packed with earth ------
+def noise_wh(seed, beta):
+    """Noise (mean 0, sd 1) at the face texture's size."""
+    n = fbm(N, beta=beta, seed=seed)
+    return np.asarray(Image.fromarray(n.astype(np.float32)).resize((W, H), Image.BILINEAR), float)
+
+mask *= np.clip((noise_wh(21, 2.4) + 0.8) * 1.2, 0, 1)   # weathered away in places
+fill = np.clip(0.8 + 0.25 * noise_wh(22, 1.8), 0, 1)     # how full of earth
+
 # --- carved look: depth from the blurred mask, lit from the upper left -------
 depth = np.asarray(Image.fromarray((mask * 255).astype(np.uint8))
                    .filter(ImageFilter.GaussianBlur(groove * 0.2)), float) / 255
 gy, gx = np.gradient(depth)
 light = (-0.6, -0.8)                   # light from the upper left, in image x, y
 # the groove wall facing the light is bright, the other in shadow
-shade = 1 + 14.0 * (gx * light[0] + gy * light[1])
-shade *= 1 - 0.25 * depth              # the groove floors are darker
+# (weak: the grooves are mostly filled up)
+shade = 1 + 14.0 * (1 - 0.8 * fill) * (gx * light[0] + gy * light[1])
 # stone at the same density as sign_stone.jpg on the sides
 stone_img = Image.fromarray(np.clip(stone, 0, 255).astype(np.uint8))
 crop = stone_img.crop((0, 0, round(N * FACE_W / STONE_TILE), round(N * FACE_H / STONE_TILE)))
 face = np.asarray(crop.resize((W, H), Image.LANCZOS), float) * np.clip(shade, 0.4, 1.4)[..., None]
+# earth packed into the grooves, a little darker and browner than the stone
+dirt = np.array([122, 112, 94], float)
+d = (depth * fill)[..., None]
+face = face * (1 - 0.6 * d) + dirt * 0.6 * d
+# grime collecting towards the ground
+face *= (1 - 0.2 * (np.arange(H) / H) ** 2)[:, None, None]
 texgen.save(f"{out}/sign_face.jpg", face)
 print("textures written")
