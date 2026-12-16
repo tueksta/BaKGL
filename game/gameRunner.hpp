@@ -137,6 +137,10 @@ public:
     void SetupCombatCamera(const BAK::Encounter::Encounter&);
     void RestoreCameraAfterCombat();
     bool IsCombatCameraActive() const { return mCombatCameraActive; }
+
+    // Adds the faces with the river texture of a mesh (as placed by
+    // modelMatrix) to the water map, which blocks walking
+    void AddWater(std::pair<unsigned, unsigned> object, const glm::mat4& modelMatrix);
     void CombatCompleted(BAK::CombatResult);
     void EnterCombatFromEncounter();
     void OnEnterTile(glm::uvec2 tile);

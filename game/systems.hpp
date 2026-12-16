@@ -1,5 +1,6 @@
 #pragma once
 
+#include "game/waterMap.hpp"
 #include "bak/constants.hpp"
 #include "bak/entityType.hpp"
 #include "bak/types.hpp"
@@ -204,6 +205,9 @@ public:
     void EnableSprite(BAK::EntityIndex id, bool visible);
     void AddBlockable(const CollisionItem& item);
     void AddAllowable(const CollisionItem& item);
+    // Where water is drawn (blocks walking, see WaterMap)
+    Game::WaterMap& GetWater() { return mWater; }
+    const Game::WaterMap& GetWater() const { return mWater; }
     std::vector<CollisionItem> GetNearbyCollisions(
         const std::vector<CollisionItem>& items,
         glm::ivec2 playerPos,
@@ -241,5 +245,6 @@ private:
     std::vector<Clickable> mClickables;
     std::vector<CollisionItem> mBlockables;
     std::vector<CollisionItem> mAllowables;
+    Game::WaterMap mWater;
     std::vector<Graphics::TextRenderable> mTextRenderables;
 };

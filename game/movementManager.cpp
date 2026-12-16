@@ -149,6 +149,15 @@ bool MovementManager::CannotMoveHere(BAK::GamePosition playerPos) const
         return false;
     }
 
+    // Water (where it is drawn), unless the party stands in it already
+    // (so it can always walk out)
+    const auto& water = mSystems->GetWater();
+    if (water.Touches(centre, sBodyRadius)
+        && !water.Touches(glm::vec2{glm::ivec2{mCamera.GetGameLocation().mPosition}}, 0.0f))
+    {
+        return true;
+    }
+
     for (const auto& item : mSystems->GetNearbyCollisions(
             mSystems->GetBlockables(), playerBakPos, sMaxCollisionDistSq))
     {

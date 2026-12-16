@@ -1,0 +1,97 @@
+#pragma once
+
+#include <glm/glm.hpp>
+
+#include <array>
+#include <cmath>
+#include <unordered_map>
+#include <vector>
+
+namespace Game {
+
+// Where water is drawn, seen from above (game units): the triangles of the
+// zone's faces with the river texture. The original's collision outlines
+// only cover the river channels, in pieces with gaps between them, and
+// none of the wide water at a river mouth; this blocks wherever water is
+// drawn. Bucketed in square cells for fast lookups.
+class WaterMap
+{
+public:
+    using Triangle = std::array<glm::vec2, 3>;
+
+    void Clear()
+    {
+        mTriangles.clear();
+        mCells.clear();
+    }
+
+    void Add(const Triangle& t)
+    {
+        // Flat on the map (a face seen edge on from above): nothing to stand on
+        const auto area = Cross(t[1] - t[0], t[2] - t[0]);
+        if (std::abs(area) < 1.0f) return;
+        const auto index = static_cast<unsigned>(mTriangles.size());
+        mTriangles.emplace_back(t);
+        const auto lo = glm::min(glm::min(t[0], t[1]), t[2]);
+        const auto hi = glm::max(glm::max(t[0], t[1]), t[2]);
+        for (auto cx = CellOf(lo.x); cx <= CellOf(hi.x); cx++)
+            for (auto cy = CellOf(lo.y); cy <= CellOf(hi.y); cy++)
+                mCells[Key(cx, cy)].emplace_back(index);
+    }
+
+    bool Empty() const { return mTriangles.empty(); }
+
+    // Whether a circle (centre, radius) touches water
+    bool Touches(glm::vec2 centre, float radius) const
+    {
+        for (auto cx = CellOf(centre.x - radius); cx <= CellOf(centre.x + radius); cx++)
+        {
+            for (auto cy = CellOf(centre.y - radius); cy <= CellOf(centre.y + radius); cy++)
+            {
+                const auto it = mCells.find(Key(cx, cy));
+                if (it == mCells.end()) continue;
+                for (const auto index : it->second)
+                {
+                    if (DistanceTo(mTriangles[index], centre) <= radius) return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    // Distance from a point to a triangle (0 inside)
+    static float DistanceTo(const Triangle& t, glm::vec2 p)
+    {
+        const auto d0 = Cross(t[1] - t[0], p - t[0]);
+        const auto d1 = Cross(t[2] - t[1], p - t[1]);
+        const auto d2 = Cross(t[0] - t[2], p - t[2]);
+        const bool hasNeg = d0 < 0 || d1 < 0 || d2 < 0;
+        const bool hasPos = d0 > 0 || d1 > 0 || d2 > 0;
+        if (!(hasNeg && hasPos)) return 0.0f;
+        return std::min({
+            SegmentDistance(t[0], t[1], p),
+            SegmentDistance(t[1], t[2], p),
+            SegmentDistance(t[2], t[0], p)});
+    }
+
+private:
+    static constexpr float sCellSize = 3200.0f;
+
+    static float Cross(glm::vec2 a, glm::vec2 b) { return a.x * b.y - a.y * b.x; }
+    static float SegmentDistance(glm::vec2 a, glm::vec2 b, glm::vec2 p)
+    {
+        const auto ab = b - a;
+        const auto t = glm::clamp(glm::dot(p - a, ab) / glm::max(glm::dot(ab, ab), 1e-6f), 0.0f, 1.0f);
+        return glm::length(p - (a + t * ab));
+    }
+    static int CellOf(float v) { return static_cast<int>(std::floor(v / sCellSize)); }
+    static long long Key(int x, int y)
+    {
+        return (static_cast<long long>(x) << 32) ^ static_cast<unsigned>(y);
+    }
+
+    std::vector<Triangle> mTriangles;
+    std::unordered_map<long long, std::vector<unsigned>> mCells;
+};
+
+}

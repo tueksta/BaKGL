@@ -31,3 +31,5 @@ target_link_libraries(game
     imgui)
 
 add_subdirectory(combat/test)
+
+add_subdirectory(test)

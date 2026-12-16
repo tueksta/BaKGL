@@ -457,6 +457,7 @@ void GameRunner::LoadSystems()
                     mSystems->AddRenderable(renderable);
                     mModelOverrides.TryReplaceModel(
                         objectName, objectOffset.first, zoneItem.GetScale());
+                    AddWater(objectOffset, renderable.GetModelMatrix());
                 }
 
                 if (BAK::IsUndergroundEntity(entityType))
@@ -911,6 +912,26 @@ void GameRunner::SetupCombatCamera(const BAK::Encounter::Encounter&)
     mPartyCamera.UsePerspectiveMatrix();
 
     mCombatCameraActive = true;
+}
+
+void GameRunner::AddWater(std::pair<unsigned, unsigned> object, const glm::mat4& modelMatrix)
+{
+    const auto& objects = mZoneData->mObjects;
+    const auto river = static_cast<float>(
+        mZoneData->mZoneTextures.GetTerrainOffset(BAK::Terrain::River));
+    const auto [first, length] = object;
+    for (unsigned i = first; i + 2 < first + length; i += 3)
+    {
+        if (std::abs(objects.mTextureCoords[i].z - river) > 0.5f) continue;
+        Game::WaterMap::Triangle triangle{};
+        for (unsigned k = 0; k < 3; k++)
+        {
+            // Render units back to game units (x east, game y = -z)
+            const auto p = modelMatrix * glm::vec4{objects.mVertices[i + k], 1.0f};
+            triangle[k] = glm::vec2{p.x, -p.z} * BAK::gWorldScale;
+        }
+        mSystems->GetWater().Add(triangle);
+    }
 }
 
 void GameRunner::RestoreCameraAfterCombat()
