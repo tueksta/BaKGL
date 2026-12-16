@@ -303,7 +303,8 @@ void TextureBuffer::MakePickBuffer(unsigned width, unsigned height)
 
 void TextureBuffer::LoadTexturesGL(
     const std::vector<Texture>& textures,
-    unsigned maxDim)
+    unsigned maxDim,
+    Padding padding)
 {
     if (textures.size() > sMaxTextures)
         throw std::runtime_error("Too many textures");
@@ -328,8 +329,10 @@ void TextureBuffer::LoadTexturesGL(
     unsigned index = 0;
     for (const auto& tex : textures)
     {
-        // Chuck the image in the padded sized texture, repeating it to
-        // fill the layer (as GetPixel() with wrapping did)
+        // Chuck the image in the padded sized texture, either repeating it
+        // to fill the layer (as GetPixel() with wrapping did) or leaving the
+        // rest transparent
+        const bool repeat = padding == Padding::Repeat;
         const unsigned w = tex.GetWidth();
         const unsigned h = tex.GetHeight();
         const auto& src = tex.GetTexture();
@@ -341,7 +344,10 @@ void TextureBuffer::LoadTexturesGL(
             index++;
             continue;
         }
-        for (unsigned x = 0; x < maxDim; x++)
+        if (!repeat)
+            std::fill(paddedTex.begin(), paddedTex.end(), 0);
+        const unsigned rowWidth = repeat ? maxDim : std::min(w, maxDim);
+        for (unsigned x = 0; x < rowWidth; x++)
             wrapX[x] = x % w;
         const auto ToByte = [](float v){
             return static_cast<std::uint8_t>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f); };
@@ -350,7 +356,7 @@ void TextureBuffer::LoadTexturesGL(
         for (unsigned sy = 0; sy < std::min(h, maxDim); sy++)
         {
             const auto* line = &src[static_cast<std::size_t>(sy) * w];
-            for (unsigned x = 0; x < maxDim; x++)
+            for (unsigned x = 0; x < rowWidth; x++)
             {
                 const auto& c = line[wrapX[x]];
                 row[x * 4 + 0] = ToByte(c.r);
@@ -358,8 +364,8 @@ void TextureBuffer::LoadTexturesGL(
                 row[x * 4 + 2] = ToByte(c.b);
                 row[x * 4 + 3] = ToByte(c.a);
             }
-            for (unsigned y = sy; y < maxDim; y += h)
-                std::copy(row.begin(), row.end(),
+            for (unsigned y = sy; y < maxDim; y += repeat ? h : maxDim)
+                std::copy(row.begin(), row.begin() + rowWidth * 4,
                     paddedTex.begin() + static_cast<std::size_t>(y) * maxDim * 4);
         }
 

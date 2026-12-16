@@ -58,9 +58,15 @@ void Sprites::UnbindGL() const
 
 void Sprites::LoadTexturesGL(const TextureStore& textures)
 {
+    // Transparent padding: a read just past a picture's edge (sub-pixel
+    // offsets at fractional positions) must not show its opposite edge.
+    // One texel more than the largest picture, so even that one has a
+    // transparent border to read (the layer wraps around at its edges)
+    const unsigned layerDim = textures.GetMaxDim() + 1;
     mTextureBuffer.LoadTexturesGL(
         textures.GetTextures(),
-        textures.GetMaxDim());
+        layerDim,
+        TextureBuffer::Padding::Transparent);
 
     // Normal quad for use as arbitrary rectangle
     mObjects.AddObject(SpriteQuad{1.0, 1.0, 1.0, 0});
@@ -73,7 +79,7 @@ void Sprites::LoadTexturesGL(const TextureStore& textures)
             SpriteQuad{
                 static_cast<double>(tex.GetWidth()),
                 static_cast<double>(tex.GetHeight()),
-                static_cast<double>(textures.GetMaxDim()),
+                static_cast<double>(layerDim),
                 i});
         mSpriteDimensions.emplace_back(
             tex.GetTargetWidth(),

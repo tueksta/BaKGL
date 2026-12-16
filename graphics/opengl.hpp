@@ -204,9 +204,19 @@ public:
     void MakePickBuffer(unsigned width, unsigned height);
     void MakeTexture2DArray();
 
+    // How the unused part of a texture's maxDim x maxDim layer is filled
+    enum class Padding
+    {
+        // Repeat the image: reads past its edge wrap around (world textures)
+        Repeat,
+        // Transparent: reads past its edge show nothing (GUI pictures)
+        Transparent
+    };
+
     void LoadTexturesGL(
         const std::vector<Texture>& textures,
-        unsigned maxDim);
+        unsigned maxDim,
+        Padding padding = Padding::Repeat);
 
 private:
     GLuint mTextureBuffer;
