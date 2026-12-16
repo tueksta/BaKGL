@@ -10,6 +10,7 @@ uniform vec2 waterFieldOrigin;  // game units
 uniform vec2 waterFieldSize;
 uniform float waterLayer;
 uniform int waterActive;        // 0: no water field in this zone
+uniform int waterHasOcean;      // 1: open sea beyond the edge of the world
 uniform int waterDebug;         // 0 off, 1 depth and sea, 2 flow
 uniform float time;             // seconds
 uniform mat4 V;
@@ -22,7 +23,11 @@ vec2 WaterGamePosition(vec3 worldPosition)
 
 vec4 WaterFieldAt(vec2 game)
 {
-    return texture(waterField, (game - waterFieldOrigin) / waterFieldSize);
+    vec2 uv = (game - waterFieldOrigin) / waterFieldSize;
+    // Beyond the field, far out: deep open sea, if the zone has any
+    if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0))))
+        return waterHasOcean == 1 ? vec4(1.0, 1.0, 0.5, 0.5) : vec4(0.0, 0.0, 0.5, 0.5);
+    return texture(waterField, uv);
 }
 
 bool IsWaterFace(float layer)
@@ -86,8 +91,8 @@ WaterLook Water(vec2 game, vec4 field, vec3 riverColor)
     vec3 shallowSea = vec3(0.10, 0.27, 0.30);
     vec3 deepSea = vec3(0.012, 0.05, 0.11);
     vec3 seaColor = mix(shallowSea, deepSea, smoothstep(0.0, 0.8, depth));
-    float grain = Hash(floor(game / 50.0));
-    seaColor *= 0.86 + 0.28 * grain;
+    float grain = ValueNoise(game / 90.0) * 0.6 + ValueNoise(game / 37.0 + 9.0) * 0.4;
+    seaColor *= 0.9 + 0.2 * grain;
 
     // River: its own colour, darker where it is deep
     vec3 river = riverColor * mix(1.05, 0.75, smoothstep(0.0, 0.6, depth));
@@ -98,7 +103,7 @@ WaterLook Water(vec2 game, vec4 field, vec3 riverColor)
     float hx = mix(RiverHeight(game + vec2(e, 0.0), flow), SeaHeight(game + vec2(e, 0.0)), sea);
     float hy = mix(RiverHeight(game + vec2(0.0, e), flow), SeaHeight(game + vec2(0.0, e)), sea);
     float steepness = mix(0.9, 0.6, sea);
-    vec2 slope = vec2(hx - h, hy - h) / e * 300.0 * steepness;
+    vec2 slope = vec2(hx - h, hy - h) / e * 150.0 * steepness;
     // World space: x east, y up, z south
     vec3 normalWorld = normalize(vec3(-slope.x, 1.0, slope.y));
 
@@ -110,7 +115,7 @@ WaterLook Water(vec2 game, vec4 field, vec3 riverColor)
     float shallows = 1.0 - smoothstep(0.0, 0.06, depth);
     look.color = mix(look.color, look.color * 1.35 + vec3(0.02, 0.03, 0.03), 0.6 * shallows);
     look.normalWorld = normalWorld;
-    look.glint = mix(0.35, 0.8, sea);
+    look.glint = mix(0.1, 0.25, sea);
     return look;
 }
 
@@ -120,7 +125,7 @@ vec3 WaterGlint(WaterLook look, vec3 lightCameraspace, vec3 eyeCameraspace,
 {
     vec3 n = normalize((V * vec4(look.normalWorld, 0.0)).xyz);
     vec3 reflected = reflect(-normalize(lightCameraspace), n);
-    float spec = pow(clamp(dot(normalize(eyeCameraspace), reflected), 0.0, 1.0), 90.0);
+    float spec = pow(clamp(dot(normalize(eyeCameraspace), reflected), 0.0, 1.0), 200.0);
     // (fades with distance like the haze would)
     float fade = 1.0 - smoothstep(600.0, 2500.0, distanceFromCamera);
     return spec * look.glint * (1.0 - shadow) * fade * sunColor;

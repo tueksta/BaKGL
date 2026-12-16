@@ -116,6 +116,7 @@ struct WorldShaderUniforms
     GLuint mWaterFieldSize;
     GLuint mWaterLayer;
     GLuint mWaterActive;
+    GLuint mWaterHasOcean;
     GLuint mWaterDebug;
     GLuint mPhysicalAir;
     GLuint mAirKmPerUnit;
@@ -159,6 +160,7 @@ struct WorldShaderUniforms
             .mWaterFieldSize = U("waterFieldSize"),
             .mWaterLayer = U("waterLayer"),
             .mWaterActive = U("waterActive"),
+            .mWaterHasOcean = U("waterHasOcean"),
             .mWaterDebug = U("waterDebug"),
             .mPhysicalAir = U("physicalAir"),
             .mAirKmPerUnit = U("airKmPerUnit"),
@@ -453,7 +455,8 @@ public:
         SetWorldUniforms(mOceanShader, mOceanShaderUniforms, light, lightCamera, camera);
         mOceanShader.SetUniform(mOceanViewProjection,
             camera.GetProjectionMatrix() * camera.GetViewMatrix());
-        const auto position = camera.GetPosition();
+        // (world units: GetPosition is in game units)
+        const auto position = camera.GetNormalisedPosition();
         mOceanShader.SetUniform(mOceanCentre, glm::vec2{position.x, position.z});
         mOceanShader.SetUniform(mOceanExtent, Float{sOceanExtent});
 
@@ -722,6 +725,7 @@ private:
         shader.SetUniform(uniforms.mWaterLayer, Float{light.mWater.mLayer});
         shader.SetUniform(uniforms.mWaterDebug, light.mWater.mDebug);
         shader.SetUniform(uniforms.mWaterActive, light.mWater.mTexture != 0 ? 1 : 0);
+        shader.SetUniform(uniforms.mWaterHasOcean, light.mWater.mHasOcean ? 1 : 0);
         glActiveTexture(GL_TEXTURE0 + sWaterFieldUnit);
         glBindTexture(GL_TEXTURE_2D, light.mWater.mTexture);
         glActiveTexture(GL_TEXTURE0);
