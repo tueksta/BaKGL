@@ -27,6 +27,7 @@
 #include "graphics/renderer.hpp"
 
 #include "com/logger.hpp"
+#include "game/waterSurvey.hpp"
 
 #include <memory>
 #include <optional>
@@ -140,7 +141,13 @@ public:
 
     // Adds the faces with the river texture of a mesh (as placed by
     // modelMatrix) to the water map, which blocks walking
-    void AddWater(std::pair<unsigned, unsigned> object, const glm::mat4& modelMatrix);
+    void AddWater(
+        std::pair<unsigned, unsigned> object,
+        const glm::mat4& modelMatrix,
+        const std::string& modelName,
+        BAK::EntityType entityType);
+    // One line per water model, for planning the water shader
+    void LogWaterSurvey();
     void CombatCompleted(BAK::CombatResult);
     void EnterCombatFromEncounter();
     void OnEnterTile(glm::uvec2 tile);
@@ -246,6 +253,7 @@ public:
     std::vector<BAK::EntityIndex> mHiddenWorldItems{};
     std::unordered_map<BAK::EntityIndex, glm::uvec2> mPitLocations{};
     std::unordered_map<BAK::EntityIndex, BAK::EntityType> mEntityTypes{};
+    Game::WaterSurvey mWaterSurvey{};
     DoorLocationMap mDoorLocations{};
     std::unordered_map<BAK::DoorIndex, BAK::EntityIndex> mDoorIndexToEntityId{};
 

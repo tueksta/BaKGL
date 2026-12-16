@@ -1,5 +1,7 @@
 #include "game/gameRunner.hpp"
 
+#include <sstream>
+
 #include "game/combatModelLoader.hpp"
 #include "game/doorFrameAnimator.hpp"
 #include "game/pitAnimator.hpp"
@@ -457,7 +459,7 @@ void GameRunner::LoadSystems()
                     mSystems->AddRenderable(renderable);
                     mModelOverrides.TryReplaceModel(
                         objectName, objectOffset.first, zoneItem.GetScale());
-                    AddWater(objectOffset, renderable.GetModelMatrix());
+                    AddWater(objectOffset, renderable.GetModelMatrix(), objectName, entityType);
                 }
 
                 if (BAK::IsUndergroundEntity(entityType))
@@ -573,6 +575,8 @@ void GameRunner::LoadSystems()
             }
         }
     }
+
+    LogWaterSurvey();
 
     auto& containers = mGameState.GetContainers(
         BAK::ZoneNumber{mZoneData->mZoneLabel.GetZoneNumber()});
@@ -914,24 +918,60 @@ void GameRunner::SetupCombatCamera(const BAK::Encounter::Encounter&)
     mCombatCameraActive = true;
 }
 
-void GameRunner::AddWater(std::pair<unsigned, unsigned> object, const glm::mat4& modelMatrix)
+void GameRunner::AddWater(
+    std::pair<unsigned, unsigned> object,
+    const glm::mat4& modelMatrix,
+    const std::string& modelName,
+    BAK::EntityType entityType)
 {
     const auto& objects = mZoneData->mObjects;
-    const auto river = static_cast<float>(
-        mZoneData->mZoneTextures.GetTerrainOffset(BAK::Terrain::River));
+    const auto& textures = mZoneData->mZoneTextures;
+    const auto river = static_cast<float>(textures.GetTerrainOffset(BAK::Terrain::River));
+    const auto firstTerrain = textures.GetTerrainOffset(BAK::Terrain::Ground);
+    const auto lastTerrain = textures.GetTerrainOffset(BAK::Terrain::Bank);
     const auto [first, length] = object;
     for (unsigned i = first; i + 2 < first + length; i += 3)
     {
-        if (std::abs(objects.mTextureCoords[i].z - river) > 0.5f) continue;
-        Game::WaterMap::Triangle triangle{};
+        // Render units back to game units (x east, game y = -z, height y)
+        std::array<glm::vec3, 3> points{};
         for (unsigned k = 0; k < 3; k++)
         {
-            // Render units back to game units (x east, game y = -z)
             const auto p = modelMatrix * glm::vec4{objects.mVertices[i + k], 1.0f};
-            triangle[k] = glm::vec2{p.x, -p.z} * BAK::gWorldScale;
+            points[k] = glm::vec3{p.x, -p.z, p.y} * static_cast<float>(BAK::gWorldScale);
         }
-        mSystems->GetWater().Add(triangle);
+        const auto flat = Game::WaterMap::Triangle{
+            glm::vec2{points[0]}, glm::vec2{points[1]}, glm::vec2{points[2]}};
+        const auto layer = objects.mTextureCoords[i].z;
+        if (std::abs(layer - river) <= 0.5f)
+        {
+            mSystems->GetWater().Add(flat);
+            mWaterSurvey.AddWater(modelName, points);
+            continue;
+        }
+        const auto terrain = static_cast<unsigned>(std::lround(layer));
+        const auto label = entityType == BAK::EntityType::BRIDGE
+            ? std::string{"bridge"}
+            : (terrain >= firstTerrain && terrain <= lastTerrain)
+                ? std::string{BAK::ToString(static_cast<BAK::Terrain>(terrain - firstTerrain))}
+                : std::string{"model"};
+        mWaterSurvey.AddLand(label, flat);
     }
+}
+
+void GameRunner::LogWaterSurvey()
+{
+    for (const auto& r : mWaterSurvey.Run())
+    {
+        std::stringstream shore{};
+        for (const auto& [label, count] : r.mShore)
+            shore << " " << label << " " << count;
+        mLogger.Info() << "Water " << r.mModel
+            << ": " << r.mTriangles << " triangles, area " << r.mArea
+            << ", height " << r.mMinHeight << ".." << r.mMaxHeight
+            << ", max shore distance " << r.mMaxShoreDistance
+            << ", shore:" << shore.str() << "\n";
+    }
+    mWaterSurvey = {};
 }
 
 void GameRunner::RestoreCameraAfterCombat()

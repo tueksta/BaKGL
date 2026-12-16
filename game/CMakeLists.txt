@@ -9,6 +9,7 @@ add_library(game
     encounterHandler.hpp encounterHandler.cpp
     gameRunner.hpp gameRunner.cpp
     movementManager.hpp movementManager.cpp
+    waterSurvey.hpp waterSurvey.cpp
     combat/types.hpp combat/types.cpp
     combat/actionQueue.hpp combat/actionQueue.cpp
     combat/combatManager.hpp combat/combatManager.cpp

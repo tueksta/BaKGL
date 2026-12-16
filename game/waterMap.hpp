@@ -74,9 +74,6 @@ public:
             SegmentDistance(t[2], t[0], p)});
     }
 
-private:
-    static constexpr float sCellSize = 3200.0f;
-
     static float Cross(glm::vec2 a, glm::vec2 b) { return a.x * b.y - a.y * b.x; }
     static float SegmentDistance(glm::vec2 a, glm::vec2 b, glm::vec2 p)
     {
@@ -84,6 +81,10 @@ private:
         const auto t = glm::clamp(glm::dot(p - a, ab) / glm::max(glm::dot(ab, ab), 1e-6f), 0.0f, 1.0f);
         return glm::length(p - (a + t * ab));
     }
+
+private:
+    static constexpr float sCellSize = 3200.0f;
+
     static int CellOf(float v) { return static_cast<int>(std::floor(v / sCellSize)); }
     static long long Key(int x, int y)
     {
