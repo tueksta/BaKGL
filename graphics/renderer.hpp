@@ -31,6 +31,20 @@ struct TextRenderable
     BAK::EntityIndex mEntityId{0};
 };
 
+// Where the zone's water is sea or river, how deep and which way it
+// flows (Game::WaterSurvey::Field), for the faces with the water texture
+struct WaterField
+{
+    GLuint mTexture{0};
+    // Game units: the grid's corner and its extent
+    glm::vec2 mOrigin{};
+    glm::vec2 mSize{1.0f};
+    // The texture layer of the water faces
+    float mLayer{-1000.0f};
+    // 0 off, 1 depth and sea, 2 flow
+    int mDebug{0};
+};
+
 struct Light
 {
     glm::vec3 mDirection;
@@ -57,6 +71,7 @@ struct Light
     glm::vec3 mAirSunDirection{0.0f, 1.0f, 0.0f};
     float mAirKmPerUnit{0.0f};
     float mAirDay{1.0f};
+    WaterField mWater{};
 };
 
 struct PickShaderUniforms
@@ -93,6 +108,11 @@ struct WorldShaderUniforms
     GLuint mCloudShadowMap;
     GLuint mCloudShadowOrigin;
     GLuint mCloudShadowSize;
+    GLuint mWaterField;
+    GLuint mWaterFieldOrigin;
+    GLuint mWaterFieldSize;
+    GLuint mWaterLayer;
+    GLuint mWaterDebug;
     GLuint mPhysicalAir;
     GLuint mAirKmPerUnit;
     GLuint mAirDay;
@@ -130,6 +150,11 @@ struct WorldShaderUniforms
             .mCloudShadowMap = U("cloudShadowMap"),
             .mCloudShadowOrigin = U("cloudShadowOrigin"),
             .mCloudShadowSize = U("cloudShadowSize"),
+            .mWaterField = U("waterField"),
+            .mWaterFieldOrigin = U("waterFieldOrigin"),
+            .mWaterFieldSize = U("waterFieldSize"),
+            .mWaterLayer = U("waterLayer"),
+            .mWaterDebug = U("waterDebug"),
             .mPhysicalAir = U("physicalAir"),
             .mAirKmPerUnit = U("airKmPerUnit"),
             .mAirDay = U("airDay"),
@@ -651,6 +676,16 @@ private:
         glBindTexture(GL_TEXTURE_2D, cloudShadows.mTexture);
         glActiveTexture(GL_TEXTURE0);
 
+        // The water field (unit 3)
+        shader.SetUniform(uniforms.mWaterField, static_cast<int>(sWaterFieldUnit));
+        shader.SetUniform(uniforms.mWaterFieldOrigin, light.mWater.mOrigin);
+        shader.SetUniform(uniforms.mWaterFieldSize, light.mWater.mSize);
+        shader.SetUniform(uniforms.mWaterLayer, Float{light.mWater.mLayer});
+        shader.SetUniform(uniforms.mWaterDebug, light.mWater.mTexture != 0 ? light.mWater.mDebug : 0);
+        glActiveTexture(GL_TEXTURE0 + sWaterFieldUnit);
+        glBindTexture(GL_TEXTURE_2D, light.mWater.mTexture);
+        glActiveTexture(GL_TEXTURE0);
+
         // Distance haze: physical (the sky view table, unit 7) or simple
         shader.SetUniform(uniforms.mPhysicalAir, light.mPhysicalAir ? 1 : 0);
         if (light.mPhysicalAir)
@@ -756,6 +791,7 @@ private:
     // Unit of the 3D models' textures (0: zone textures, 1: shadow map,
     // 4 and 5: clouds)
     static constexpr GLuint sModelTextureUnit = 2;
+    static constexpr GLuint sWaterFieldUnit = 3;
 
 public:
     unsigned GetClickedEntity(glm::vec2 click)

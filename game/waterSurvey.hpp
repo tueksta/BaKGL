@@ -5,7 +5,9 @@
 #include <glm/glm.hpp>
 
 #include <array>
+#include <cstdint>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -39,12 +41,34 @@ public:
         std::map<std::string, unsigned> mShore{};
     };
 
-    void AddWater(const std::string& model, const std::array<glm::vec3, 3>& triangle);
-    void AddLand(const std::string& label, const Triangle& triangle);
+    // Per spot of water, in a grid over the zone's water (RGBA8 texels,
+    // row by row from mOrigin, x east then y north):
+    //  R  depth: distance to the nearest real shore, 0 to sDepthScale.
+    //     Bridges and the edge of the world are no shore.
+    //  G  sea: 1 on the open sea, fading to 0 up the rivers. Water is sea
+    //     near where it runs into the edge of the world, measured along
+    //     the water.
+    //  BA flow: direction towards the sea (x, y), 0.5 = none (water that
+    //     never reaches the sea, for now)
+    // Waterfalls (water that is not flat) are left out for now. Cells next
+    // to water copy its sea and flow, so filtering keeps them at the shore.
+    struct Field
+    {
+        glm::vec2 mOrigin{};
+        float mCellSize{};
+        unsigned mWidth{};
+        unsigned mHeight{};
+        std::vector<std::uint8_t> mTexels{};
 
-    std::vector<Report> Run() const;
+        // The texel at a point (game units); none outside the grid
+        std::optional<std::array<std::uint8_t, 4>> At(glm::vec2 point) const;
+    };
 
-private:
+    static constexpr float sDepthScale = 6400.0f;
+    // Along the water from the edge of the world: all sea, then river
+    static constexpr float sSeaFull = 15000.0f;
+    static constexpr float sSeaNone = 30000.0f;
+
     struct Water
     {
         std::string mModel;
@@ -56,6 +80,14 @@ private:
         Triangle mTriangle;
     };
 
+    void AddWater(const std::string& model, const std::array<glm::vec3, 3>& triangle);
+    void AddLand(const std::string& label, const Triangle& triangle);
+
+    std::vector<Report> Run() const;
+    // Cells of cellSize, or larger for a zone too large for that
+    Field BuildField(float cellSize) const;
+
+private:
     std::vector<Water> mWater;
     std::vector<Land> mLand;
 };

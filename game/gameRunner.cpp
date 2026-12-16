@@ -576,7 +576,7 @@ void GameRunner::LoadSystems()
         }
     }
 
-    LogWaterSurvey();
+    FinishWater();
 
     auto& containers = mGameState.GetContainers(
         BAK::ZoneNumber{mZoneData->mZoneLabel.GetZoneNumber()});
@@ -958,7 +958,7 @@ void GameRunner::AddWater(
     }
 }
 
-void GameRunner::LogWaterSurvey()
+void GameRunner::FinishWater()
 {
     for (const auto& r : mWaterSurvey.Run())
     {
@@ -971,7 +971,31 @@ void GameRunner::LogWaterSurvey()
             << ", max shore distance " << r.mMaxShoreDistance
             << ", shore:" << shore.str() << "\n";
     }
+
+    // About 4 m a texel
+    const auto field = mWaterSurvey.BuildField(400.0f);
     mWaterSurvey = {};
+    mWaterFieldTexture.Reset();
+    mWaterField = {};
+    if (field.mWidth == 0) return;
+    mWaterFieldTexture = Graphics::MakeTexture2D(
+        static_cast<int>(field.mWidth), static_cast<int>(field.mHeight),
+        GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_LINEAR);
+    glBindTexture(GL_TEXTURE_2D, mWaterFieldTexture.Get());
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0,
+        static_cast<GLsizei>(field.mWidth), static_cast<GLsizei>(field.mHeight),
+        GL_RGBA, GL_UNSIGNED_BYTE, field.mTexels.data());
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    mWaterField = Graphics::WaterField{
+        .mTexture = mWaterFieldTexture.Get(),
+        .mOrigin = field.mOrigin,
+        .mSize = glm::vec2{field.mWidth, field.mHeight} * field.mCellSize,
+        .mLayer = static_cast<float>(
+            mZoneData->mZoneTextures.GetTerrainOffset(BAK::Terrain::River))};
+    mLogger.Info() << "Water field " << field.mWidth << " x " << field.mHeight
+        << " cells of " << field.mCellSize << "\n";
 }
 
 void GameRunner::RestoreCameraAfterCombat()

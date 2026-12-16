@@ -19,12 +19,45 @@ out vec4 color;
 
 uniform sampler2DArray texture0;
 
+// The water field (see Graphics::WaterField): depth, sea, flow
+uniform sampler2D waterField;
+uniform vec2 waterFieldOrigin;  // game units
+uniform vec2 waterFieldSize;
+uniform float waterLayer;
+uniform int waterDebug;         // 0 off, 1 depth and sea, 2 flow
+uniform float time;
+
+// Debug colours for the water faces: green river to blue sea, brighter
+// the shallower (1); stripes moving with the flow, grey without (2)
+vec3 WaterDebugColor()
+{
+    vec2 game = vec2(WorldPosition.x, -WorldPosition.z) * 100.0;
+    vec4 field = texture(waterField, (game - waterFieldOrigin) / waterFieldSize);
+    if (waterDebug == 1)
+    {
+        vec3 tint = mix(vec3(0.1, 0.8, 0.2), vec3(0.1, 0.3, 1.0), field.g);
+        return tint * (1.0 - 0.8 * field.r);
+    }
+    vec2 flow = field.ba * 2.0 - 1.0;
+    if (length(flow) < 0.2) return vec3(0.4);
+    flow = normalize(flow);
+    float stripes = step(0.5, fract(dot(game, flow) / 600.0 - time * 0.5));
+    vec3 hue = 0.5 + 0.5 * cos(atan(flow.y, flow.x) + vec3(0.0, 2.1, 4.2));
+    return hue * (0.35 + 0.65 * stripes);
+}
+
 void main()
 {
     vec3 diffuseColor;
     float alpha;
     SurfaceColor(texture(texture0, uvCoords), vertexColor, texBlend, diffuseColor, alpha);
     if (alpha < 0.02) discard;
+
+    if (waterDebug != 0 && abs(uvCoords.z - waterLayer) < 0.5)
+    {
+        color = vec4(WaterDebugColor(), 1.0);
+        return;
+    }
 
     vec3 n = Normal_cameraspace;
     vec3 l = lightDirection_cameraspace;

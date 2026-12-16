@@ -594,6 +594,9 @@ int main(int argc, char** argv)
     });
     // F5 / F9: save / restore the bookmark (handled by the travel screen)
     inputHandler.BindPressed(GLFW_KEY_F5, [&]{ (void) root.OnKeyEvent(Gui::KeyPress{GLFW_KEY_F5}); });
+    // Water debug view: off, depth and sea, flow
+    int waterDebug = 0;
+    inputHandler.BindPressed(GLFW_KEY_F7, [&]{ waterDebug = (waterDebug + 1) % 3; });
     inputHandler.BindPressed(GLFW_KEY_F9, [&]{ (void) root.OnKeyEvent(Gui::KeyPress{GLFW_KEY_F9}); });
     inputHandler.Bind(GLFW_KEY_UP,   [&]{
         if (MovementAllowed())
@@ -1031,6 +1034,8 @@ int main(int argc, char** argv)
                 light = frameLighting.mLight;
                 light.mFogStrength = fogStrength;
             }
+            light.mWater = gameRunner.GetWaterField();
+            light.mWater.mDebug = waterDebug;
             // The shadow map follows this frame's sun (not the last frame's)
             UpdateLightCamera();
 

@@ -23,6 +23,7 @@
 #include "bak/save/underground.hpp"
 #include "bak/types.hpp"
 
+#include "graphics/glResources.hpp"
 #include "graphics/renderData.hpp"
 #include "graphics/renderer.hpp"
 
@@ -146,8 +147,9 @@ public:
         const glm::mat4& modelMatrix,
         const std::string& modelName,
         BAK::EntityType entityType);
-    // One line per water model, for planning the water shader
-    void LogWaterSurvey();
+    // Logs the zone's water (one line per water model) and builds its
+    // water field
+    void FinishWater();
     void CombatCompleted(BAK::CombatResult);
     void EnterCombatFromEncounter();
     void OnEnterTile(glm::uvec2 tile);
@@ -160,6 +162,8 @@ public:
     const Graphics::RenderData& GetZoneRenderData() const;
     // World sprites drawn as 3D models (<GraphicsOverrides>/models/*.glb)
     Graphics::ModelOverrides& GetModelOverrides() { return mModelOverrides; }
+    // The zone's water field, for the shaders (no texture without water)
+    const Graphics::WaterField& GetWaterField() const { return mWaterField; }
     void OnTimeDelta(double timeDelta);
 
     void LoadTileActors(std::uint8_t tileIndex);
@@ -254,6 +258,8 @@ public:
     std::unordered_map<BAK::EntityIndex, glm::uvec2> mPitLocations{};
     std::unordered_map<BAK::EntityIndex, BAK::EntityType> mEntityTypes{};
     Game::WaterSurvey mWaterSurvey{};
+    Graphics::GLTexture mWaterFieldTexture{};
+    Graphics::WaterField mWaterField{};
     DoorLocationMap mDoorLocations{};
     std::unordered_map<BAK::DoorIndex, BAK::EntityIndex> mDoorIndexToEntityId{};
 
