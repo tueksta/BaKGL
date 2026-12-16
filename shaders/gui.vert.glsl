@@ -4,7 +4,7 @@
 layout(location = 0) in vec3 vertexPosition_modelspace;
 layout(location = 1) in vec3 textureCoords;
 
-out vec3 uvCoords;
+centroid out vec3 uvCoords;
 
 uniform mat4 MVP;
 uniform mat4 V;

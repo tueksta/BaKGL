@@ -1,7 +1,7 @@
 #version 330 core
 
 in vec3 Position_screenspace;
-in vec3 uvCoords;
+centroid in vec3 uvCoords;
 
 // Ouput data
 out vec4 color;
