@@ -1,25 +1,16 @@
 # Usage: python3 make_textures.py <output folder>
 # Tileable textures for the temple (all generated, no outside images)
 import numpy as np
-from PIL import Image
-import sys
+import os, sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common"))
+import texgen
+from texgen import fbm
 out = sys.argv[1]
 N = 1024
 rng = np.random.default_rng(7)
 
-def fbm(n, octaves=6, beta=2.0, seed=0):
-    # Periodic noise: white noise filtered in frequency space (tiles seamlessly)
-    r = np.random.default_rng(seed)
-    f = np.fft.fftfreq(n)
-    fx, fy = np.meshgrid(f, f)
-    k = np.sqrt(fx**2 + fy**2); k[0, 0] = 1
-    spec = (r.normal(size=(n, n)) + 1j*r.normal(size=(n, n))) / k**(beta/2)
-    spec[0, 0] = 0
-    img = np.real(np.fft.ifft2(spec))
-    return (img - img.mean()) / img.std()
-
 def save(name, rgb):
-    Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8)).save(f"{out}/{name}", quality=90)
+    texgen.save(f"{out}/{name}", rgb)
 
 yy, xx = np.mgrid[0:N, 0:N]
 
