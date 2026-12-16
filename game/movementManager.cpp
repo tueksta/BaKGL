@@ -2,6 +2,10 @@
 
 #include "bak/camera.hpp"
 #include "bak/collision.hpp"
+
+#include <glm/gtc/constants.hpp>
+
+#include <cmath>
 #include "bak/combat/combatModel.hpp"
 #include "bak/constants.hpp"
 #include "bak/coordinates.hpp"
@@ -88,6 +92,25 @@ std::optional<BAK::DoorIndex> MovementManager::GetDoorIndex(glm::uvec2 bakLocati
     return std::nullopt;
 }
 
+namespace {
+// The party's body for collision tests (game units; 100 = eye height): a
+// blocker counts if it covers the centre or a point on this circle. As a
+// single point the party slipped through the narrow gaps where the
+// outlines of two river or coast pieces do not quite meet.
+constexpr float sBodyRadius = 20.0f;
+constexpr unsigned sBodyPoints = 8;
+
+bool Covers(const CollisionItem& item, glm::vec2 point)
+{
+    const auto modelSpace = BAK::WorldToModelClipSpace(
+        point,
+        glm::vec2{item.GetBakLocation()},
+        item.GetRotationY(),
+        item.GetScale());
+    return BAK::PointInModelClip(modelSpace, item.GetModelClip());
+}
+}
+
 bool MovementManager::CannotMoveHere(BAK::GamePosition playerPos) const
 {
     if (!mSystems)
@@ -96,17 +119,25 @@ bool MovementManager::CannotMoveHere(BAK::GamePosition playerPos) const
     }
 
     const auto playerBakPos = glm::ivec2{playerPos};
+    const auto centre = glm::vec2{playerBakPos};
 
     // Areas that let the party through something that would otherwise
-    // block it: bridges, tunnels, pits, open doors.
+    // block it: bridges, tunnels, pits, open doors (tested at the centre:
+    // on a bridge the body may touch the river).
+    bool onGround = false;
     for (const auto& item : mSystems->GetNearbyCollisions(
             mSystems->GetAllowables(), playerBakPos, sMaxCollisionDistSq))
     {
+        if (!Covers(item, centre))
+        {
+            continue;
+        }
         // Terrain covers the whole ground, including under hills and
         // buildings, so it must not override blockers. Otherwise the party
         // walks through everything.
         if (item.GetEntityType() == BAK::EntityType::TERRAIN)
         {
+            onGround = true;
             continue;
         }
 
@@ -115,17 +146,7 @@ bool MovementManager::CannotMoveHere(BAK::GamePosition playerPos) const
         {
             continue;
         }
-
-        auto modelSpace = BAK::WorldToModelClipSpace(
-            glm::vec2{playerBakPos},
-            glm::vec2{item.GetBakLocation()},
-            item.GetRotationY(),
-            item.GetScale());
-
-        if (BAK::PointInModelClip(modelSpace, item.GetModelClip()))
-        {
-            return false;
-        }
+        return false;
     }
 
     for (const auto& item : mSystems->GetNearbyCollisions(
@@ -137,19 +158,53 @@ bool MovementManager::CannotMoveHere(BAK::GamePosition playerPos) const
             continue;
         }
 
-        auto modelSpace = BAK::WorldToModelClipSpace(
-            glm::vec2{playerBakPos},
-            glm::vec2{item.GetBakLocation()},
-            item.GetRotationY(),
-            item.GetScale());
+        if (Covers(item, centre))
+        {
+            return true;
+        }
+        for (unsigned i = 0; i < sBodyPoints; i++)
+        {
+            const auto angle = glm::two_pi<float>() * i / sBodyPoints;
+            if (Covers(item, centre + sBodyRadius * glm::vec2{std::cos(angle), std::sin(angle)}))
+            {
+                return true;
+            }
+        }
+    }
 
-        if (BAK::PointInModelClip(modelSpace, item.GetModelClip()))
+    if (mGameState.GetFollowRoad() || mGameState.IsUnderground())
+    {
+        return true;
+    }
+
+    // No ground at all: past the edge of the world (through a gap wider
+    // than the body). Not while the party itself stands without ground, so
+    // it can always walk back (and is never stuck where the data lacks
+    // ground). Logged once per place, to find such places.
+    if (!onGround && HasGround(glm::vec2{glm::ivec2{mCamera.GetGameLocation().mPosition}}))
+    {
+        static glm::ivec2 lastLogged{};
+        if (playerBakPos / 100 != lastLogged)
+        {
+            lastLogged = playerBakPos / 100;
+            mLogger.Info() << "No ground at " << playerBakPos << ", blocked\n";
+        }
+        return true;
+    }
+    return false;
+}
+
+bool MovementManager::HasGround(glm::vec2 position) const
+{
+    for (const auto& item : mSystems->GetNearbyCollisions(
+            mSystems->GetAllowables(), glm::ivec2{position}, sMaxCollisionDistSq))
+    {
+        if (item.GetEntityType() == BAK::EntityType::TERRAIN && Covers(item, position))
         {
             return true;
         }
     }
-
-    return mGameState.GetFollowRoad() || mGameState.IsUnderground();
+    return false;
 }
 
 BAK::GamePosition MovementManager::GetFollowRoadCellCenter(BAK::GamePosition playerPos) const

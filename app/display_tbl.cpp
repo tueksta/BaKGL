@@ -26,7 +26,9 @@ int main(int argc, char** argv)
     auto [models, clips] = BAK::LoadTBL(tblBuf);
     for (unsigned i = 0; i < models.size(); i++)
     {
-        logger.Info() << "Model #" << i << " " << models[i].mName << "\n";
+        logger.Info() << "Model #" << i << " " << models[i].mName
+            << " entity type " << +models[i].mEntityType
+            << (models[i].mSprite ? " (sprite)" : "") << "\n";
         // Size of 3D models in world units, as drawn (the party's eye
         // height is 100): x east-west, y north-south, z up
         if (!models[i].mSprite && models[i].mVertices.size() > 1)

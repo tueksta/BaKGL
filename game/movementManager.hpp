@@ -64,6 +64,8 @@ public:
 
     bool IsPathFree(BAK::GamePositionAndHeading location, float distance) const;
     bool CannotMoveHere(BAK::GamePosition playerPos) const;
+    // Whether a terrain outline covers this point (game units)
+    bool HasGround(glm::vec2 position) const;
     bool IsOnRoad(BAK::GamePosition playerPos) const;
     bool IsOnPit(glm::uvec2 pos) const;
     std::optional<PitCross> GetPitCross(
