@@ -147,6 +147,8 @@ public:
 
     void SetCombatSequenceActive(bool isActive) override { mCombatSequenceActive = isActive; }
     bool GetCombatSequenceActive() { return mCombatSequenceActive; }
+    // A fade between screens is running (input to the screens is ignored)
+    bool IsFading() const { return mFadeState != FadeState::Idle || !mPendingFades.empty(); }
     FontManager& GetFontManager() { return mFontManager; }
     const FontManager& GetFontManager() const { return mFontManager; }
     void PopOnExitCallback(OnExit action);

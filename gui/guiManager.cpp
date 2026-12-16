@@ -173,7 +173,7 @@ GuiManager::GuiManager(
 
 [[nodiscard]] bool GuiManager::OnMouseEvent(const MouseEvent& event)
 {
-    if (mFadeState != FadeState::Idle)
+    if (IsFading())
     {
         return true;
     }
@@ -185,7 +185,7 @@ GuiManager::GuiManager(
 
 [[nodiscard]] bool GuiManager::OnKeyEvent(const KeyEvent& event)
 {
-    if (mFadeState != FadeState::Idle)
+    if (IsFading())
     {
         return true;
     }

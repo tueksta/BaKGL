@@ -517,11 +517,13 @@ int main(int argc, char** argv)
         return (guiManager.InMainView() || guiManager.InCombatView())
             && !gameRunner.InputDisabled();
     };
-    // Walking, turning and tilting: only in the main view. The combat view
-    // is a fixed camera on the battle grid (it borrows the party camera, so
-    // a key still held from travelling used to walk it off the grid).
+    // Walking, turning and tilting: only in the main view, and not during
+    // a fade. The combat view is a fixed camera on the battle grid; it
+    // borrows the party camera and is set up before the fade to it, so a
+    // held key or mouselook used to move it until the combat screen came.
     auto MovementAllowed = [&]{
-        return guiManager.InMainView() && !gameRunner.InputDisabled();
+        return guiManager.InMainView() && !guiManager.IsFading()
+            && !gameRunner.InputDisabled();
     };
 
     // The main view showing the 3D world (not the overhead map, no
