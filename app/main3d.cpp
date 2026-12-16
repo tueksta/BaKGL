@@ -517,6 +517,12 @@ int main(int argc, char** argv)
         return (guiManager.InMainView() || guiManager.InCombatView())
             && !gameRunner.InputDisabled();
     };
+    // Walking, turning and tilting: only in the main view. The combat view
+    // is a fixed camera on the battle grid (it borrows the party camera, so
+    // a key still held from travelling used to walk it off the grid).
+    auto MovementAllowed = [&]{
+        return guiManager.InMainView() && !gameRunner.InputDisabled();
+    };
 
     // The main view showing the 3D world (not the overhead map, no
     // bookmark question over it)
@@ -588,7 +594,7 @@ int main(int argc, char** argv)
     inputHandler.BindPressed(GLFW_KEY_F5, [&]{ (void) root.OnKeyEvent(Gui::KeyPress{GLFW_KEY_F5}); });
     inputHandler.BindPressed(GLFW_KEY_F9, [&]{ (void) root.OnKeyEvent(Gui::KeyPress{GLFW_KEY_F9}); });
     inputHandler.Bind(GLFW_KEY_UP,   [&]{
-        if (InputAllowed())
+        if (MovementAllowed())
         {
             gameRunner.GetMovementManager().SetSpeedScale(ShiftHeld() ? 3.0f : 1.0f);
             auto strafe = true;
@@ -596,7 +602,7 @@ int main(int argc, char** argv)
         }
     });
     inputHandler.Bind(GLFW_KEY_DOWN, [&]{
-        if (InputAllowed())
+        if (MovementAllowed())
         {
             gameRunner.GetMovementManager().SetSpeedScale(ShiftHeld() ? 3.0f : 1.0f);
             auto strafe = true;
@@ -610,18 +616,18 @@ int main(int argc, char** argv)
         if (right) movement.MoveRight();
         else movement.MoveLeft();
     };
-    inputHandler.Bind(GLFW_KEY_LEFT, [&]{ if (InputAllowed()) StepSideways(false); });
-    inputHandler.Bind(GLFW_KEY_RIGHT,[&]{ if (InputAllowed()) StepSideways(true); });
+    inputHandler.Bind(GLFW_KEY_LEFT, [&]{ if (MovementAllowed()) StepSideways(false); });
+    inputHandler.Bind(GLFW_KEY_RIGHT,[&]{ if (MovementAllowed()) StepSideways(true); });
 
     inputHandler.Bind(GLFW_KEY_W, [&]{
-        if (InputAllowed())
+        if (MovementAllowed())
         {
             gameRunner.GetMovementManager().SetSpeedScale(ShiftHeld() ? 3.0f : 1.0f);
             // Level with the ground also when the view is tilted
             auto strafe = mouselook.IsEnabled();
             gameRunner.GetMovementManager().MoveForward(strafe);
         }});
-    inputHandler.Bind(GLFW_KEY_A, [&]{ if (InputAllowed()) StepSideways(false); });
+    inputHandler.Bind(GLFW_KEY_A, [&]{ if (MovementAllowed()) StepSideways(false); });
     inputHandler.Bind(GLFW_KEY_D, [&]{
         // Not when pressed with Cmd/Ctrl: Cmd+D toggles the debug windows.
         // The modifiers reported with the last key press, not glfwGetKey:
@@ -629,9 +635,9 @@ int main(int argc, char** argv)
         // took it) would otherwise block D for good.
         const auto modifierHeld = inputHandler.GetPressedModifiers()
             & (GLFW_MOD_SUPER | GLFW_MOD_CONTROL);
-        if (InputAllowed() && !modifierHeld) StepSideways(true); });
+        if (MovementAllowed() && !modifierHeld) StepSideways(true); });
     inputHandler.Bind(GLFW_KEY_S, [&]{
-        if (InputAllowed())
+        if (MovementAllowed())
         {
             gameRunner.GetMovementManager().SetSpeedScale(ShiftHeld() ? 3.0f : 1.0f);
             // Level with the ground also when the view is tilted
@@ -639,19 +645,19 @@ int main(int argc, char** argv)
             gameRunner.GetMovementManager().MoveBackward(strafe);
         }});
     inputHandler.Bind(GLFW_KEY_Q, [&]{
-        if (InputAllowed())
+        if (MovementAllowed())
         {
             cameraPtr->SetSpeedScale(ShiftHeld() ? 3.0f : 1.0f);
             cameraPtr->RotateLeft();
         }});
     inputHandler.Bind(GLFW_KEY_E, [&]{ 
-        if (InputAllowed())
+        if (MovementAllowed())
         {
             cameraPtr->SetSpeedScale(ShiftHeld() ? 3.0f : 1.0f);
             cameraPtr->RotateRight();
         }});
-    inputHandler.Bind(GLFW_KEY_X, [&]{ if (InputAllowed()) cameraPtr->RotateVerticalUp(); });
-    inputHandler.Bind(GLFW_KEY_Y, [&]{ if (InputAllowed()) cameraPtr->RotateVerticalDown(); });
+    inputHandler.Bind(GLFW_KEY_X, [&]{ if (MovementAllowed()) cameraPtr->RotateVerticalUp(); });
+    inputHandler.Bind(GLFW_KEY_Y, [&]{ if (MovementAllowed()) cameraPtr->RotateVerticalDown(); });
     // Cmd+D (Ctrl+D elsewhere): debug windows. Plain I opens the inventory.
     inputHandler.BindPressed(GLFW_KEY_D, [&]{
         if (!(inputHandler.GetPressedModifiers() & (GLFW_MOD_SUPER | GLFW_MOD_CONTROL)))
@@ -675,7 +681,7 @@ int main(int argc, char** argv)
     }
     // Space: hop (held: hop again on landing)
     inputHandler.Bind(GLFW_KEY_SPACE, [&]{
-        if (InMainWorldView() && InputAllowed())
+        if (InMainWorldView() && MovementAllowed())
             gameRunner.GetMovementManager().Hop();
     });
     // C: crouch while held. Bind is polled, so this is reset every frame
@@ -802,7 +808,7 @@ int main(int argc, char** argv)
             {
                 // Always tracked, applied only while the player may move
                 const auto angle = mouselook.Turn(glm::vec2{pos}, partyCamera.GetAngle());
-                if (InputAllowed())
+                if (MovementAllowed())
                     partyCamera.SetAngle(angle);
                 return;
             }
@@ -934,7 +940,7 @@ int main(int argc, char** argv)
             {
                 mainView.ClearHeldNavigationButton();
             }
-            else if (InputAllowed())
+            else if (MovementAllowed())
             {
                 const auto speedScale = ShiftHeld() ? 3.0f : 1.0f;
                 switch (mainView.GetHeldNavigationButton())
@@ -965,7 +971,7 @@ int main(int argc, char** argv)
         {
             gameRunner.GetMovementManager().Update();
             gameRunner.GetMovementManager().SetCrouching(
-                crouchHeld && InMainWorldView() && InputAllowed());
+                crouchHeld && InMainWorldView() && MovementAllowed());
             gameRunner.GetMovementManager().UpdateHeight(deltaTime);
         }
 
