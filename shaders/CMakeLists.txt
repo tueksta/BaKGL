@@ -24,6 +24,7 @@ list(APPEND SHADERS
     sky
     model
     shadowModel
+    ocean
 )
 # Full screen passes: fullscreen.vert.glsl with <name>.frag.glsl
 list(APPEND FULLSCREEN_SHADERS

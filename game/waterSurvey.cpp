@@ -206,21 +206,25 @@ WaterSurvey::Field WaterSurvey::BuildField(float cellSize) const
     Field field{};
     if (water.Empty()) return field;
 
-    // A margin of two cells, so the shore and the world's edge lie inside
+    // A margin for the open sea beyond the edge of the world (and two
+    // cells more, so the shore and the world's edge lie inside)
     constexpr std::size_t maxCells = 4u << 20;
+    const auto Margin = [&](float size){
+        return static_cast<unsigned>(std::ceil(sOceanMargin / size)) + 2u; };
     const auto Cells = [&](float size){
-        return glm::uvec2{glm::ceil((hi - lo) / size)} + 4u; };
+        return glm::uvec2{glm::ceil((hi - lo) / size)} + 2u * Margin(size); };
     while (static_cast<std::size_t>(Cells(cellSize).x) * Cells(cellSize).y > maxCells)
         cellSize *= 2.0f;
     const auto size = Cells(cellSize);
     const int width = static_cast<int>(size.x);
     const int height = static_cast<int>(size.y);
-    field.mOrigin = lo - 2.0f * cellSize;
+    field.mOrigin = lo - static_cast<float>(Margin(cellSize)) * cellSize;
     field.mCellSize = cellSize;
     field.mWidth = size.x;
     field.mHeight = size.y;
 
-    enum Kind : std::uint8_t { Unknown, Wet, Bridge, Dry, Nothing };
+    // (Ocean: beyond the edge of the world, nearer to its water than its land)
+    enum Kind : std::uint8_t { Unknown, Wet, Bridge, Dry, Nothing, Ocean };
     std::vector<std::uint8_t> kinds(static_cast<std::size_t>(width) * height, Unknown);
     const LandIndex land{mLand};
     const auto Index = [&](int x, int y){ return static_cast<std::size_t>(y) * width + x; };
@@ -247,7 +251,7 @@ WaterSurvey::Field WaterSurvey::BuildField(float cellSize) const
         return static_cast<Kind>(kind);
     };
     const auto Passable = [&](int x, int y){
-        const auto k = KindAt(x, y); return k == Wet || k == Bridge; };
+        const auto k = KindAt(x, y); return k == Wet || k == Bridge || k == Ocean; };
 
     static constexpr std::array<glm::ivec2, 8> neighbours{
         glm::ivec2{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {1, -1}, {-1, 1}, {-1, -1}};
@@ -279,6 +283,73 @@ WaterSurvey::Field WaterSurvey::BuildField(float cellSize) const
                 seen[Index(m.x, m.y)] = true;
                 stack.emplace_back(m);
             }
+        }
+    }
+
+    // Beyond the edge of the world: each spot is open sea or nothing, as
+    // the nearest piece of the edge is water or land
+    {
+        std::vector<glm::ivec2> beyond{};
+        std::vector<bool> seen(kinds.size(), false);
+        for (const auto& c : passable)
+        {
+            for (const auto& n : neighbours)
+            {
+                const auto m = c + n;
+                if (KindAt(m.x, m.y) != Nothing || m.x < 0 || m.y < 0 || m.x >= width || m.y >= height
+                    || seen[Index(m.x, m.y)]) continue;
+                seen[Index(m.x, m.y)] = true;
+                beyond.emplace_back(m);
+            }
+        }
+        for (std::size_t k = 0; k < beyond.size(); k++)
+        {
+            for (const auto& n : neighbours)
+            {
+                const auto m = beyond[k] + n;
+                if (KindAt(m.x, m.y) != Nothing || m.x < 0 || m.y < 0 || m.x >= width || m.y >= height
+                    || seen[Index(m.x, m.y)]) continue;
+                seen[Index(m.x, m.y)] = true;
+                beyond.emplace_back(m);
+            }
+        }
+        // Nearest edge piece, by a flood from both kinds at once
+        enum Side : std::uint8_t { None, Sea, Land };
+        std::vector<std::uint8_t> side(kinds.size(), None);
+        std::vector<glm::ivec2> front{};
+        for (const auto& c : beyond)
+        {
+            const auto NextToKind = [&](Kind kind){
+                return std::any_of(neighbours.begin(), neighbours.end(), [&](const auto& n){
+                    return KindAt(c.x + n.x, c.y + n.y) == kind; }); };
+            const auto s = NextToKind(Wet) ? Sea : NextToKind(Dry) ? Land : None;
+            if (s == None) continue;
+            side[Index(c.x, c.y)] = s;
+            front.emplace_back(c);
+        }
+        while (!front.empty())
+        {
+            std::vector<glm::ivec2> next{};
+            for (const auto& c : front)
+            {
+                for (const auto& n : neighbours)
+                {
+                    const auto m = c + n;
+                    if (m.x < 0 || m.y < 0 || m.x >= width || m.y >= height) continue;
+                    const auto i = Index(m.x, m.y);
+                    if (!seen[i] || side[i] != None) continue;
+                    side[i] = side[Index(c.x, c.y)];
+                    next.emplace_back(m);
+                }
+            }
+            front = std::move(next);
+        }
+        for (const auto& c : beyond)
+        {
+            if (side[Index(c.x, c.y)] != Sea) continue;
+            kinds[Index(c.x, c.y)] = Ocean;
+            passable.emplace_back(c);
+            field.mHasOcean = true;
         }
     }
 
@@ -316,7 +387,7 @@ WaterSurvey::Field WaterSurvey::BuildField(float cellSize) const
         return std::any_of(neighbours.begin(), neighbours.end(), [&](const auto& n){
             return KindAt(c.x + n.x, c.y + n.y) == kind; }); };
     const auto depth = Spread([&](glm::ivec2 c){ return NextTo(c, Dry); }, 0.5f * cellSize);
-    const auto sea = Spread([&](glm::ivec2 c){ return NextTo(c, Nothing); }, 0.0f);
+    const auto sea = Spread([&](glm::ivec2 c){ return KindAt(c.x, c.y) == Ocean; }, 0.0f);
 
     const auto ToByte = [](float v){
         return static_cast<std::uint8_t>(std::lround(std::clamp(v, 0.0f, 1.0f) * 255.0f)); };
@@ -332,7 +403,11 @@ WaterSurvey::Field WaterSurvey::BuildField(float cellSize) const
         auto* texel = &field.mTexels[i * 4];
         texel[0] = ToByte(depth[i] == infinity ? 1.0f : depth[i] / sDepthScale);
         if (sea[i] == infinity) continue;
-        texel[1] = ToByte(1.0f - glm::smoothstep(sSeaFull, sSeaNone, sea[i]));
+        // 255 marks where the open sea surface is drawn: beyond the edge,
+        // and a little into the world's own sea so the two overlap
+        texel[1] = sea[i] <= sOceanOverlap
+            ? 255
+            : std::min<std::uint8_t>(254, ToByte(1.0f - glm::smoothstep(sSeaFull, sSeaNone, sea[i])));
         // Downhill on the distance to the sea
         const auto SeaAt = [&](int x, int y){
             if (!Passable(x, y)) return sea[i];
@@ -352,7 +427,7 @@ WaterSurvey::Field WaterSurvey::BuildField(float cellSize) const
         for (int x = 0; x < width; x++)
         {
             const auto IsPassable = [&](int i, int j){
-                const auto k = kinds[Index(i, j)]; return k == Wet || k == Bridge; };
+                const auto k = kinds[Index(i, j)]; return k == Wet || k == Bridge || k == Ocean; };
             if (IsPassable(x, y)) continue;
             for (const auto& n : neighbours)
             {
@@ -361,6 +436,9 @@ WaterSurvey::Field WaterSurvey::BuildField(float cellSize) const
                 if (!IsPassable(m.x, m.y)) continue;
                 for (unsigned k = 1; k < 4; k++)
                     field.mTexels[Index(x, y) * 4 + k] = field.mTexels[Index(m.x, m.y) * 4 + k];
+                // (no open sea surface under the land)
+                field.mTexels[Index(x, y) * 4 + 1] = std::min<std::uint8_t>(
+                    254, field.mTexels[Index(x, y) * 4 + 1]);
                 break;
             }
         }

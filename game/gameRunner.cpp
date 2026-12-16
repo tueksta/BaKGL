@@ -993,7 +993,8 @@ void GameRunner::FinishWater()
         .mOrigin = field.mOrigin,
         .mSize = glm::vec2{field.mWidth, field.mHeight} * field.mCellSize,
         .mLayer = static_cast<float>(
-            mZoneData->mZoneTextures.GetTerrainOffset(BAK::Terrain::River))};
+            mZoneData->mZoneTextures.GetTerrainOffset(BAK::Terrain::River)),
+        .mHasOcean = field.mHasOcean};
     mLogger.Info() << "Water field " << field.mWidth << " x " << field.mHeight
         << " cells of " << field.mCellSize << "\n";
 }

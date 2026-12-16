@@ -109,7 +109,7 @@ TEST(WaterSurveyTest, FieldTellsSeaFromRiverAndFlowsToTheSea)
 
     const auto sea = field.At({15000, 2000});
     ASSERT_TRUE(sea);
-    EXPECT_EQ((*sea)[1], 255);  // open sea
+    EXPECT_GE((*sea)[1], 254);  // open sea
     // In the middle of the strip, 5000 from the land on three sides
     const auto middle = field.At({5000, 5000});
     EXPECT_NEAR((*middle)[0], 255.0f * 5000 / WaterSurvey::sDepthScale, 25.0f);
@@ -160,6 +160,24 @@ TEST(WaterSurveyTest, IslandIsShoreButSunkenLandIsNot)
     EXPECT_NEAR((*field.At({10000, 12000}))[0], 255.0f * 1000 / WaterSurvey::sDepthScale, 12.0f);
     // Far from both: deep (capped)
     EXPECT_GT((*field.At({3000, 3000}))[0], 90);
+}
+
+TEST(WaterSurveyTest, OpenSeaBeyondTheEdgeOnTheWaterSideOnly)
+{
+    const auto field = Delta().BuildField(400.0f);
+    // Beyond the sea's edge: open sea surface, deepening, no shore there
+    const auto beyond = field.At({15000, -10000});
+    ASSERT_TRUE(beyond);
+    EXPECT_EQ((*beyond)[1], 255);
+    EXPECT_GT((*field.At({5000, -8000}))[0], (*field.At({5000, 1000}))[0]);
+    EXPECT_TRUE(field.At({15000, -25000}));
+    // The world's own sea near the edge carries the surface too (overlap),
+    // further in not
+    EXPECT_EQ((*field.At({15000, 500}))[1], 255);
+    EXPECT_EQ((*field.At({15000, 8000}))[1], 254);
+    // Beyond the land's edge: nothing
+    EXPECT_EQ((*field.At({-15000, 30000}))[1], 0);
+    EXPECT_EQ((*field.At({-15000, 30000}))[0], 0);
 }
 
 }

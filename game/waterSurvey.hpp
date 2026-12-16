@@ -48,7 +48,10 @@ public:
     //     in the water (islands, rocks) is.
     //  G  sea: 1 on the open sea, fading to 0 up the rivers. Water is sea
     //     near where it runs into the edge of the world, measured along
-    //     the water.
+    //     the water. Beyond the edge of the world, where its nearest piece
+    //     is water, lies open sea (to sOceanMargin, and further as the
+    //     texture's edge repeats); 255 exactly marks where its surface is
+    //     drawn, 254 the most elsewhere.
     //  BA flow: direction towards the sea (x, y), 0.5 = none (water that
     //     never reaches the sea, for now)
     // Waterfalls (water that is not flat) are left out for now. Cells next
@@ -60,6 +63,8 @@ public:
         unsigned mWidth{};
         unsigned mHeight{};
         std::vector<std::uint8_t> mTexels{};
+        // Whether open sea lies beyond the edge of the world
+        bool mHasOcean{false};
 
         // The texel at a point (game units); none outside the grid
         std::optional<std::array<std::uint8_t, 4>> At(glm::vec2 point) const;
@@ -71,6 +76,11 @@ public:
     // Along the water from the edge of the world: all sea, then river
     static constexpr float sSeaFull = 15000.0f;
     static constexpr float sSeaNone = 30000.0f;
+    // The open sea computed beyond the edge of the world (its depth is
+    // the deepest by then), and how far its surface reaches into the
+    // world's own sea along the water
+    static constexpr float sOceanMargin = 30000.0f;
+    static constexpr float sOceanOverlap = 1200.0f;
 
     struct Water
     {

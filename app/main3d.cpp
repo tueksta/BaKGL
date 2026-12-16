@@ -1108,6 +1108,7 @@ int main(int argc, char** argv)
                         false,
                         gameRunner.IsCombatCameraActive(),
                         &gameRunner.mSystems->GetRenderableGrid(gameRunner.GetZoneRenderData()));
+                    renderer.DrawOcean(light, lightCamera, sceneCamera);
 
                     if (!gameRunner.mGameState.GetOverheadView())
                     {

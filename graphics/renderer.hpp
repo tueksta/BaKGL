@@ -8,6 +8,7 @@
 #include "graphics/modelOverrides.hpp"
 #include "graphics/opengl.hpp"
 #include "graphics/framebuffer.hpp"
+#include "graphics/glResources.hpp"
 #include "graphics/frustum.hpp"
 #include "graphics/spatialGrid.hpp"
 #include "graphics/renderData.hpp"
@@ -43,6 +44,8 @@ struct WaterField
     float mLayer{-1000.0f};
     // 0 off, 1 depth and sea, 2 flow
     int mDebug{0};
+    // Whether open sea lies beyond the edge of the world
+    bool mHasOcean{false};
 };
 
 struct Light
@@ -112,6 +115,7 @@ struct WorldShaderUniforms
     GLuint mWaterFieldOrigin;
     GLuint mWaterFieldSize;
     GLuint mWaterLayer;
+    GLuint mWaterActive;
     GLuint mWaterDebug;
     GLuint mPhysicalAir;
     GLuint mAirKmPerUnit;
@@ -154,6 +158,7 @@ struct WorldShaderUniforms
             .mWaterFieldOrigin = U("waterFieldOrigin"),
             .mWaterFieldSize = U("waterFieldSize"),
             .mWaterLayer = U("waterLayer"),
+            .mWaterActive = U("waterActive"),
             .mWaterDebug = U("waterDebug"),
             .mPhysicalAir = U("physicalAir"),
             .mAirKmPerUnit = U("airKmPerUnit"),
@@ -315,6 +320,15 @@ public:
             return shader.Compile();
         })},
         mSpriteShaderUniforms{WorldShaderUniforms::For(mSpriteShader)},
+        mOceanShader{std::invoke([]{
+            auto shader = ShaderProgram{"ocean.vert.glsl", "ocean.frag.glsl"};
+            return shader.Compile();
+        })},
+        mOceanShaderUniforms{WorldShaderUniforms::For(mOceanShader)},
+        mOceanViewProjection{mOceanShader.GetUniformLocation("oceanViewProjection")},
+        mOceanCentre{mOceanShader.GetUniformLocation("oceanCentre")},
+        mOceanExtent{mOceanShader.GetUniformLocation("oceanExtent")},
+        mOceanVertices{GLVertexArray::Create()},
         mModel3DShader{std::invoke([]{
             auto shader = ShaderProgram{"model.vert.glsl", "model.frag.glsl"};
             return shader.Compile();
@@ -427,6 +441,31 @@ public:
             light.mClouds,
             light.mCloudShadow,
             camera.GetNormalisedPosition());
+    }
+
+    // The open sea beyond the edge of the world, at sea level around the
+    // camera; behind the world's own faces where they overlap
+    template <typename Camera>
+    void DrawOcean(const Light& light, const Camera& lightCamera, const Camera& camera)
+    {
+        if (light.mWater.mTexture == 0 || !light.mWater.mHasOcean) return;
+        mOceanShader.UseProgramGL();
+        SetWorldUniforms(mOceanShader, mOceanShaderUniforms, light, lightCamera, camera);
+        mOceanShader.SetUniform(mOceanViewProjection,
+            camera.GetProjectionMatrix() * camera.GetViewMatrix());
+        const auto position = camera.GetPosition();
+        mOceanShader.SetUniform(mOceanCentre, glm::vec2{position.x, position.z});
+        mOceanShader.SetUniform(mOceanExtent, Float{sOceanExtent});
+
+        const bool culling = glIsEnabled(GL_CULL_FACE);
+        glDisable(GL_CULL_FACE);
+        glEnable(GL_POLYGON_OFFSET_FILL);
+        glPolygonOffset(1.0f, 4.0f);
+        glBindVertexArray(mOceanVertices.Get());
+        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+        glBindVertexArray(0);
+        glDisable(GL_POLYGON_OFFSET_FILL);
+        if (culling) glEnable(GL_CULL_FACE);
     }
 
     template <typename Renderables, typename DynamicRenderables, typename Camera>
@@ -681,7 +720,8 @@ private:
         shader.SetUniform(uniforms.mWaterFieldOrigin, light.mWater.mOrigin);
         shader.SetUniform(uniforms.mWaterFieldSize, light.mWater.mSize);
         shader.SetUniform(uniforms.mWaterLayer, Float{light.mWater.mLayer});
-        shader.SetUniform(uniforms.mWaterDebug, light.mWater.mTexture != 0 ? light.mWater.mDebug : 0);
+        shader.SetUniform(uniforms.mWaterDebug, light.mWater.mDebug);
+        shader.SetUniform(uniforms.mWaterActive, light.mWater.mTexture != 0 ? 1 : 0);
         glActiveTexture(GL_TEXTURE0 + sWaterFieldUnit);
         glBindTexture(GL_TEXTURE_2D, light.mWater.mTexture);
         glActiveTexture(GL_TEXTURE0);
@@ -792,6 +832,8 @@ private:
     // 4 and 5: clouds)
     static constexpr GLuint sModelTextureUnit = 2;
     static constexpr GLuint sWaterFieldUnit = 3;
+    // Half the open sea's square, world units (the far plane is at 4000)
+    static constexpr float sOceanExtent = 4000.0f;
 
 public:
     unsigned GetClickedEntity(glm::vec2 click)
@@ -979,6 +1021,13 @@ private:
     WorldShaderUniforms mModelShaderUniforms;
     ShaderProgramHandle mSpriteShader;
     WorldShaderUniforms mSpriteShaderUniforms;
+    ShaderProgramHandle mOceanShader;
+    WorldShaderUniforms mOceanShaderUniforms;
+    GLuint mOceanViewProjection;
+    GLuint mOceanCentre;
+    GLuint mOceanExtent;
+    // (none: the corners come from the vertex number)
+    GLVertexArray mOceanVertices;
     ShaderProgramHandle mModel3DShader;
     WorldShaderUniforms mModel3DWorld;
     ModelShaderUniforms mModel3DUniforms;
