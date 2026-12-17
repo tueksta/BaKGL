@@ -488,27 +488,62 @@ float MovementManager::ComputeTerrainHeight(BAK::GamePosition playerPos) const
     }
 
     const auto playerBakPos = glm::ivec2{playerPos};
+    return TerrainHeight(
+        mSystems->GetNearbyCollisions(mSystems->GetAllowables(), playerBakPos, sMaxCollisionDistSq),
+        glm::vec2{playerBakPos},
+        mDefaultHeight);
+}
 
-    for (const auto& item : mSystems->GetNearbyCollisions(
-            mSystems->GetAllowables(), playerBakPos, sMaxCollisionDistSq))
+namespace {
+
+// The height of an area at a point, if the point is on it
+std::optional<float> HeightOn(const CollisionItem& item, glm::vec2 point, float baseHeight)
+{
+    const auto modelSpace = BAK::WorldToModelClipSpace(
+        point,
+        glm::vec2{item.GetBakLocation()},
+        item.GetRotationY(),
+        item.GetScale());
+    const auto height = BAK::ComputeHeight(modelSpace, item.GetModelClip());
+    if (!height) return std::nullopt;
+    return BAK::ComputeWorldHeight(*height, item.GetScale(), baseHeight);
+}
+
+}
+
+float TerrainHeight(
+    const std::vector<CollisionItem>& areas,
+    glm::vec2 centre,
+    float baseHeight)
+{
+    // The highest area here, not the first found: where a bridge and the
+    // ground under it overlap, the party stands on the bridge
+    std::optional<float> best{};
+    bool onBridge = false;
+    for (const auto& item : areas)
     {
-        auto modelSpace = BAK::WorldToModelClipSpace(
-            glm::vec2{playerBakPos},
-            glm::vec2{item.GetBakLocation()},
-            item.GetRotationY(),
-            item.GetScale());
-
-        auto height = BAK::ComputeHeight(modelSpace, item.GetModelClip());
-        if (height)
+        const auto height = HeightOn(item, centre, baseHeight);
+        if (!height) continue;
+        best = std::max(best.value_or(*height), *height);
+        onBridge = onBridge || item.GetEntityType() == BAK::EntityType::BRIDGE;
+    }
+    // A bridge's pieces leave thin gaps between them: off the bridge here
+    // but on it within the body's reach, the party is still on it
+    if (!onBridge)
+    {
+        for (const auto& item : areas)
         {
-            return BAK::ComputeWorldHeight(
-                *height,
-                item.GetScale(),
-                mDefaultHeight);
+            if (item.GetEntityType() != BAK::EntityType::BRIDGE) continue;
+            for (unsigned i = 0; i < sBodyPoints; i++)
+            {
+                const auto angle = glm::two_pi<float>() * i / sBodyPoints;
+                const auto point = centre + sBodyRadius * glm::vec2{std::cos(angle), std::sin(angle)};
+                if (const auto height = HeightOn(item, point, baseHeight))
+                    best = std::max(best.value_or(*height), *height);
+            }
         }
     }
-
-    return mDefaultHeight;
+    return best.value_or(baseHeight);
 }
 
 // A heading only counts as open if the whole way ahead is free, not just

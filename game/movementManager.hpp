@@ -12,10 +12,12 @@
 
 #include <optional>
 #include <unordered_map>
+#include <vector>
 
 class Camera;
 
 class Systems;
+class CollisionItem;
 
 namespace BAK {
 class GameState;
@@ -127,5 +129,13 @@ private:
 
     const Logging::Logger& mLogger;
 };
+
+// The height the party stands at (eye height above the highest walkable
+// area at centre, bridges also within the body's reach), from areas near
+// it; baseHeight if on none
+float TerrainHeight(
+    const std::vector<CollisionItem>& areas,
+    glm::vec2 centre,
+    float baseHeight);
 
 }
