@@ -166,6 +166,11 @@ bool MovementManager::CannotMoveHere(BAK::GamePosition playerPos) const
         {
             continue;
         }
+        // River models (r0...): their outlines take in the banks too
+        if (mWalkableRiverBanks && item.GetModelClip().mName.starts_with("r0"))
+        {
+            continue;
+        }
 
         if (Covers(item, centre))
         {

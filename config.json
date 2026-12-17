@@ -45,6 +45,9 @@
         "AdvanceTime": true,
         "CombatSpeed": 1.0,
         "ClipEnabled": true,
+        // Walk on river banks (only the water itself blocks); false: the
+        // original, whose river outlines block the banks too
+        "WalkableRiverBanks": true,
         "MoveUnitsPerSecond": 6400.0,
         "NonRotatingMap": false,
         // At launch, load the most recent save instead of showing the menu

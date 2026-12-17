@@ -100,6 +100,7 @@ Game LoadGame(const nlohmann::json& config)
         game.mAdvanceTime = c.value("AdvanceTime", true);
         game.mCombatSpeed = c.value("CombatSpeed", 1.0);
         game.mClipEnabled = c.value("ClipEnabled", false);
+        game.mWalkableRiverBanks = c.value("WalkableRiverBanks", true);
         game.mWallSlide = c.value("WallSlide", true);
         game.mMouselook = c.value("Mouselook", true);
         game.mPhysicalAtmosphere = c.value("PhysicalAtmosphere", true);

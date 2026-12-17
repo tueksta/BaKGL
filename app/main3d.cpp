@@ -378,6 +378,7 @@ int main(int argc, char** argv)
         config.mGame.mNonRotatingMap};
 
     gameRunner.GetMovementManager().SetClipEnabled(config.mGame.mClipEnabled);
+    gameRunner.GetMovementManager().SetWalkableRiverBanks(config.mGame.mWalkableRiverBanks);
     renderer.SetModelOverrides(&gameRunner.GetModelOverrides());
 
     // Remember the map orientation chosen in the game (click on the compass)

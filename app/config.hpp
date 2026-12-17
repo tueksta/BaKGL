@@ -69,6 +69,9 @@ struct Game
     bool mAdvanceTime{true};
     double mCombatSpeed{1.0};
     bool mClipEnabled{false};
+    // Walk on river banks (only the water itself blocks); false: the
+    // original's river outlines block banks too
+    bool mWalkableRiverBanks{true};
     bool mWallSlide{true};
     // Mouselook (also on the preferences screen) and its speed
     bool mMouselook{true};

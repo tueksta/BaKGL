@@ -91,6 +91,9 @@ public:
     void UpdateHeight(double elapsedSeconds);
 
     void SetClipEnabled(bool clip) { mClipEnabled = clip; }
+    // Whether the party may walk on river banks: the river models' outlines
+    // block banks and water alike; the water alone blocks then (WaterMap)
+    void SetWalkableRiverBanks(bool walkable) { mWalkableRiverBanks = walkable; }
     bool GetClipEnabled() const { return mClipEnabled; }
     void SetWallSlide(bool slide) { mWallSlide = slide; }
     bool GetWallSlide() const { return mWallSlide; }
@@ -122,6 +125,7 @@ private:
     // 0 standing, 1 fully crouched
     float mCrouch{0.0f};
     bool mClipEnabled{false};
+    bool mWalkableRiverBanks{true};
     bool mWallSlide{true};
 
     std::optional<BAK::GameHeading> mPendingTurnHeading;
