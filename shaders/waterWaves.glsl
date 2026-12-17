@@ -4,6 +4,7 @@
 // shore), G sea (255 exactly: the open sea surface is drawn there), BA flow
 // towards the sea, 0.5 = none
 
+#include "noise.glsl"
 #include "time.glsl"
 
 uniform sampler2D waterField;
@@ -50,9 +51,44 @@ void AddWave(inout vec3 h, vec2 p, vec2 direction, float wavelength,
     h += amplitude * vec3(sin(a), k * cos(a) * direction);
 }
 
+// A river's current (metres a second): wild mountain rivers
+const float sRiverSpeed = 4.0;
+// How long a flow layer slides before it starts over (seconds)
+const float sFlowPeriod = 1.5;
+
+// Noise carried along by the current (a flow map: two layers, each sliding
+// with the current for a period and then starting over somewhere else,
+// crossfaded so neither jump shows). Unlike waves drawn along the flow's
+// direction it stays smooth where the direction turns: no swirls at the
+// banks and bends. 0 to 1. p: metres; flow: direction and strength.
+float FlowNoise(vec2 p, vec2 flow, float scale, float seed)
+{
+    float t = WaterTime() / sFlowPeriod;
+    float sum = 0.0;
+    for (int i = 0; i < 2; i++)
+    {
+        float layer = t + 0.5 * float(i);
+        float phase = fract(layer);
+        float weight = 1.0 - abs(2.0 * phase - 1.0);
+        vec2 q = p - flow * sRiverSpeed * sFlowPeriod * phase;
+        sum += weight * ValueNoise(q / scale + seed + 13.7 * floor(layer) + 31.0 * float(i));
+    }
+    return sum;
+}
+
+// The ripples on a river (or on still water, drifting slowly): only ever
+// above the rest level, as a river lies on the ground (its faces are drawn
+// over the ground's), which would show through every trough
+float RiverRipples(vec2 p, vec2 flow)
+{
+    if (length(flow) < 0.2)
+        flow = vec2(0.08, 0.05);
+    return 0.10 * FlowNoise(p, flow, 5.0, 0.0) + 0.05 * FlowNoise(p, flow, 2.0, 5.0);
+}
+
 // The surface's height above the water's rest level (metres) and its slope
 // (x east, y north): a swell rolling in on the sea, small ripples drawn
-// along a river's flow, both dying down towards the shore. The longest
+// carried along by a river's current, both dying down towards the shore. The longest
 // waves only: they move the surface, finer detail is the fragment
 // shader's.
 vec3 WaterWaves(vec2 game, vec4 field)
@@ -69,25 +105,12 @@ vec3 WaterWaves(vec2 game, vec4 field)
     AddWave(swell, p, normalize(vec2(0.97, 0.25)), 21.0, 0.08, 5.7, 4.1);
     AddWave(swell, p, normalize(vec2(0.35, 0.94)), 13.0, 0.04, 4.5, 2.6);
 
-    // Ripples only ever rise above the rest level: a river lies on the
-    // ground (its faces are drawn over the ground's), which would show
-    // through every trough
-    vec3 ripples = vec3(0.0);
-    if (length(flow) > 0.2)
-    {
-        ripples.x = 0.06 + 0.04 + 0.04;
-        vec2 along = normalize(flow);
-        vec2 across = vec2(-along.y, along.x);
-        AddWave(ripples, p, along, 11.0, 0.06, 1.6, 0.0);
-        AddWave(ripples, p, normalize(along + 0.4 * across), 8.0, 0.04, 1.4, 2.3);
-        AddWave(ripples, p, normalize(along - 0.5 * across), 9.5, 0.04, 1.5, 4.9);
-    }
-    else
-    {
-        ripples.x = 0.04 + 0.03;
-        AddWave(ripples, p, normalize(vec2(0.6, 0.8)), 10.0, 0.04, 0.6, 0.0);
-        AddWave(ripples, p, normalize(vec2(-0.7, 0.7)), 7.0, 0.03, 0.5, 3.0);
-    }
+    // (by its slope from nearby heights: noise has none of its own)
+    float e = 0.5;
+    float r = RiverRipples(p, flow);
+    vec3 ripples = vec3(r,
+        (RiverRipples(p + vec2(e, 0.0), flow) - r) / e,
+        (RiverRipples(p + vec2(0.0, e), flow) - r) / e);
 
     // Still at the shore itself (the first 2 to 3 m), so the water's edge
     // stays on the land's: no gap opens when a wave goes down

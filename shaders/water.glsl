@@ -32,7 +32,7 @@ struct WaterLook
 };
 
 // Fine detail on the waves, too small to move the surface: drifting on the
-// sea, drawn out along the flow and moving with it on a river
+// sea, carried along by the current on a river
 float SeaDetail(vec2 game)
 {
     vec2 drift = vec2(WaterTime() * 40.0, WaterTime() * 25.0);
@@ -43,12 +43,9 @@ float SeaDetail(vec2 game)
 float RiverDetail(vec2 game, vec2 flow)
 {
     if (length(flow) < 0.2)
-        return ValueNoise(game / 400.0 + vec2(WaterTime() * 0.25, WaterTime() * 0.15));
-    flow = normalize(flow);
-    vec2 along = vec2(dot(game, flow), dot(game, vec2(-flow.y, flow.x)));
-    along.x -= WaterTime() * 180.0;
-    return 0.6 * ValueNoise(along / vec2(900.0, 160.0))
-        + 0.4 * ValueNoise(along / vec2(380.0, 70.0) + 5.0);
+        flow = vec2(0.08, 0.05);
+    vec2 p = game / 100.0;
+    return 0.6 * FlowNoise(p, flow, 1.4, 11.0) + 0.4 * FlowNoise(p, flow, 0.6, 23.0);
 }
 
 WaterLook Water(vec2 game, vec4 field, vec3 riverColor)
