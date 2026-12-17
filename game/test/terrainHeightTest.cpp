@@ -48,4 +48,17 @@ TEST(TerrainHeightTest, BridgeAcrossItsGapsAndAboveTheGround)
     EXPECT_FLOAT_EQ(TerrainHeight({}, {0, 0}, eye), eye);
 }
 
+TEST(TerrainHeightTest, BridgePieceWithoutHeightPointIsFlatAtItsBase)
+{
+    // A bridge's middle span: one piece with no height point, base 200
+    const auto ground = Clip({Square({-4000, -4000}, {4000, 4000}, 0)});
+    auto span = Square({-1000, -200}, {1000, 200}, 200);
+    span.mHeightPoint.reset();
+    const auto bridge = Clip({span});
+    const std::vector<CollisionItem> areas{
+        CollisionItem{{0, 0}, 0.0f, 1.0f, &ground, BAK::EntityType::TERRAIN},
+        CollisionItem{{0, 0}, 0.0f, 1.0f, &bridge, BAK::EntityType::BRIDGE}};
+    EXPECT_FLOAT_EQ(TerrainHeight(areas, {0, 0}, 100.0f), 300.0f);
+}
+
 }

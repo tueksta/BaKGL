@@ -73,12 +73,6 @@ public:
     std::optional<PitCross> GetPitCross(
         BAK::GamePosition playerPos, glm::uvec2 pitLocation) const;
     float ComputeTerrainHeight(BAK::GamePosition playerPos) const;
-    // DIAGNOSTIC (temporary)
-    void LogTerrainHeight(
-        const std::vector<CollisionItem>& areas,
-        glm::vec2 centre,
-        float height) const;
-    mutable glm::vec2 mLastHeightLog{-1e9f};
     std::optional<BAK::GameHeading> GetOpenDirection(
         BAK::GamePositionAndHeading playerLocation, float distance, bool followRoad) const;
 
