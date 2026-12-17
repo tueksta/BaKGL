@@ -43,7 +43,7 @@ float SeaDetail(vec2 game)
 float RiverDetail(vec2 game, vec2 flow)
 {
     if (length(flow) < 0.2)
-        return ValueNoise(game / 400.0 + vec2(WaterTime() * 0.08, WaterTime() * 0.05));
+        return ValueNoise(game / 400.0 + vec2(WaterTime() * 0.25, WaterTime() * 0.15));
     flow = normalize(flow);
     vec2 along = vec2(dot(game, flow), dot(game, vec2(-flow.y, flow.x)));
     along.x -= WaterTime() * 180.0;
@@ -77,8 +77,9 @@ WaterLook Water(vec2 game, vec4 field, vec3 riverColor)
 
     WaterLook look;
     look.color = mix(river, seaColor, sea);
-    // Brighter wave crests
-    look.color *= 0.9 + 0.2 * h + 0.25 * waves.x;
+    // Brighter wave crests; on a river the moving detail shows clearly, so
+    // its flow can be seen
+    look.color *= mix(0.78 + 0.44 * h, 0.9 + 0.2 * h, sea) + 0.25 * waves.x;
     // Lighter in the shallows along the shore
     float shallows = 1.0 - smoothstep(0.0, 0.06, depth);
     look.color = mix(look.color, look.color * 1.35 + vec3(0.02, 0.03, 0.03), 0.6 * shallows);

@@ -74,18 +74,19 @@ vec3 WaterWaves(vec2 game, vec4 field)
     {
         vec2 along = normalize(flow);
         vec2 across = vec2(-along.y, along.x);
-        AddWave(ripples, p, along, 11.0, 0.035, 1.6, 0.0);
-        AddWave(ripples, p, normalize(along + 0.4 * across), 8.0, 0.02, 1.4, 2.3);
-        AddWave(ripples, p, normalize(along - 0.5 * across), 9.5, 0.02, 1.5, 4.9);
+        AddWave(ripples, p, along, 11.0, 0.06, 1.6, 0.0);
+        AddWave(ripples, p, normalize(along + 0.4 * across), 8.0, 0.04, 1.4, 2.3);
+        AddWave(ripples, p, normalize(along - 0.5 * across), 9.5, 0.04, 1.5, 4.9);
     }
     else
     {
-        AddWave(ripples, p, normalize(vec2(0.6, 0.8)), 10.0, 0.02, 0.4, 0.0);
-        AddWave(ripples, p, normalize(vec2(-0.7, 0.7)), 7.0, 0.015, 0.3, 3.0);
+        AddWave(ripples, p, normalize(vec2(0.6, 0.8)), 10.0, 0.04, 0.6, 0.0);
+        AddWave(ripples, p, normalize(vec2(-0.7, 0.7)), 7.0, 0.03, 0.5, 3.0);
     }
 
-    // Calm at the shore: no surface above the land's foot
-    float calm = smoothstep(0.0, mix(0.03, 0.1, sea), depth);
+    // Still at the shore itself (the first 2 to 3 m), so the water's edge
+    // stays on the land's: no gap opens when a wave goes down
+    float calm = smoothstep(mix(0.03, 0.04, sea), mix(0.07, 0.12, sea), depth);
     return mix(ripples, swell, sea) * calm * waterMotion;
 }
 

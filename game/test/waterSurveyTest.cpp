@@ -142,4 +142,29 @@ TEST(WaterSurveyTest, OpenSeaSurfaceGoesUnderIslandsAndTheCoast)
     EXPECT_LT((*field.At({8000, 30000}))[1], 255);
 }
 
+TEST(WaterSurveyTest, RiverWithoutSeaFlowsFromItsWaterfall)
+{
+    // A river running east at the foot of a waterfall (a wall standing at
+    // x = 0), and the river above it running towards the fall
+    WaterSurvey survey{};
+    AddWaterRect(survey, {0, 0}, {20000, 2000});
+    survey.AddWater("w", Water{glm::vec3{-20000, 0, 3000}, {0, 0, 3000}, {0, 2000, 3000}});
+    survey.AddWater("w", Water{glm::vec3{-20000, 0, 3000}, {0, 2000, 3000}, {-20000, 2000, 3000}});
+    survey.AddLand("Waterfall", Water{glm::vec3{0, 0, 0}, {0, 2000, 0}, {0, 2000, 3000}});
+    survey.AddLand("Waterfall", Water{glm::vec3{0, 0, 0}, {0, 2000, 3000}, {0, 0, 3000}});
+    AddLand(survey, "Ground", {-25000, -5000}, {25000, 0});
+    AddLand(survey, "Ground", {-25000, 2000}, {25000, 7000});
+    AddLand(survey, "Ground", {20000, 0}, {25000, 2000});
+    AddLand(survey, "Ground", {-25000, 0}, {-20000, 2000});
+    const auto field = survey.BuildField(400.0f);
+    EXPECT_FALSE(field.mHasOcean);
+    // Below: east, away from the fall
+    const auto below = field.At({10000, 1000});
+    EXPECT_GT((*below)[2], 250);
+    EXPECT_NEAR((*below)[3], 128, 3);
+    // Above: east too, towards the fall
+    const auto above = field.At({-10000, 1000});
+    EXPECT_GT((*above)[2], 250);
+}
+
 }

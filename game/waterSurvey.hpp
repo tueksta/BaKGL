@@ -33,9 +33,10 @@ public:
     //     sOceanMargin, and the shader takes all beyond the grid as sea);
     //     255 exactly marks where its surface is drawn, 254 the most
     //     elsewhere.
-    //  BA flow: direction towards the sea (x, y), 0.5 = none (water that
-    //     never reaches the sea, for now)
-    // Waterfalls (water that is not flat) are left out for now. Cells next
+    //  BA flow: direction (x, y) towards the sea; for water that never
+    //     reaches it, away from its waterfalls below them and towards them
+    //     above; 0.5 = none (still water)
+    // Waterfalls' falling water (not flat) is left out. Cells next
     // to water copy its sea and flow, so filtering keeps them at the shore.
     struct Field
     {
@@ -64,6 +65,8 @@ public:
     static constexpr float sOceanOverlap = 1200.0f;
     // and how many cells it reaches under the land next to it
     static constexpr unsigned sOceanUnderLand = 3;
+    // Water this many cells from a waterfall face is at the waterfall
+    static constexpr float sFallReach = 2.0f;
 
     struct Water
     {

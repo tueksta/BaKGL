@@ -82,6 +82,31 @@ public:
         return joined;
     }
 
+    // Whether a land face with this label lies within reach of a point
+    bool Near(glm::vec2 p, const std::string& label, float reach) const
+    {
+        for (auto cx = CellOf(p.x - reach); cx <= CellOf(p.x + reach); cx++)
+        {
+            for (auto cy = CellOf(p.y - reach); cy <= CellOf(p.y + reach); cy++)
+            {
+                const auto it = mCells.find(Key(cx, cy));
+                if (it == mCells.end()) continue;
+                for (const auto i : it->second)
+                {
+                    const auto& t = mLand[i].mTriangle;
+                    if (mLand[i].mLabel != label) continue;
+                    const auto distance = std::min({
+                        WaterMap::SegmentDistance(t[0], t[1], p),
+                        WaterMap::SegmentDistance(t[1], t[2], p),
+                        WaterMap::SegmentDistance(t[2], t[0], p),
+                        WaterMap::DistanceTo(t, p)});
+                    if (distance <= reach) return true;
+                }
+            }
+        }
+        return false;
+    }
+
     // Whether land other than a bridge stands out of water at this height
     bool RaisedAt(glm::vec2 p, float waterHeight) const
     {
@@ -285,6 +310,35 @@ WaterSurvey::Field WaterSurvey::BuildField(float cellSize) const
             return KindAt(c.x + n.x, c.y + n.y) == kind; }); };
     const auto depth = Spread([&](glm::ivec2 c){ return NextTo(c, Dry); }, 0.5f * cellSize);
     const auto sea = Spread([&](glm::ivec2 c){ return KindAt(c.x, c.y) == Ocean; }, 0.0f);
+    // Water that never reaches the sea flows from its waterfalls: away
+    // from them below, towards them above (higher than the pools at their
+    // feet)
+    std::vector<bool> atFall(kinds.size(), false);
+    auto poolHeight = std::numeric_limits<float>::max();
+    for (const auto& c : passable)
+    {
+        if (kinds[Index(c.x, c.y)] != Wet) continue;
+        if (!land.Near(Centre(c.x, c.y), "Waterfall", sFallReach * cellSize)) continue;
+        atFall[Index(c.x, c.y)] = true;
+        if (const auto height = water.HeightAt(Centre(c.x, c.y)))
+            poolHeight = std::min(poolHeight, *height);
+    }
+    const auto fall = Spread([&](glm::ivec2 c){ return atFall[Index(c.x, c.y)]; }, 0.0f);
+    // The way down a distance (towards less of it), if it has one there
+    const auto Towards = [&](const std::vector<float>& distance, glm::ivec2 c)
+        -> std::optional<glm::vec2>
+    {
+        const auto i = Index(c.x, c.y);
+        const auto At = [&](int x, int y){
+            if (!Passable(x, y)) return distance[i];
+            const auto d = distance[Index(x, y)];
+            return d == infinity ? distance[i] : d; };
+        const auto slope = glm::vec2{
+            At(c.x + 1, c.y) - At(c.x - 1, c.y),
+            At(c.x, c.y + 1) - At(c.x, c.y - 1)};
+        if (glm::length(slope) < 1e-3f) return std::nullopt;
+        return -glm::normalize(slope);
+    };
 
     const auto ToByte = [](float v){
         return static_cast<std::uint8_t>(std::lround(std::clamp(v, 0.0f, 1.0f) * 255.0f)); };
@@ -299,24 +353,28 @@ WaterSurvey::Field WaterSurvey::BuildField(float cellSize) const
         const auto i = Index(c.x, c.y);
         auto* texel = &field.mTexels[i * 4];
         texel[0] = ToByte(depth[i] == infinity ? 1.0f : depth[i] / sDepthScale);
-        if (sea[i] == infinity) continue;
-        // 255 marks where the open sea surface is drawn: beyond the edge,
-        // and a little into the world's own sea so the two overlap
-        texel[1] = sea[i] <= sOceanOverlap
-            ? 255
-            : std::min<std::uint8_t>(254, ToByte(1.0f - glm::smoothstep(sSeaFull, sSeaNone, sea[i])));
-        // Downhill on the distance to the sea
-        const auto SeaAt = [&](int x, int y){
-            if (!Passable(x, y)) return sea[i];
-            const auto d = sea[Index(x, y)];
-            return d == infinity ? sea[i] : d; };
-        const auto slope = glm::vec2{
-            SeaAt(c.x + 1, c.y) - SeaAt(c.x - 1, c.y),
-            SeaAt(c.x, c.y + 1) - SeaAt(c.x, c.y - 1)};
-        if (glm::length(slope) < 1e-3f) continue;
-        const auto flow = -glm::normalize(slope);
-        texel[2] = ToByte(0.5f + 0.5f * flow.x);
-        texel[3] = ToByte(0.5f + 0.5f * flow.y);
+        std::optional<glm::vec2> flow{};
+        if (sea[i] == infinity)
+        {
+            if (fall[i] == infinity) continue;
+            flow = Towards(fall, c);
+            const auto height = water.HeightAt(Centre(c.x, c.y));
+            const bool above = height && *height > poolHeight + 2.0f * sRaised;
+            if (flow && !above) flow = -*flow;
+        }
+        else
+        {
+            // 255 marks where the open sea surface is drawn: beyond the
+            // edge, and a little into the world's own sea so the two overlap
+            texel[1] = sea[i] <= sOceanOverlap
+                ? 255
+                : std::min<std::uint8_t>(254, ToByte(1.0f - glm::smoothstep(sSeaFull, sSeaNone, sea[i])));
+            // Down to the sea
+            flow = Towards(sea, c);
+        }
+        if (!flow) continue;
+        texel[2] = ToByte(0.5f + 0.5f * flow->x);
+        texel[3] = ToByte(0.5f + 0.5f * flow->y);
     }
     // Cells along the shore take sea and flow from the water next to them
     for (int y = 0; y < height; y++)
