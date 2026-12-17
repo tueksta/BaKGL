@@ -133,6 +133,22 @@ bool MovementManager::CannotMoveHere(BAK::GamePosition playerPos) const
         return true;
     }
 
+    // A bridge's walls, from off the bridge (on it, the rule above keeps
+    // the party clear of its edges), unless already touching them. Before
+    // the areas below too: any of them covering the ground beside a bridge
+    // (such as the t... models, EXTERIOR) let the party into the walls.
+    const auto currentBakPos = glm::ivec2{mCamera.GetGameLocation().mPosition};
+    const auto& walls = mSystems->GetBridgeWalls();
+    if (walls.Touches(centre, sBodyRadius)
+        && !walls.Touches(glm::vec2{currentBakPos}, sBodyRadius)
+        && !BridgeUnder(
+            mSystems->GetNearbyCollisions(mSystems->GetAllowables(), currentBakPos, sMaxCollisionDistSq),
+            glm::vec2{currentBakPos},
+            mDefaultHeight))
+    {
+        return true;
+    }
+
     // Areas that let the party through something that would otherwise
     // block it: bridges, tunnels, pits, open doors (tested at the centre:
     // on a bridge the body may touch the river).
@@ -159,20 +175,6 @@ bool MovementManager::CannotMoveHere(BAK::GamePosition playerPos) const
             continue;
         }
         return false;
-    }
-
-    // A bridge's walls, from off the bridge (on it, the rule above keeps
-    // the party clear of its edges), unless already touching them
-    const auto currentBakPos = glm::ivec2{mCamera.GetGameLocation().mPosition};
-    const auto& walls = mSystems->GetBridgeWalls();
-    if (walls.Touches(centre, sBodyRadius)
-        && !walls.Touches(glm::vec2{currentBakPos}, sBodyRadius)
-        && !BridgeUnder(
-            mSystems->GetNearbyCollisions(mSystems->GetAllowables(), currentBakPos, sMaxCollisionDistSq),
-            glm::vec2{currentBakPos},
-            mDefaultHeight))
-    {
-        return true;
     }
 
     // Water (where it is drawn), unless the party stands in it already
