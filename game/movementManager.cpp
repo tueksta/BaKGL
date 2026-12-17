@@ -98,6 +98,10 @@ namespace {
 // single point the party slipped through the narrow gaps where the
 // outlines of two river or coast pieces do not quite meet.
 constexpr float sBodyRadius = 20.0f;
+// How far the party keeps from a bridge's walls: the camera's near plane
+// is 100 in front of the eye, and reaches about 140 at the view's corners
+// (closer, the view looks into the stones)
+constexpr float sWallClearance = 140.0f;
 constexpr unsigned sBodyPoints = 8;
 
 bool Covers(const CollisionItem& item, glm::vec2 point)
@@ -141,7 +145,7 @@ bool MovementManager::CannotMoveHere(BAK::GamePosition playerPos) const
     // (such as the t... models, EXTERIOR) let the party into the walls.
     const auto currentBakPos = glm::ivec2{mCamera.GetGameLocation().mPosition};
     const auto& walls = mSystems->GetBridgeWalls();
-    if (walls.Blocks(glm::vec2{currentBakPos}, centre, sBodyRadius)
+    if (walls.Blocks(glm::vec2{currentBakPos}, centre, sWallClearance)
         && !BridgeUnder(
             mSystems->GetNearbyCollisions(mSystems->GetAllowables(), currentBakPos, sMaxCollisionDistSq),
             glm::vec2{currentBakPos},
