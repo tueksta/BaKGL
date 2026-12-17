@@ -1,5 +1,8 @@
 #include "game/movementManager.hpp"
 
+#include <limits>
+#include <sstream>
+
 #include "bak/camera.hpp"
 #include "bak/collision.hpp"
 
@@ -488,10 +491,63 @@ float MovementManager::ComputeTerrainHeight(BAK::GamePosition playerPos) const
     }
 
     const auto playerBakPos = glm::ivec2{playerPos};
-    return TerrainHeight(
-        mSystems->GetNearbyCollisions(mSystems->GetAllowables(), playerBakPos, sMaxCollisionDistSq),
-        glm::vec2{playerBakPos},
-        mDefaultHeight);
+    const auto areas = mSystems->GetNearbyCollisions(
+        mSystems->GetAllowables(), playerBakPos, sMaxCollisionDistSq);
+    const auto height = TerrainHeight(areas, glm::vec2{playerBakPos}, mDefaultHeight);
+    LogTerrainHeight(areas, glm::vec2{playerBakPos}, height);
+    return height;
+}
+
+// DIAGNOSTIC (temporary, for the bridge gaps): when the party moves 50
+// units or more, the walkable areas at its position, or near it if a
+// bridge, with each piece found and its height
+void MovementManager::LogTerrainHeight(
+    const std::vector<CollisionItem>& areas,
+    glm::vec2 centre,
+    float height) const
+{
+    if (glm::distance(centre, mLastHeightLog) < 50.0f) return;
+    mLastHeightLog = centre;
+    std::stringstream ss{};
+    ss << "Height at " << centre << " = " << height << ":";
+    for (const auto& item : areas)
+    {
+        const auto& clip = item.GetModelClip();
+        const bool bridge = item.GetEntityType() == BAK::EntityType::BRIDGE;
+        const auto modelSpace = BAK::WorldToModelClipSpace(
+            centre, glm::vec2{item.GetBakLocation()}, item.GetRotationY(), item.GetScale());
+        // Bridges: also how far the nearest piece is
+        auto nearest = std::numeric_limits<float>::max();
+        for (std::size_t e = 0; e < clip.mElements.size(); e++)
+        {
+            const auto& element = clip.mElements[e];
+            if (BAK::PointInClipElement(modelSpace, element))
+            {
+                const auto h = BAK::ComputeHeight(modelSpace, element);
+                ss << " [" << clip.mName << " " << ToString(item.GetEntityType())
+                    << " piece " << e << "/" << clip.mElements.size()
+                    << (element.mHeightPoint ? "" : " no height point")
+                    << " base " << element.mBaseHeight
+                    << " height " << (h ? std::to_string(*h) : std::string{"none"})
+                    << " scale " << item.GetScale() << "]";
+                nearest = 0.0f;
+            }
+            else if (bridge)
+            {
+                // Distance to the piece: the furthest it lies outside one of
+                // its edges
+                auto outside = 0.0f;
+                for (const auto& p : element.mPoints)
+                    outside = std::max(outside, glm::dot(modelSpace - glm::vec2{p.mXY},
+                        glm::normalize(glm::vec2{p.mNormal})));
+                nearest = std::min(nearest, outside);
+            }
+        }
+        if (bridge && nearest > 0.0f && nearest < 2000.0f)
+            ss << " [" << clip.mName << " BRIDGE nearest piece " << nearest
+                << " model units away]";
+    }
+    mLogger.Info() << ss.str() << "\n";
 }
 
 namespace {
