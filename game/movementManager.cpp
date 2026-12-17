@@ -134,13 +134,14 @@ bool MovementManager::CannotMoveHere(BAK::GamePosition playerPos) const
     }
 
     // A bridge's walls, from off the bridge (on it, the rule above keeps
-    // the party clear of its edges), unless already touching them. Before
+    // the party clear of its edges); touching one already, it may still
+    // step away or along, not nearer (the ramps' edges lie on the walls'
+    // lines: walking beside a ramp is touching them). Before
     // the areas below too: any of them covering the ground beside a bridge
     // (such as the t... models, EXTERIOR) let the party into the walls.
     const auto currentBakPos = glm::ivec2{mCamera.GetGameLocation().mPosition};
     const auto& walls = mSystems->GetBridgeWalls();
-    if (walls.Touches(glm::vec2{currentBakPos}, centre, sBodyRadius)
-        && !walls.Touches(glm::vec2{currentBakPos}, sBodyRadius)
+    if (walls.Blocks(glm::vec2{currentBakPos}, centre, sBodyRadius)
         && !BridgeUnder(
             mSystems->GetNearbyCollisions(mSystems->GetAllowables(), currentBakPos, sMaxCollisionDistSq),
             glm::vec2{currentBakPos},

@@ -156,7 +156,7 @@ public:
     // Whether a circle (centre, radius) touches a wall
     bool Touches(glm::vec2 centre, float radius) const
     {
-        return Touches(centre, centre, radius);
+        return Distance(centre, centre, radius) <= radius;
     }
 
     // Whether a circle moving from one point to another touches a wall on
@@ -164,8 +164,26 @@ public:
     // where it ends let the party step over a wall's thin outline)
     bool Touches(glm::vec2 from, glm::vec2 to, float radius) const
     {
-        const auto lo = glm::min(from, to) - radius;
-        const auto hi = glm::max(from, to) + radius;
+        return Distance(from, to, radius) <= radius;
+    }
+
+    // Whether a step brings the body (radius) into a wall, or nearer to one
+    // it touches already (so it can always step away or along, never in)
+    bool Blocks(glm::vec2 from, glm::vec2 to, float radius) const
+    {
+        const auto onTheWay = Distance(from, to, radius);
+        if (onTheWay > radius) return false;
+        constexpr float sTolerance = 1.0f;
+        return onTheWay < Distance(from, from, radius) - sTolerance;
+    }
+
+    // The nearest a point moving from one point to another comes to a wall,
+    // if within reach (else more than reach)
+    float Distance(glm::vec2 from, glm::vec2 to, float reach) const
+    {
+        float best = reach + 1.0f;
+        const auto lo = glm::min(from, to) - reach;
+        const auto hi = glm::max(from, to) + reach;
         for (auto cx = MapCells::CellOf(lo.x); cx <= MapCells::CellOf(hi.x); cx++)
         {
             for (auto cy = MapCells::CellOf(lo.y); cy <= MapCells::CellOf(hi.y); cy++)
@@ -175,11 +193,11 @@ public:
                 for (const auto index : it->second)
                 {
                     const auto& s = mSegments[index];
-                    if (SegmentsDistance(s[0], s[1], from, to) <= radius) return true;
+                    best = std::min(best, SegmentsDistance(s[0], s[1], from, to));
                 }
             }
         }
-        return false;
+        return best;
     }
 
     // Distance between two segments (0 where they cross)

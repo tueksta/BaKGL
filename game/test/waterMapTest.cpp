@@ -78,4 +78,18 @@ TEST(WallMapTest, ALongStepDoesNotPassAWall)
     EXPECT_FALSE(walls.Touches({-30, 150}, {30, 150}, 20.0f));
 }
 
+TEST(WallMapTest, TouchingAWallTheBodyMayStepAwayOrAlongNotIn)
+{
+    WallMap walls{};
+    walls.Add({glm::vec2{0, -100}, glm::vec2{0, 100}});
+    // From clear of it: not into it
+    EXPECT_TRUE(walls.Blocks({-30, 0}, {-10, 0}, 20.0f));
+    EXPECT_FALSE(walls.Blocks({-60, 0}, {-30, 0}, 20.0f));
+    // Touching it (10 away): away and along, not nearer nor across
+    EXPECT_FALSE(walls.Blocks({-10, 0}, {-40, 0}, 20.0f));
+    EXPECT_FALSE(walls.Blocks({-10, 0}, {-10, 60}, 20.0f));
+    EXPECT_TRUE(walls.Blocks({-10, 0}, {-5, 0}, 20.0f));
+    EXPECT_TRUE(walls.Blocks({-10, 0}, {30, 0}, 20.0f));
+}
+
 }
