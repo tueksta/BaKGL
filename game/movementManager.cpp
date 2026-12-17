@@ -121,6 +121,18 @@ bool MovementManager::CannotMoveHere(BAK::GamePosition playerPos) const
     const auto playerBakPos = glm::ivec2{playerPos};
     const auto centre = glm::vec2{playerBakPos};
 
+    // Off a bridge only where it is barely above the ground: its sides
+    // and the high parts of its ramps are closed (before anything below
+    // lets the party through: the bridge itself is such an area)
+    if (DropsOffBridge(
+            mSystems->GetNearbyCollisions(mSystems->GetAllowables(), playerBakPos, sMaxCollisionDistSq),
+            glm::vec2{glm::ivec2{mCamera.GetGameLocation().mPosition}},
+            centre,
+            mDefaultHeight))
+    {
+        return true;
+    }
+
     // Areas that let the party through something that would otherwise
     // block it: bridges, tunnels, pits, open doors (tested at the centre:
     // on a bridge the body may touch the river).
@@ -524,6 +536,84 @@ std::optional<float> HeightOn(const CollisionItem& item, glm::vec2 point, float 
     return std::nullopt;
 }
 
+// The highest of the bridges (or of the other areas) at a point
+std::optional<float> Highest(
+    const std::vector<CollisionItem>& areas,
+    glm::vec2 point,
+    float baseHeight,
+    bool bridges)
+{
+    std::optional<float> best{};
+    for (const auto& item : areas)
+    {
+        if ((item.GetEntityType() == BAK::EntityType::BRIDGE) != bridges) continue;
+        if (const auto height = HeightOn(item, point, baseHeight))
+            best = std::max(best.value_or(*height), *height);
+    }
+    return best;
+}
+
+glm::vec2 RingPoint(glm::vec2 centre, float radius, unsigned i)
+{
+    const auto angle = glm::two_pi<float>() * i / sBodyPoints;
+    return centre + radius * glm::vec2{std::cos(angle), std::sin(angle)};
+}
+
+// The bridge under the party: at the centre, or else within the body's
+// reach (a bridge's pieces leave thin gaps between them)
+std::optional<float> BridgeUnder(
+    const std::vector<CollisionItem>& areas,
+    glm::vec2 centre,
+    float baseHeight)
+{
+    if (const auto height = Highest(areas, centre, baseHeight, true))
+        return height;
+    std::optional<float> best{};
+    for (unsigned i = 0; i < sBodyPoints; i++)
+    {
+        if (const auto height = Highest(areas, RingPoint(centre, sBodyRadius, i), baseHeight, true))
+            best = std::max(best.value_or(*height), *height);
+    }
+    return best;
+}
+
+// Half the widest gap between a bridge's pieces (11 to 14 units seen)
+constexpr float sBridgeGap = 8.0f;
+// The largest drop off a bridge the party may step down
+constexpr float sMaxBridgeDrop = 40.0f;
+
+// Whether a point of the body is off the bridge (gaps count as bridge)
+// where the ground is far below it
+bool HighAboveGround(
+    const std::vector<CollisionItem>& areas,
+    glm::vec2 point,
+    float bridgeHeight,
+    float baseHeight)
+{
+    if (Highest(areas, point, baseHeight, true)) return false;
+    for (unsigned i = 0; i < sBodyPoints; i++)
+    {
+        if (Highest(areas, RingPoint(point, sBridgeGap, i), baseHeight, true)) return false;
+    }
+    const auto ground = Highest(areas, point, baseHeight, false).value_or(baseHeight);
+    return bridgeHeight - ground > sMaxBridgeDrop;
+}
+
+bool BodyHighAboveGround(
+    const std::vector<CollisionItem>& areas,
+    glm::vec2 centre,
+    float bridgeHeight,
+    float baseHeight)
+{
+    if (HighAboveGround(areas, centre, bridgeHeight, baseHeight)) return true;
+    for (unsigned i = 0; i < sBodyPoints; i++)
+    {
+        if (HighAboveGround(areas, RingPoint(centre, sBodyRadius, i), bridgeHeight, baseHeight))
+            return true;
+    }
+    return false;
+}
+
 }
 
 float TerrainHeight(
@@ -533,32 +623,25 @@ float TerrainHeight(
 {
     // The highest area here, not the first found: where a bridge and the
     // ground under it overlap, the party stands on the bridge
-    std::optional<float> best{};
-    bool onBridge = false;
-    for (const auto& item : areas)
-    {
-        const auto height = HeightOn(item, centre, baseHeight);
-        if (!height) continue;
-        best = std::max(best.value_or(*height), *height);
-        onBridge = onBridge || item.GetEntityType() == BAK::EntityType::BRIDGE;
-    }
-    // A bridge's pieces leave thin gaps between them: off the bridge here
-    // but on it within the body's reach, the party is still on it
-    if (!onBridge)
-    {
-        for (const auto& item : areas)
-        {
-            if (item.GetEntityType() != BAK::EntityType::BRIDGE) continue;
-            for (unsigned i = 0; i < sBodyPoints; i++)
-            {
-                const auto angle = glm::two_pi<float>() * i / sBodyPoints;
-                const auto point = centre + sBodyRadius * glm::vec2{std::cos(angle), std::sin(angle)};
-                if (const auto height = HeightOn(item, point, baseHeight))
-                    best = std::max(best.value_or(*height), *height);
-            }
-        }
-    }
-    return best.value_or(baseHeight);
+    const auto ground = Highest(areas, centre, baseHeight, false);
+    const auto bridge = BridgeUnder(areas, centre, baseHeight);
+    if (ground && bridge) return std::max(*ground, *bridge);
+    return bridge.value_or(ground.value_or(baseHeight));
+}
+
+bool DropsOffBridge(
+    const std::vector<CollisionItem>& areas,
+    glm::vec2 from,
+    glm::vec2 to,
+    float baseHeight)
+{
+    const auto bridge = BridgeUnder(areas, from, baseHeight);
+    if (!bridge) return false;
+    // Already at the edge (as placed there by an older version or a save):
+    // it may move along and away from it, only not off
+    if (BodyHighAboveGround(areas, from, *bridge, baseHeight))
+        return HighAboveGround(areas, to, *bridge, baseHeight);
+    return BodyHighAboveGround(areas, to, *bridge, baseHeight);
 }
 
 // A heading only counts as open if the whole way ahead is free, not just

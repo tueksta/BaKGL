@@ -61,4 +61,36 @@ TEST(TerrainHeightTest, BridgePieceWithoutHeightPointIsFlatAtItsBase)
     EXPECT_FLOAT_EQ(TerrainHeight(areas, {0, 0}, 100.0f), 300.0f);
 }
 
+TEST(TerrainHeightTest, BridgeSidesClosedWhereHighRampFootOpen)
+{
+    // A bridge along x from -1000 to 1000, 400 wide, 200 high, in two
+    // pieces with a 10 unit gap; a ramp from x 1000 to 2000 down to 0 at
+    // its foot (heights in steps: 200, 100, 20, 0)
+    const auto ground = Clip({Square({-4000, -4000}, {4000, 4000}, 0)});
+    const auto bridge = Clip({
+        Square({-1000, -200}, {-5, 200}, 200), Square({5, -200}, {1000, 200}, 200),
+        Square({1000, -200}, {1300, 200}, 100), Square({1300, -200}, {1700, 200}, 20),
+        Square({1700, -200}, {2000, 200}, 0)});
+    const std::vector<CollisionItem> areas{
+        CollisionItem{{0, 0}, 0.0f, 1.0f, &ground, BAK::EntityType::TERRAIN},
+        CollisionItem{{0, 0}, 0.0f, 1.0f, &bridge, BAK::EntityType::BRIDGE}};
+    constexpr float eye = 100.0f;
+    // Along the bridge, across its gap
+    EXPECT_FALSE(DropsOffBridge(areas, {-100, 0}, {100, 0}, eye));
+    // Sideways on the span: up to a body's width from the edge, no further
+    EXPECT_FALSE(DropsOffBridge(areas, {-500, 0}, {-500, 170}, eye));
+    EXPECT_TRUE(DropsOffBridge(areas, {-500, 0}, {-500, 190}, eye));
+    EXPECT_TRUE(DropsOffBridge(areas, {-500, 0}, {-500, 300}, eye));
+    // Sideways off the high part of the ramp: closed
+    EXPECT_TRUE(DropsOffBridge(areas, {1150, 0}, {1150, 300}, eye));
+    // Sideways off the ramp's foot: open
+    EXPECT_FALSE(DropsOffBridge(areas, {1500, 0}, {1500, 300}, eye));
+    EXPECT_FALSE(DropsOffBridge(areas, {1900, 150}, {1900, 300}, eye));
+    // Already at the edge: may move along it, not off
+    EXPECT_FALSE(DropsOffBridge(areas, {-500, 190}, {-450, 190}, eye));
+    EXPECT_TRUE(DropsOffBridge(areas, {-500, 190}, {-500, 300}, eye));
+    // Not on a bridge: nothing to drop off
+    EXPECT_FALSE(DropsOffBridge(areas, {-500, 1000}, {-500, 300}, eye));
+}
+
 }

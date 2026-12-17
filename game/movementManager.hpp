@@ -142,4 +142,13 @@ float TerrainHeight(
     glm::vec2 centre,
     float baseHeight);
 
+// Whether a step from `from` to `to` leaves the bridge the party is on
+// where it is high above the ground (more than a small step down): also
+// for any point of the body, so the party keeps clear of the edge
+bool DropsOffBridge(
+    const std::vector<CollisionItem>& areas,
+    glm::vec2 from,
+    glm::vec2 to,
+    float baseHeight);
+
 }
