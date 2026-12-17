@@ -33,7 +33,7 @@ private:
 // How loud a waterfall this far away (game units) roars, 0 to 1: full up
 // close, silent from sWaterfallReach on
 float WaterfallLoudness(float distance);
-inline constexpr float sWaterfallNear = 800.0f;
-inline constexpr float sWaterfallReach = 8000.0f;
+inline constexpr float sWaterfallNear = 1500.0f;
+inline constexpr float sWaterfallReach = 30000.0f;
 
 }
