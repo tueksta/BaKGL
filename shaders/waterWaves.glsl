@@ -69,9 +69,13 @@ vec3 WaterWaves(vec2 game, vec4 field)
     AddWave(swell, p, normalize(vec2(0.97, 0.25)), 21.0, 0.08, 5.7, 4.1);
     AddWave(swell, p, normalize(vec2(0.35, 0.94)), 13.0, 0.04, 4.5, 2.6);
 
+    // Ripples only ever rise above the rest level: a river lies on the
+    // ground (its faces are drawn over the ground's), which would show
+    // through every trough
     vec3 ripples = vec3(0.0);
     if (length(flow) > 0.2)
     {
+        ripples.x = 0.06 + 0.04 + 0.04;
         vec2 along = normalize(flow);
         vec2 across = vec2(-along.y, along.x);
         AddWave(ripples, p, along, 11.0, 0.06, 1.6, 0.0);
@@ -80,6 +84,7 @@ vec3 WaterWaves(vec2 game, vec4 field)
     }
     else
     {
+        ripples.x = 0.04 + 0.03;
         AddWave(ripples, p, normalize(vec2(0.6, 0.8)), 10.0, 0.04, 0.6, 0.0);
         AddWave(ripples, p, normalize(vec2(-0.7, 0.7)), 7.0, 0.03, 0.5, 3.0);
     }
