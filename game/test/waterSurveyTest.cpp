@@ -182,4 +182,17 @@ TEST(WaterSurveyTest, OpenSeaBeyondTheEdgeAllAround)
     EXPECT_TRUE(field.mHasOcean);
 }
 
+TEST(WaterSurveyTest, OpenSeaSurfaceGoesUnderIslandsAndTheCoast)
+{
+    auto survey = Delta();
+    AddLand(survey, "model", {14000, -16000}, {16000, -14000}, 800);  // an islet out at sea
+    const auto field = survey.BuildField(400.0f);
+    // Under the islet: no water, but the open sea surface (no gap at its foot)
+    EXPECT_EQ((*field.At({15000, -15000}))[0], 0);
+    EXPECT_EQ((*field.At({15000, -15000}))[1], 255);
+    // A little under the land along the open sea too, but not far inland
+    EXPECT_EQ((*field.At({-4700, 30000}))[1], 255);
+    EXPECT_LT((*field.At({8000, 30000}))[1], 255);
+}
+
 }

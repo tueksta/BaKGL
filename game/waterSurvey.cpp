@@ -401,6 +401,31 @@ WaterSurvey::Field WaterSurvey::BuildField(float cellSize) const
             }
         }
     }
+    // The open sea surface goes on a little under the land next to it, so
+    // no gap opens between it and an island's or the coast's foot (the
+    // land, standing above it, hides it there)
+    for (unsigned pass = 0; pass < sOceanUnderLand; pass++)
+    {
+        const auto before = field.mTexels;
+        for (int y = 0; y < height; y++)
+        {
+            for (int x = 0; x < width; x++)
+            {
+                auto& g = field.mTexels[Index(x, y) * 4 + 1];
+                if (g == 255) continue;
+                const auto k = kinds[Index(x, y)];
+                if (k == Wet || k == Bridge || k == Ocean) continue;
+                for (const auto& n : neighbours)
+                {
+                    const auto m = glm::ivec2{x, y} + n;
+                    if (m.x < 0 || m.y < 0 || m.x >= width || m.y >= height) continue;
+                    if (before[Index(m.x, m.y) * 4 + 1] != 255) continue;
+                    g = 255;
+                    break;
+                }
+            }
+        }
+    }
     return field;
 }
 

@@ -82,6 +82,8 @@ public:
     // world's own sea along the water
     static constexpr float sOceanMargin = 30000.0f;
     static constexpr float sOceanOverlap = 1200.0f;
+    // and how many cells it reaches under the land next to it
+    static constexpr unsigned sOceanUnderLand = 3;
 
     struct Water
     {
