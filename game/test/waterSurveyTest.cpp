@@ -145,6 +145,8 @@ TEST(WaterSurveyTest, LakeHasNoSeaAndNoFlow)
     EXPECT_EQ((*lake)[1], 0);
     EXPECT_EQ((*lake)[2], 128);
     EXPECT_EQ((*lake)[3], 128);
+    // Water that never reaches the edge of the world: no open sea
+    EXPECT_FALSE(field.mHasOcean);
 }
 
 TEST(WaterSurveyTest, IslandIsShoreButSunkenLandIsNot)
@@ -162,7 +164,7 @@ TEST(WaterSurveyTest, IslandIsShoreButSunkenLandIsNot)
     EXPECT_GT((*field.At({3000, 3000}))[0], 90);
 }
 
-TEST(WaterSurveyTest, OpenSeaBeyondTheEdgeOnTheWaterSideOnly)
+TEST(WaterSurveyTest, OpenSeaBeyondTheEdgeAllAround)
 {
     const auto field = Delta().BuildField(400.0f);
     // Beyond the sea's edge: open sea surface, deepening, no shore there
@@ -175,9 +177,9 @@ TEST(WaterSurveyTest, OpenSeaBeyondTheEdgeOnTheWaterSideOnly)
     // further in not
     EXPECT_EQ((*field.At({15000, 500}))[1], 255);
     EXPECT_EQ((*field.At({15000, 8000}))[1], 254);
-    // Beyond the land's edge: nothing
-    EXPECT_EQ((*field.At({-15000, 30000}))[1], 0);
-    EXPECT_EQ((*field.At({-15000, 30000}))[0], 0);
+    // Beyond the land's edge too: the world lies in the sea
+    EXPECT_EQ((*field.At({-15000, 30000}))[1], 255);
+    EXPECT_TRUE(field.mHasOcean);
 }
 
 }

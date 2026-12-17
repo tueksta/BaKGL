@@ -286,71 +286,29 @@ WaterSurvey::Field WaterSurvey::BuildField(float cellSize) const
         }
     }
 
-    // Beyond the edge of the world: each spot is open sea or nothing, as
-    // the nearest piece of the edge is water or land
+    // Beyond the edge of the world: open sea everywhere the water there
+    // reaches, around the land too (the world lies in the sea)
     {
         std::vector<glm::ivec2> beyond{};
         std::vector<bool> seen(kinds.size(), false);
-        for (const auto& c : passable)
-        {
+        const auto Visit = [&](glm::ivec2 c){
             for (const auto& n : neighbours)
             {
                 const auto m = c + n;
-                if (KindAt(m.x, m.y) != Nothing || m.x < 0 || m.y < 0 || m.x >= width || m.y >= height
-                    || seen[Index(m.x, m.y)]) continue;
+                if (m.x < 0 || m.y < 0 || m.x >= width || m.y >= height
+                    || seen[Index(m.x, m.y)] || KindAt(m.x, m.y) != Nothing) continue;
                 seen[Index(m.x, m.y)] = true;
                 beyond.emplace_back(m);
             }
-        }
-        for (std::size_t k = 0; k < beyond.size(); k++)
-        {
-            for (const auto& n : neighbours)
-            {
-                const auto m = beyond[k] + n;
-                if (KindAt(m.x, m.y) != Nothing || m.x < 0 || m.y < 0 || m.x >= width || m.y >= height
-                    || seen[Index(m.x, m.y)]) continue;
-                seen[Index(m.x, m.y)] = true;
-                beyond.emplace_back(m);
-            }
-        }
-        // Nearest edge piece, by a flood from both kinds at once
-        enum Side : std::uint8_t { None, Sea, Land };
-        std::vector<std::uint8_t> side(kinds.size(), None);
-        std::vector<glm::ivec2> front{};
+        };
+        for (const auto& c : passable) Visit(c);
+        for (std::size_t k = 0; k < beyond.size(); k++) Visit(beyond[k]);
         for (const auto& c : beyond)
         {
-            const auto NextToKind = [&](Kind kind){
-                return std::any_of(neighbours.begin(), neighbours.end(), [&](const auto& n){
-                    return KindAt(c.x + n.x, c.y + n.y) == kind; }); };
-            const auto s = NextToKind(Wet) ? Sea : NextToKind(Dry) ? Land : None;
-            if (s == None) continue;
-            side[Index(c.x, c.y)] = s;
-            front.emplace_back(c);
-        }
-        while (!front.empty())
-        {
-            std::vector<glm::ivec2> next{};
-            for (const auto& c : front)
-            {
-                for (const auto& n : neighbours)
-                {
-                    const auto m = c + n;
-                    if (m.x < 0 || m.y < 0 || m.x >= width || m.y >= height) continue;
-                    const auto i = Index(m.x, m.y);
-                    if (!seen[i] || side[i] != None) continue;
-                    side[i] = side[Index(c.x, c.y)];
-                    next.emplace_back(m);
-                }
-            }
-            front = std::move(next);
-        }
-        for (const auto& c : beyond)
-        {
-            if (side[Index(c.x, c.y)] != Sea) continue;
             kinds[Index(c.x, c.y)] = Ocean;
             passable.emplace_back(c);
-            field.mHasOcean = true;
         }
+        field.mHasOcean = !beyond.empty();
     }
 
     // Shortest distances through passable cells from the seed cells

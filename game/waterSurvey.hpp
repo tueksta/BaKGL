@@ -48,10 +48,11 @@ public:
     //     in the water (islands, rocks) is.
     //  G  sea: 1 on the open sea, fading to 0 up the rivers. Water is sea
     //     near where it runs into the edge of the world, measured along
-    //     the water. Beyond the edge of the world, where its nearest piece
-    //     is water, lies open sea (to sOceanMargin, and further as the
-    //     texture's edge repeats); 255 exactly marks where its surface is
-    //     drawn, 254 the most elsewhere.
+    //     the water. Beyond the edge of the world lies open sea, wherever
+    //     the water reaches out there (around the land too; to
+    //     sOceanMargin, and the shader takes all beyond the grid as sea);
+    //     255 exactly marks where its surface is drawn, 254 the most
+    //     elsewhere.
     //  BA flow: direction towards the sea (x, y), 0.5 = none (water that
     //     never reaches the sea, for now)
     // Waterfalls (water that is not flat) are left out for now. Cells next
