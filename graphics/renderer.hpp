@@ -331,6 +331,22 @@ public:
         mOceanCentre{mOceanShader.GetUniformLocation("oceanCentre")},
         mOceanExtent{mOceanShader.GetUniformLocation("oceanExtent")},
         mOceanVertices{GLVertexArray::Create()},
+        mOceanCorners{std::invoke([this]{
+            // The square's corners as vertex data (attribute 0): drawing
+            // with none and building them from gl_VertexID draws nothing
+            // on some Mac drivers
+            static constexpr std::array<float, 8> corners{
+                -1.0f, -1.0f, 1.0f, -1.0f, -1.0f, 1.0f, 1.0f, 1.0f};
+            auto buffer = GLBufferObject::Create();
+            glBindVertexArray(mOceanVertices.Get());
+            glBindBuffer(GL_ARRAY_BUFFER, buffer.Get());
+            glBufferData(GL_ARRAY_BUFFER, sizeof(corners), corners.data(), GL_STATIC_DRAW);
+            glEnableVertexAttribArray(0);
+            glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 2 * sizeof(float), nullptr);
+            glBindVertexArray(0);
+            glBindBuffer(GL_ARRAY_BUFFER, 0);
+            return buffer;
+        })},
         mModel3DShader{std::invoke([]{
             auto shader = ShaderProgram{"model.vert.glsl", "model.frag.glsl"};
             return shader.Compile();
@@ -1030,8 +1046,8 @@ private:
     GLuint mOceanViewProjection;
     GLuint mOceanCentre;
     GLuint mOceanExtent;
-    // (none: the corners come from the vertex number)
     GLVertexArray mOceanVertices;
+    GLBufferObject mOceanCorners;
     ShaderProgramHandle mModel3DShader;
     WorldShaderUniforms mModel3DWorld;
     ModelShaderUniforms mModel3DUniforms;

@@ -996,7 +996,8 @@ void GameRunner::FinishWater()
             mZoneData->mZoneTextures.GetTerrainOffset(BAK::Terrain::River)),
         .mHasOcean = field.mHasOcean};
     mLogger.Info() << "Water field " << field.mWidth << " x " << field.mHeight
-        << " cells of " << field.mCellSize << "\n";
+        << " cells of " << field.mCellSize
+        << (field.mHasOcean ? ", open sea beyond the edge" : ", no open sea") << "\n";
 }
 
 void GameRunner::RestoreCameraAfterCombat()

@@ -6,6 +6,8 @@
 
 #include "light.glsl"
 
+layout(location = 0) in vec2 corner;  // -1 or 1
+
 out vec3 Position_lightSpace;
 out vec3 Normal_cameraspace;
 out vec3 EyeDirection_cameraspace;
@@ -22,7 +24,6 @@ uniform mat4 lightSpaceMatrix;
 
 void main()
 {
-    vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0;
     vec3 position = vec3(oceanCentre.x + corner.x * oceanExtent, 0.0,
         oceanCentre.y + corner.y * oceanExtent);
     gl_Position = oceanViewProjection * vec4(position, 1.0);
