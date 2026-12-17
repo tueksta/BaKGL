@@ -943,6 +943,17 @@ void GameRunner::AddWater(
         for (unsigned i = first; i < first + length; i++)
             lowest = std::min(lowest, GamePoint(i).z);
         wallHeight = lowest + Game::sMaxBridgeDrop;
+        // DIAGNOSTIC
+        auto lo = glm::vec2{GamePoint(first)};
+        auto hi = lo;
+        for (unsigned i = first; i < first + length; i++)
+        {
+            lo = glm::min(lo, glm::vec2{GamePoint(i)});
+            hi = glm::max(hi, glm::vec2{GamePoint(i)});
+        }
+        mLogger.Info() << "DIAG bridge " << modelName << " vertices " << length
+            << " lowest " << lowest << " area " << lo << " to " << hi
+            << " walls before " << mSystems->GetBridgeWalls().Size() << "\n";
     }
     for (unsigned i = first; i + 2 < first + length; i += 3)
     {

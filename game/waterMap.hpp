@@ -143,6 +143,22 @@ public:
                 mCells[MapCells::Key(cx, cy)].emplace_back(index);
     }
 
+    std::size_t Size() const { return mSegments.size(); }
+    // DIAGNOSTIC: the distance to the nearest wall within a search radius
+    float Nearest(glm::vec2 centre, float radius) const
+    {
+        float best = 1e9f;
+        for (auto cx = MapCells::CellOf(centre.x - radius); cx <= MapCells::CellOf(centre.x + radius); cx++)
+            for (auto cy = MapCells::CellOf(centre.y - radius); cy <= MapCells::CellOf(centre.y + radius); cy++)
+            {
+                const auto it = mCells.find(MapCells::Key(cx, cy));
+                if (it == mCells.end()) continue;
+                for (const auto index : it->second)
+                    best = std::min(best, WaterMap::SegmentDistance(mSegments[index][0], mSegments[index][1], centre));
+            }
+        return best;
+    }
+
     // The part of an edge (x, y, height) above a height, if any
     static std::optional<Segment> PartAbove(glm::vec3 a, glm::vec3 b, float height)
     {
