@@ -855,6 +855,11 @@ int main(int argc, char** argv)
     double currentTime = 0;
     double lastTime = 0;
     float deltaTime = 0;
+    // Render axes (x east, y up, z south; game units or not) to game axes
+    // (x east, y north, z up)
+    const auto GameUnits = [](glm::vec3 v){ return glm::vec3{v.x, -v.z, v.y}; };
+    auto waterfallVolume = 0.0f;
+    auto waterfallPan = 0.0f;
     auto backgroundSounds = BAK::BackgroundSounds{
         config.mAudio.mBackgroundSoundInterval, config.mAudio.mBackgroundSoundGap};
 
@@ -1276,6 +1281,32 @@ int main(int argc, char** argv)
             ImGui::Text("  Picking      %5u / %5u", drawStats.mPick.mDrawn, drawStats.mPick.mCulled);
             ImGui::Text("Frame time: %6.2f ms (%.0f fps)", cpuFrameMs, cpuFrameMs > 0 ? 1000.0 / cpuFrameMs : 0.0);
             ImGui::End();
+        }
+
+        // The roar of the nearest waterfall, from its side (silent in menus,
+        // in combat and in the map view)
+        {
+            auto volume = 0.0f;
+            auto pan = 0.0f;
+            const auto nearest = InMainWorldView() && !gameRunner.mGameState.GetOverheadView()
+                ? gameRunner.GetWaterfalls().Nearest(GameUnits(partyCamera.GetPosition()))
+                : std::nullopt;
+            if (nearest)
+            {
+                const auto here = GameUnits(partyCamera.GetPosition());
+                volume = static_cast<float>(config.mAudio.mWaterfallVolume)
+                    * Game::WaterfallLoudness(glm::distance(*nearest, here));
+                const auto towards = *nearest - here;
+                const auto right = GameUnits(partyCamera.GetRight());
+                if (glm::length(glm::vec2{towards}) > 1.0f)
+                    pan = glm::dot(glm::normalize(glm::vec2{towards}), glm::normalize(glm::vec2{right}));
+            }
+            if (std::abs(volume - waterfallVolume) > 0.005f || std::abs(pan - waterfallPan) > 0.02f)
+            {
+                waterfallVolume = volume;
+                waterfallPan = pan;
+                AudioA::GetAudioManager().SetWaterfall(volume, pan);
+            }
         }
 
         if (guiManager.InMainView() && !guiManager.GetCombatSequenceActive())

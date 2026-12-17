@@ -53,6 +53,9 @@ public:
     // Player preferences; take effect immediately
     virtual void SetSoundEnabled(bool) = 0;
     virtual void SetMusicEnabled(bool) = 0;
+    // The waterfalls' roar, looping: volume 0 (silent) to 1, pan -1 (left)
+    // to 1 (right)
+    virtual void SetWaterfall(float volume, float pan) = 0;
 
     virtual ~IAudioManager() {}
 };
@@ -69,6 +72,7 @@ public:
     void SwitchMidiPlayer(MidiPlayer) override {}
     void SetSoundEnabled(bool) override {}
     void SetMusicEnabled(bool) override {}
+    void SetWaterfall(float, float) override {}
 };
 
 class AudioManagerProvider
@@ -110,6 +114,12 @@ struct CommandSoundFinished
 
 struct CommandShutdown {};
 
+struct CommandSetWaterfall
+{
+    float volume;
+    float pan;
+};
+
 struct CommandSetSoundEnabled
 {
     bool enabled;
@@ -129,7 +139,8 @@ using Command = std::variant<
     CommandSoundFinished,
     CommandShutdown,
     CommandSetSoundEnabled,
-    CommandSetMusicEnabled>;
+    CommandSetMusicEnabled,
+    CommandSetWaterfall>;
 
 class AudioManager : public IAudioManager
 {
@@ -160,6 +171,7 @@ public:
 
     void SetSoundEnabled(bool) override;
     void SetMusicEnabled(bool) override;
+    void SetWaterfall(float volume, float pan) override;
 
     ~AudioManager();
 private:
@@ -176,6 +188,10 @@ private:
     void DoShutdown();
     void DoSetSoundEnabled(bool);
     void DoSetMusicEnabled(bool);
+    void DoSetWaterfall(float volume, float pan);
+    // From <overrides>/sounds/waterfall.ogg|flac|wav|mp3 (its end blended
+    // into its start so it loops smoothly), else generated
+    Mix_Chunk* LoadWaterfall();
 
     void PlayTrack(Mix_Music* music);
     void PlaySoundImpl(SoundIndex);
@@ -202,6 +218,11 @@ private:
     bool mMusicEnabled{true};
 
     std::unordered_map<SoundIndex, Sound> mSoundData{};
+
+    // The waterfalls' roar loops on a channel of its own
+    static constexpr int sWaterfallChannel = 0;
+    Mix_Chunk* mWaterfall{nullptr};
+    bool mWaterfallPlaying{false};
     std::unordered_map<MusicIndex, Mix_Music*> mMusicData{};
 
     std::deque<Command> mCommandQueue{};

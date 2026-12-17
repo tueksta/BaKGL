@@ -29,6 +29,7 @@
 
 #include "com/logger.hpp"
 #include "game/waterSurvey.hpp"
+#include "game/waterfalls.hpp"
 
 #include <memory>
 #include <optional>
@@ -163,6 +164,7 @@ public:
     Graphics::ModelOverrides& GetModelOverrides() { return mModelOverrides; }
     // The zone's water field, for the shaders (no texture without water)
     const Graphics::WaterField& GetWaterField() const { return mWaterField; }
+    const Game::Waterfalls& GetWaterfalls() const { return mWaterfalls; }
     void OnTimeDelta(double timeDelta);
 
     void LoadTileActors(std::uint8_t tileIndex);
@@ -257,6 +259,9 @@ public:
     std::unordered_map<BAK::EntityIndex, glm::uvec2> mPitLocations{};
     std::unordered_map<BAK::EntityIndex, BAK::EntityType> mEntityTypes{};
     Game::WaterSurvey mWaterSurvey{};
+    // The zone's waterfalls (gathered while it loads), for their roar
+    Game::Waterfalls mPendingWaterfalls{};
+    Game::Waterfalls mWaterfalls{};
     Graphics::GLTexture mWaterFieldTexture{};
     Graphics::GLTexture mWaterFoamTexture{};
     Graphics::WaterField mWaterField{};

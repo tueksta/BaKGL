@@ -1,6 +1,7 @@
 
 add_library(audio
     audio.hpp audio.cpp
+    loop.hpp loop.cpp
 )
 
 if (MSVC)

@@ -10,6 +10,7 @@ add_library(game
     gameRunner.hpp gameRunner.cpp
     movementManager.hpp movementManager.cpp
     waterSurvey.hpp waterSurvey.cpp
+    waterfalls.hpp waterfalls.cpp
     combat/types.hpp combat/types.cpp
     combat/actionQueue.hpp combat/actionQueue.cpp
     combat/combatManager.hpp combat/combatManager.cpp

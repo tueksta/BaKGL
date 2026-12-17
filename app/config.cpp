@@ -85,6 +85,7 @@ Audio LoadAudio(const nlohmann::json& config)
         audio.mEnableBackgroundSounds = c.value("EnableBackgroundSounds", true);
         audio.mBackgroundSoundInterval = c.value("BackgroundSoundInterval", 6.0);
         audio.mBackgroundSoundGap = c.value("BackgroundSoundGap", 5.0);
+        audio.mWaterfallVolume = c.value("WaterfallVolume", 1.0);
         audio.mMidiPlayer = c.value("MidiPlayer", "ADLMIDI");
     }
     return audio;

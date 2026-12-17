@@ -36,7 +36,10 @@
         // Birds and other background sounds: seconds between them on
         // average, and the least gap before the same one again
         "BackgroundSoundInterval": 6.0,
-        "BackgroundSoundGap": 5.0
+        "BackgroundSoundGap": 5.0,
+        // The waterfalls' roar near them (0 = off; your own loop:
+        // overrides/sounds/waterfall.ogg, .flac, .wav or .mp3)
+        "WaterfallVolume": 1.0
     },
     "Game": {
         "AdvanceTime": true,

@@ -6,6 +6,7 @@ add_executable(gameTest
     waterMapTest.cpp
     waterSurveyTest.cpp
     splitOnGridTest.cpp
+    waterfallsTest.cpp
     )
 
 target_link_libraries(gameTest

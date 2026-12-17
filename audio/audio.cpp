@@ -5,8 +5,12 @@
 #include "com/path.hpp"
 #include "com/visit.hpp"
 
+#include "audio/loop.hpp"
+
 #include "SDL_mixer.h"
 
+#include <cmath>
+#include <cstring>
 #include <filesystem>
 #include <mutex>
 #include <utility>
@@ -80,6 +84,8 @@ AudioManager::AudioManager()
 
     Mix_VolumeMusic(sAudioVolume);
     Mix_SetMidiPlayer(MIDI_OPNMIDI);
+    // (kept for the waterfalls' roar)
+    Mix_ReserveChannels(sWaterfallChannel + 1);
 
     mAudioThread = std::thread{[this]{ AudioLoop(); }};
 }
@@ -135,6 +141,7 @@ void AudioManager::AudioLoop()
             [this](CommandSoundFinished c){ DoSoundFinished(c.music); },
             [this](CommandSetSoundEnabled c){ DoSetSoundEnabled(c.enabled); },
             [this](CommandSetMusicEnabled c){ DoSetMusicEnabled(c.enabled); },
+            [this](CommandSetWaterfall c){ DoSetWaterfall(c.volume, c.pan); },
             [](CommandShutdown){}},
             cmd);
     }
@@ -143,6 +150,12 @@ void AudioManager::AudioLoop()
 void AudioManager::DoShutdown()
 {
     ClearSounds();
+    if (mWaterfall)
+    {
+        Mix_HaltChannel(sWaterfallChannel);
+        Mix_FreeChunk(mWaterfall);
+        mWaterfall = nullptr;
+    }
     Mix_CloseAudio();
 }
 
@@ -451,6 +464,7 @@ void AudioManager::DoSetSoundEnabled(bool enabled)
     mSoundEnabled = enabled;
     if (!enabled)
     {
+        DoSetWaterfall(0.0f, 0.0f);
         // Drop queued sounds and stop the one playing
         mPendingSounds = {};
         if (mCurrentSound)
@@ -491,6 +505,94 @@ void AudioManager::DoSetMusicEnabled(bool enabled)
 void AudioManager::SwitchMidiPlayer(MidiPlayer midiPlayer)
 {
     EnqueueCommand(CommandSwitchPlayer{midiPlayer});
+}
+
+void AudioManager::SetWaterfall(float volume, float pan)
+{
+    EnqueueCommand(CommandSetWaterfall{volume, pan});
+}
+
+void AudioManager::DoSetWaterfall(float volume, float pan)
+{
+    if (volume <= 0.0f || !mSoundEnabled)
+    {
+        if (mWaterfallPlaying)
+        {
+            Mix_HaltChannel(sWaterfallChannel);
+            mWaterfallPlaying = false;
+        }
+        return;
+    }
+    if (!mWaterfall) mWaterfall = LoadWaterfall();
+    if (!mWaterfall) return;
+    Mix_Volume(sWaterfallChannel, static_cast<int>(std::lround(std::min(volume, 1.0f) * MIX_MAX_VOLUME)));
+    const auto [left, right] = PanGains(pan);
+    Mix_SetPanning(sWaterfallChannel, left, right);
+    if (!mWaterfallPlaying)
+    {
+        if (Mix_PlayChannel(sWaterfallChannel, mWaterfall, -1) < 0)
+        {
+            mLogger.Error() << "Cannot play the waterfall: " << Mix_GetError() << std::endl;
+            return;
+        }
+        mWaterfallPlaying = true;
+    }
+}
+
+Mix_Chunk* AudioManager::LoadWaterfall()
+{
+    const auto& overrides = Paths::Get().GetModDirectoryPath();
+    if (!overrides.empty())
+    {
+        for (const auto* extension : {".ogg", ".flac", ".wav", ".mp3"})
+        {
+            const auto path = overrides / "sounds" / (std::string{"waterfall"} + extension);
+            if (!std::filesystem::exists(path))
+                continue;
+            auto* chunk = Mix_LoadWAV(path.string().c_str());
+            if (!chunk)
+            {
+                mLogger.Error() << "Cannot load " << path << ": " << Mix_GetError() << std::endl;
+                continue;
+            }
+            // Blend its last half second into its start (in the device's
+            // sample format, which the chunk is converted to)
+            int rate{};
+            Uint16 format{};
+            int channels{};
+            Mix_QuerySpec(&rate, &format, &channels);
+            const auto Blend = [&]<typename Sample>(Sample){
+                std::vector<Sample> samples(chunk->alen / sizeof(Sample));
+                std::memcpy(samples.data(), chunk->abuf, samples.size() * sizeof(Sample));
+                CrossfadeLoop(samples, static_cast<unsigned>(channels), static_cast<std::size_t>(rate / 2));
+                std::memcpy(chunk->abuf, samples.data(), samples.size() * sizeof(Sample));
+                chunk->alen = static_cast<Uint32>(samples.size() * sizeof(Sample));
+            };
+            if (format == AUDIO_S16SYS) Blend(std::int16_t{});
+            else if (format == AUDIO_F32SYS) Blend(float{});
+            mLogger.Info() << "Waterfall sound from " << path << std::endl;
+            return chunk;
+        }
+    }
+
+    // Generated: 8 s of roar, as a 16 bit stereo WAV file in memory (the
+    // mixer converts it to the device's format)
+    constexpr unsigned rate = 44100;
+    const auto samples = WaterfallRoar(rate, 8.0f);
+    const auto dataBytes = static_cast<std::uint32_t>(samples.size() * sizeof(std::int16_t));
+    std::vector<std::uint8_t> wav{};
+    const auto Put = [&](std::uint32_t value, unsigned bytes){
+        for (unsigned i = 0; i < bytes; i++) wav.push_back(static_cast<std::uint8_t>(value >> (8 * i))); };
+    const auto Tag = [&](const char* tag){ wav.insert(wav.end(), tag, tag + 4); };
+    Tag("RIFF"); Put(36 + dataBytes, 4); Tag("WAVE");
+    Tag("fmt "); Put(16, 4); Put(1, 2); Put(2, 2); Put(rate, 4); Put(rate * 4, 4); Put(4, 2); Put(16, 2);
+    Tag("data"); Put(dataBytes, 4);
+    const auto* bytes = reinterpret_cast<const std::uint8_t*>(samples.data());
+    wav.insert(wav.end(), bytes, bytes + dataBytes);
+    auto* chunk = Mix_LoadWAV_RW(SDL_RWFromConstMem(wav.data(), static_cast<int>(wav.size())), 1);
+    if (!chunk)
+        mLogger.Error() << "Cannot make the waterfall sound: " << Mix_GetError() << std::endl;
+    return chunk;
 }
 
 AudioManager::~AudioManager()

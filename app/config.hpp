@@ -59,6 +59,8 @@ struct Audio
     double mBackgroundSoundInterval{6.0};
     // Seconds before the same background sound may play again
     double mBackgroundSoundGap{5.0};
+    // The waterfalls' roar near them (0 = off)
+    double mWaterfallVolume{1.0};
     std::string mMidiPlayer{"ADLMIDI"};
 };
 

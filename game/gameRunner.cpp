@@ -953,6 +953,7 @@ void GameRunner::AddWater(
                 ? std::string{BAK::ToString(static_cast<BAK::Terrain>(terrain - firstTerrain))}
                 : std::string{"model"};
         mWaterSurvey.AddLand(label, points);
+        if (label == "Waterfall") mPendingWaterfalls.Add(points);
     }
 }
 
@@ -961,6 +962,8 @@ void GameRunner::FinishWater()
     // About 4 m a texel
     const auto field = mWaterSurvey.BuildField(400.0f);
     mWaterSurvey = {};
+    mWaterfalls = std::move(mPendingWaterfalls);
+    mPendingWaterfalls.Clear();
     mWaterFieldTexture.Reset();
     mWaterFoamTexture.Reset();
     mWaterField = {};
