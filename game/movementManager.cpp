@@ -139,22 +139,7 @@ bool MovementManager::CannotMoveHere(BAK::GamePosition playerPos) const
     // (such as the t... models, EXTERIOR) let the party into the walls.
     const auto currentBakPos = glm::ivec2{mCamera.GetGameLocation().mPosition};
     const auto& walls = mSystems->GetBridgeWalls();
-    // DIAGNOSTIC
-    {
-        const auto nearest = walls.Nearest(centre, 2000.0f);
-        static glm::ivec2 lastLogged{};
-        if (nearest < 2000.0f && playerBakPos / 50 != lastLogged)
-        {
-            lastLogged = playerBakPos / 50;
-            const auto areas = mSystems->GetNearbyCollisions(mSystems->GetAllowables(), currentBakPos, sMaxCollisionDistSq);
-            const auto bridge = BridgeUnder(areas, glm::vec2{currentBakPos}, mDefaultHeight);
-            mLogger.Info() << "DIAG at " << playerBakPos << " from " << currentBakPos
-                << " wall " << nearest << " walls " << walls.Size()
-                << " touchesFrom " << walls.Touches(glm::vec2{currentBakPos}, sBodyRadius)
-                << " onBridge " << (bridge ? *bridge : -1.0f) << "\n";
-        }
-    }
-    if (walls.Touches(centre, sBodyRadius)
+    if (walls.Touches(glm::vec2{currentBakPos}, centre, sBodyRadius)
         && !walls.Touches(glm::vec2{currentBakPos}, sBodyRadius)
         && !BridgeUnder(
             mSystems->GetNearbyCollisions(mSystems->GetAllowables(), currentBakPos, sMaxCollisionDistSq),

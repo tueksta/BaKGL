@@ -143,22 +143,6 @@ public:
                 mCells[MapCells::Key(cx, cy)].emplace_back(index);
     }
 
-    std::size_t Size() const { return mSegments.size(); }
-    // DIAGNOSTIC: the distance to the nearest wall within a search radius
-    float Nearest(glm::vec2 centre, float radius) const
-    {
-        float best = 1e9f;
-        for (auto cx = MapCells::CellOf(centre.x - radius); cx <= MapCells::CellOf(centre.x + radius); cx++)
-            for (auto cy = MapCells::CellOf(centre.y - radius); cy <= MapCells::CellOf(centre.y + radius); cy++)
-            {
-                const auto it = mCells.find(MapCells::Key(cx, cy));
-                if (it == mCells.end()) continue;
-                for (const auto index : it->second)
-                    best = std::min(best, WaterMap::SegmentDistance(mSegments[index][0], mSegments[index][1], centre));
-            }
-        return best;
-    }
-
     // The part of an edge (x, y, height) above a height, if any
     static std::optional<Segment> PartAbove(glm::vec3 a, glm::vec3 b, float height)
     {
@@ -172,20 +156,53 @@ public:
     // Whether a circle (centre, radius) touches a wall
     bool Touches(glm::vec2 centre, float radius) const
     {
-        for (auto cx = MapCells::CellOf(centre.x - radius); cx <= MapCells::CellOf(centre.x + radius); cx++)
+        return Touches(centre, centre, radius);
+    }
+
+    // Whether a circle moving from one point to another touches a wall on
+    // the way (a step can be longer than the body is wide: checking only
+    // where it ends let the party step over a wall's thin outline)
+    bool Touches(glm::vec2 from, glm::vec2 to, float radius) const
+    {
+        const auto lo = glm::min(from, to) - radius;
+        const auto hi = glm::max(from, to) + radius;
+        for (auto cx = MapCells::CellOf(lo.x); cx <= MapCells::CellOf(hi.x); cx++)
         {
-            for (auto cy = MapCells::CellOf(centre.y - radius); cy <= MapCells::CellOf(centre.y + radius); cy++)
+            for (auto cy = MapCells::CellOf(lo.y); cy <= MapCells::CellOf(hi.y); cy++)
             {
                 const auto it = mCells.find(MapCells::Key(cx, cy));
                 if (it == mCells.end()) continue;
                 for (const auto index : it->second)
                 {
                     const auto& s = mSegments[index];
-                    if (WaterMap::SegmentDistance(s[0], s[1], centre) <= radius) return true;
+                    if (SegmentsDistance(s[0], s[1], from, to) <= radius) return true;
                 }
             }
         }
         return false;
+    }
+
+    // Distance between two segments (0 where they cross)
+    static float SegmentsDistance(glm::vec2 a, glm::vec2 b, glm::vec2 c, glm::vec2 d)
+    {
+        const auto Side = [](glm::vec2 p, glm::vec2 q, glm::vec2 r)
+        {
+            return WaterMap::Cross(q - p, r - p);
+        };
+        const auto d1 = Side(c, d, a);
+        const auto d2 = Side(c, d, b);
+        const auto d3 = Side(a, b, c);
+        const auto d4 = Side(a, b, d);
+        if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0))
+            && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0)))
+        {
+            return 0.0f;
+        }
+        return std::min({
+            WaterMap::SegmentDistance(a, b, c),
+            WaterMap::SegmentDistance(a, b, d),
+            WaterMap::SegmentDistance(c, d, a),
+            WaterMap::SegmentDistance(c, d, b)});
     }
 
 private:

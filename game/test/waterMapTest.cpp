@@ -64,4 +64,18 @@ TEST(WallMapTest, OnlyThePartAboveTheHeightBlocks)
     EXPECT_FALSE(WallMap::PartAbove({0, 0, 0}, {10, 0, 30}, 40.0f));
 }
 
+TEST(WallMapTest, ALongStepDoesNotPassAWall)
+{
+    WallMap walls{};
+    walls.Add({glm::vec2{0, -100}, glm::vec2{0, 100}});
+    // 30 units each side: clear of the wall at both ends, not on the way
+    EXPECT_FALSE(walls.Touches({-30, 0}, 20.0f));
+    EXPECT_FALSE(walls.Touches({30, 0}, 20.0f));
+    EXPECT_TRUE(walls.Touches({-30, 0}, {30, 0}, 20.0f));
+    // Along the wall, clear of it
+    EXPECT_FALSE(walls.Touches({-30, -50}, {-30, 50}, 20.0f));
+    // Past its end
+    EXPECT_FALSE(walls.Touches({-30, 150}, {30, 150}, 20.0f));
+}
+
 }
