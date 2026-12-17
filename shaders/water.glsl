@@ -105,8 +105,15 @@ WaterLook Water(vec2 game, vec4 field, vec3 riverColor, vec3 waves, float distan
     // shore, rising with the waves (the detail's noise breaks both up)
     float churn = WaterFoamAt(game);
     float fallFoam = smoothstep(1.05 - churn, 1.35 - churn, h + 0.35 * churn);
-    float surf = (1.0 - smoothstep(0.015, 0.05, depth)) * sea * near
-        * smoothstep(0.45, 0.75, h + 0.4 * (waves.x + 0.3));
+    // (the surf's own fine noise, only along the sea's shore)
+    float surf = (1.0 - smoothstep(0.01, 0.035, depth)) * sea * near;
+    if (surf > 0.0)
+    {
+        vec2 drift = vec2(WaterTime() * 30.0, WaterTime() * -20.0);
+        float broken = 0.6 * NoiseAndSlope((game + drift) / 60.0 + 5.0, false).x
+            + 0.4 * NoiseAndSlope((game - drift) / 25.0 + 7.0, false).x;
+        surf *= smoothstep(0.55, 0.8, broken + 0.4 * (waves.x + 0.1));
+    }
     float foam = clamp(fallFoam + surf * 0.8, 0.0, 1.0);
     look.color = mix(look.color, vec3(0.82, 0.86, 0.88), foam);
     look.normalWorld = WaterNormal(waves.yz + detailSlope);
