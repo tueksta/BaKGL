@@ -1,7 +1,5 @@
 #include "game/gameRunner.hpp"
 
-#include <sstream>
-
 #include "game/combatModelLoader.hpp"
 #include "game/doorFrameAnimator.hpp"
 #include "game/pitAnimator.hpp"
@@ -960,18 +958,6 @@ void GameRunner::AddWater(
 
 void GameRunner::FinishWater()
 {
-    for (const auto& r : mWaterSurvey.Run())
-    {
-        std::stringstream shore{};
-        for (const auto& [label, count] : r.mShore)
-            shore << " " << label << " " << count;
-        mLogger.Info() << "Water " << r.mModel
-            << ": " << r.mTriangles << " triangles, area " << r.mArea
-            << ", height " << r.mMinHeight << ".." << r.mMaxHeight
-            << ", max shore distance " << r.mMaxShoreDistance
-            << ", shore:" << shore.str() << "\n";
-    }
-
     // About 4 m a texel
     const auto field = mWaterSurvey.BuildField(400.0f);
     mWaterSurvey = {};

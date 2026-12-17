@@ -147,8 +147,7 @@ public:
         const glm::mat4& modelMatrix,
         const std::string& modelName,
         BAK::EntityType entityType);
-    // Logs the zone's water (one line per water model) and builds its
-    // water field
+    // Builds the zone's water field from the water and land gathered
     void FinishWater();
     void CombatCompleted(BAK::CombatResult);
     void EnterCombatFromEncounter();

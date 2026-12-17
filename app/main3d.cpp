@@ -1036,6 +1036,9 @@ int main(int argc, char** argv)
             }
             light.mWater = gameRunner.GetWaterField();
             light.mWater.mDebug = waterDebug;
+            // (config Game AnimatedWater; the map view stands still)
+            light.mWater.mMotion = config.mGame.mAnimatedWater
+                && !gameRunner.mGameState.GetOverheadView() ? 1.0f : 0.0f;
             // The shadow map follows this frame's sun (not the last frame's)
             UpdateLightCamera();
 

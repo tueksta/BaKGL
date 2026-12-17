@@ -74,6 +74,8 @@ struct Game
     // Sky from the physically based atmosphere (also on the preferences
     // screen as Realistic Sky); false: the simple model
     bool mPhysicalAtmosphere{true};
+    // Water with moving waves; false: still water
+    bool mAnimatedWater{true};
     bool mNonRotatingMap{false};
     // Field of view relative to the zone's own (scroll wheel), widest by default
     double mFovZoom{1.8};

@@ -102,6 +102,7 @@ Game LoadGame(const nlohmann::json& config)
         game.mWallSlide = c.value("WallSlide", true);
         game.mMouselook = c.value("Mouselook", true);
         game.mPhysicalAtmosphere = c.value("PhysicalAtmosphere", true);
+        game.mAnimatedWater = c.value("AnimatedWater", true);
         game.mMouseSensitivity = c.value("MouseSensitivity", 1.0);
         game.mNonRotatingMap = c.value("NonRotatingMap", false);
         game.mFovZoom = c.value("FovZoom", 1.8);

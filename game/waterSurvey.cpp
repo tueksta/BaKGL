@@ -115,67 +115,6 @@ void WaterSurvey::AddLand(const std::string& label, const std::array<glm::vec3, 
         std::max({triangle[0].z, triangle[1].z, triangle[2].z})});
 }
 
-std::vector<WaterSurvey::Report> WaterSurvey::Run() const
-{
-    WaterMap water{};
-    for (const auto& w : mWater) water.Add(Flat(w.mTriangle));
-
-    const LandIndex land{mLand};
-
-    std::map<std::string, Report> reports{};
-    std::vector<std::array<glm::vec2, 2>> shore{};
-    for (const auto& w : mWater)
-    {
-        auto& report = reports[w.mModel];
-        if (report.mTriangles == 0)
-        {
-            report.mModel = w.mModel;
-            report.mMinHeight = std::numeric_limits<float>::max();
-            report.mMaxHeight = std::numeric_limits<float>::lowest();
-        }
-        report.mTriangles++;
-        const auto t = Flat(w.mTriangle);
-        report.mArea += std::abs(Area(t));
-        for (const auto& v : w.mTriangle)
-        {
-            report.mMinHeight = std::min(report.mMinHeight, v.z);
-            report.mMaxHeight = std::max(report.mMaxHeight, v.z);
-        }
-        const auto centre = (t[0] + t[1] + t[2]) / 3.0f;
-        for (unsigned k = 0; k < 3; k++)
-        {
-            const auto a = t[k];
-            const auto b = t[(k + 1) % 3];
-            const auto mid = 0.5f * (a + b);
-            auto normal = glm::vec2{b.y - a.y, a.x - b.x};
-            const auto length = glm::length(normal);
-            if (length < 1e-3f) continue;
-            normal /= length;
-            if (glm::dot(normal, mid - centre) < 0.0f) normal = -normal;
-            const auto beyond = mid + normal * sBeyond;
-            if (water.Touches(beyond, 0.0f)) continue;
-            shore.push_back({a, b});
-            report.mShore[land.LabelAt(beyond)]++;
-        }
-    }
-
-    for (const auto& w : mWater)
-    {
-        const auto t = Flat(w.mTriangle);
-        const auto centre = (t[0] + t[1] + t[2]) / 3.0f;
-        auto distance = std::numeric_limits<float>::max();
-        for (const auto& [a, b] : shore)
-            distance = std::min(distance, WaterMap::SegmentDistance(a, b, centre));
-        if (shore.empty()) distance = 0.0f;
-        auto& report = reports[w.mModel];
-        report.mMaxShoreDistance = std::max(report.mMaxShoreDistance, distance);
-    }
-
-    std::vector<Report> result{};
-    for (auto& [_, report] : reports) result.emplace_back(std::move(report));
-    return result;
-}
-
 std::optional<std::array<std::uint8_t, 4>> WaterSurvey::Field::At(glm::vec2 point) const
 {
     const auto cell = glm::floor((point - mOrigin) / mCellSize);

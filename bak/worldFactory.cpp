@@ -656,13 +656,17 @@ Graphics::MeshObject ZoneItemToMeshObject(
     assert(vertices.size() == textureCoords.size());
     assert(vertices.size() == textureBlends.size());
     assert(vertices.size() == indices.size());
-    return Graphics::MeshObject{
-        vertices,
-        normals,
-        colors,
-        textureCoords,
-        textureBlends,
-        indices};
+    // The water cut into cells of 4 m, so its surface can move with waves
+    return Graphics::SplitOnGrid(
+        Graphics::MeshObject{
+            vertices,
+            normals,
+            colors,
+            textureCoords,
+            textureBlends,
+            indices},
+        static_cast<float>(store.GetTerrainOffset(BAK::Terrain::River)),
+        4.0f);
 }
 
 Graphics::MeshObject ZoneItemToMeshObject(

@@ -54,6 +54,8 @@
         // Physically based sky and haze, Realistic Sky on the preferences
         // screen; false: the previous sky
         "PhysicalAtmosphere": true,
+        // Moving waves on the water; false: still water
+        "AnimatedWater": true,
         // Field of view (scroll wheel) and up/down tilt, saved on exit
         "FovZoom": 1.8,
         "CameraPitch": 4.0

@@ -2,7 +2,7 @@
 // vertex shaders of the land and the sprites.
 
 uniform float heatShimmer;  // 0 = none
-uniform float time;         // seconds
+#include "time.glsl"
 
 // clip: the vertex in clip space; world: in world space; viewDistance: from
 // the camera

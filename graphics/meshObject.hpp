@@ -55,6 +55,13 @@ public:
 
 MeshObject SphereToMeshObject(const Sphere& sphere, glm::vec4 color);
 
+// The faces with this texture layer (the water), cut along a square grid
+// of cellSize in x and z (model space) so their surface can move: faces
+// next to each other are cut at the same points, so they stay joined
+// (no cracks) however it moves. Other faces and faces seen edge on from
+// above are kept as they are. Returns a list of triangles.
+MeshObject SplitOnGrid(const MeshObject& mesh, float layer, float cellSize);
+
 class MeshObjectStorage
 {
 public:

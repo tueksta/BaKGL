@@ -46,6 +46,8 @@ struct WaterField
     int mDebug{0};
     // Whether open sea lies beyond the edge of the world
     bool mHasOcean{false};
+    // 1 the water moves, 0 it stands still (map view)
+    float mMotion{1.0f};
 };
 
 struct Light
@@ -117,6 +119,7 @@ struct WorldShaderUniforms
     GLuint mWaterLayer;
     GLuint mWaterActive;
     GLuint mWaterHasOcean;
+    GLuint mWaterMotion;
     GLuint mWaterDebug;
     GLuint mPhysicalAir;
     GLuint mAirKmPerUnit;
@@ -161,6 +164,7 @@ struct WorldShaderUniforms
             .mWaterLayer = U("waterLayer"),
             .mWaterActive = U("waterActive"),
             .mWaterHasOcean = U("waterHasOcean"),
+            .mWaterMotion = U("waterMotion"),
             .mWaterDebug = U("waterDebug"),
             .mPhysicalAir = U("physicalAir"),
             .mAirKmPerUnit = U("airKmPerUnit"),
@@ -331,22 +335,8 @@ public:
         mOceanCentre{mOceanShader.GetUniformLocation("oceanCentre")},
         mOceanExtent{mOceanShader.GetUniformLocation("oceanExtent")},
         mOceanVertices{GLVertexArray::Create()},
-        mOceanCorners{std::invoke([this]{
-            // The square's corners as vertex data (attribute 0): drawing
-            // with none and building them from gl_VertexID draws nothing
-            // on some Mac drivers
-            static constexpr std::array<float, 8> corners{
-                -1.0f, -1.0f, 1.0f, -1.0f, -1.0f, 1.0f, 1.0f, 1.0f};
-            auto buffer = GLBufferObject::Create();
-            glBindVertexArray(mOceanVertices.Get());
-            glBindBuffer(GL_ARRAY_BUFFER, buffer.Get());
-            glBufferData(GL_ARRAY_BUFFER, sizeof(corners), corners.data(), GL_STATIC_DRAW);
-            glEnableVertexAttribArray(0);
-            glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 2 * sizeof(float), nullptr);
-            glBindVertexArray(0);
-            glBindBuffer(GL_ARRAY_BUFFER, 0);
-            return buffer;
-        })},
+        mOceanCorners{GLBufferObject::Create()},
+        mOceanIndices{GLBufferObject::Create()},
         mModel3DShader{std::invoke([]{
             auto shader = ShaderProgram{"model.vert.glsl", "model.frag.glsl"};
             return shader.Compile();
@@ -422,6 +412,7 @@ public:
         mZoneViewport{zoneViewport},
         mSky{}
     {
+        MakeOceanGrid();
         mPickTexture.MakePickBuffer(screenWidth, screenHeight);
         mPickDepth.MakeDepthBuffer(screenWidth, screenHeight);
         mPickFB.AttachTexture(mPickTexture);
@@ -461,6 +452,44 @@ public:
             camera.GetNormalisedPosition());
     }
 
+    // The open sea's grid: evenly spaced from -1 to 1 (the vertex shader
+    // draws it closer together near the camera). Its points are vertex
+    // data at attribute 0: drawing without any vertex data draws nothing on
+    // some Mac drivers.
+    void MakeOceanGrid()
+    {
+        std::vector<float> points{};
+        for (unsigned j = 0; j < sOceanLines; j++)
+        {
+            for (unsigned i = 0; i < sOceanLines; i++)
+            {
+                points.emplace_back(2.0f * i / (sOceanLines - 1) - 1.0f);
+                points.emplace_back(2.0f * j / (sOceanLines - 1) - 1.0f);
+            }
+        }
+        std::vector<GLuint> indices{};
+        for (unsigned j = 0; j + 1 < sOceanLines; j++)
+        {
+            for (unsigned i = 0; i + 1 < sOceanLines; i++)
+            {
+                const GLuint a = j * sOceanLines + i;
+                const GLuint b = a + 1;
+                const GLuint c = a + sOceanLines;
+                const GLuint d = c + 1;
+                indices.insert(indices.end(), {a, b, d, a, d, c});
+            }
+        }
+        glBindVertexArray(mOceanVertices.Get());
+        glBindBuffer(GL_ARRAY_BUFFER, mOceanCorners.Get());
+        glBufferData(GL_ARRAY_BUFFER, points.size() * sizeof(float), points.data(), GL_STATIC_DRAW);
+        glEnableVertexAttribArray(0);
+        glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 2 * sizeof(float), nullptr);
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, mOceanIndices.Get());
+        glBufferData(GL_ELEMENT_ARRAY_BUFFER, indices.size() * sizeof(GLuint), indices.data(), GL_STATIC_DRAW);
+        glBindVertexArray(0);
+        glBindBuffer(GL_ARRAY_BUFFER, 0);
+    }
+
     // The open sea beyond the edge of the world, at sea level around the
     // camera; behind the world's own faces where they overlap
     template <typename Camera>
@@ -481,7 +510,7 @@ public:
         glEnable(GL_POLYGON_OFFSET_FILL);
         glPolygonOffset(1.0f, 4.0f);
         glBindVertexArray(mOceanVertices.Get());
-        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+        glDrawElements(GL_TRIANGLES, (sOceanLines - 1) * (sOceanLines - 1) * 6, GL_UNSIGNED_INT, nullptr);
         glBindVertexArray(0);
         glDisable(GL_POLYGON_OFFSET_FILL);
         if (culling) glEnable(GL_CULL_FACE);
@@ -742,6 +771,7 @@ private:
         shader.SetUniform(uniforms.mWaterDebug, light.mWater.mDebug);
         shader.SetUniform(uniforms.mWaterActive, light.mWater.mTexture != 0 ? 1 : 0);
         shader.SetUniform(uniforms.mWaterHasOcean, light.mWater.mHasOcean ? 1 : 0);
+        shader.SetUniform(uniforms.mWaterMotion, Float{light.mWater.mMotion});
         glActiveTexture(GL_TEXTURE0 + sWaterFieldUnit);
         glBindTexture(GL_TEXTURE_2D, light.mWater.mTexture);
         glActiveTexture(GL_TEXTURE0);
@@ -1047,7 +1077,11 @@ private:
     GLuint mOceanCentre;
     GLuint mOceanExtent;
     GLVertexArray mOceanVertices;
+    // The grid's points (attribute 0) and its triangles
     GLBufferObject mOceanCorners;
+    GLBufferObject mOceanIndices;
+    // Lines along each side of the open sea grid
+    static constexpr unsigned sOceanLines = 161;
     ShaderProgramHandle mModel3DShader;
     WorldShaderUniforms mModel3DWorld;
     ModelShaderUniforms mModel3DUniforms;

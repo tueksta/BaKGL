@@ -5,6 +5,7 @@ include(GoogleTest)
 add_executable(gameTest
     waterMapTest.cpp
     waterSurveyTest.cpp
+    splitOnGridTest.cpp
     )
 
 target_link_libraries(gameTest

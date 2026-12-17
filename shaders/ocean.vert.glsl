@@ -1,12 +1,14 @@
 #version 330 core
 
-// The open sea beyond the edge of the world: one square at sea level
-// around the camera, out to the far plane (the fragment shader keeps
-// only where the water field says open sea)
+// The open sea beyond the edge of the world: a grid at sea level around
+// the camera, out to the far plane, its lines close together near the
+// camera and far apart far out, moving with the waves (the fragment shader
+// keeps only where the water field says open sea)
 
 #include "light.glsl"
+#include "waterWaves.glsl"
 
-layout(location = 0) in vec2 corner;  // -1 or 1
+layout(location = 0) in vec2 corner;  // -1 to 1, evenly spaced
 
 out vec3 Position_lightSpace;
 out vec3 Normal_cameraspace;
@@ -23,8 +25,12 @@ uniform mat4 lightSpaceMatrix;
 
 void main()
 {
-    vec3 position = vec3(oceanCentre.x + corner.x * oceanExtent, 0.0,
-        oceanCentre.y + corner.y * oceanExtent);
+    // Denser near the camera
+    vec2 spread = sign(corner) * pow(abs(corner), vec2(3.0));
+    vec3 position = vec3(oceanCentre.x + spread.x * oceanExtent, 0.0,
+        oceanCentre.y + spread.y * oceanExtent);
+    vec2 game = WaterGamePosition(position);
+    position.y += WaterWaves(game, WaterFieldAt(game)).x;
     gl_Position = oceanViewProjection * vec4(position, 1.0);
     WorldPosition = position;
     Position_lightSpace = (lightSpaceMatrix * vec4(position, 1.0)).xyz;
