@@ -148,6 +148,13 @@ std::optional<std::array<std::uint8_t, 4>> WaterSurvey::Field::At(glm::vec2 poin
     return std::array<std::uint8_t, 4>{mTexels[i], mTexels[i + 1], mTexels[i + 2], mTexels[i + 3]};
 }
 
+std::optional<std::uint8_t> WaterSurvey::Field::FoamAt(glm::vec2 point) const
+{
+    const auto cell = glm::floor((point - mOrigin) / mCellSize);
+    if (cell.x < 0 || cell.y < 0 || cell.x >= mWidth || cell.y >= mHeight) return std::nullopt;
+    return mFoam[static_cast<std::size_t>(cell.y) * mWidth + static_cast<std::size_t>(cell.x)];
+}
+
 WaterSurvey::Field WaterSurvey::BuildField(float cellSize) const
 {
     // Flat water only: a waterfall's falling sheet is left out for now
@@ -343,6 +350,7 @@ WaterSurvey::Field WaterSurvey::BuildField(float cellSize) const
     const auto ToByte = [](float v){
         return static_cast<std::uint8_t>(std::lround(std::clamp(v, 0.0f, 1.0f) * 255.0f)); };
     field.mTexels.assign(kinds.size() * 4, 0);
+    field.mFoam.assign(kinds.size(), 0);
     for (std::size_t i = 0; i < kinds.size(); i++)
     {
         field.mTexels[i * 4 + 2] = 128;
@@ -353,6 +361,8 @@ WaterSurvey::Field WaterSurvey::BuildField(float cellSize) const
         const auto i = Index(c.x, c.y);
         auto* texel = &field.mTexels[i * 4];
         texel[0] = ToByte(depth[i] == infinity ? 1.0f : depth[i] / sDepthScale);
+        if (fall[i] != infinity)
+            field.mFoam[i] = ToByte(1.0f - glm::smoothstep(0.0f, sFoamReach, fall[i]));
         std::optional<glm::vec2> flow{};
         if (sea[i] == infinity)
         {

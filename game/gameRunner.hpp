@@ -258,6 +258,7 @@ public:
     std::unordered_map<BAK::EntityIndex, BAK::EntityType> mEntityTypes{};
     Game::WaterSurvey mWaterSurvey{};
     Graphics::GLTexture mWaterFieldTexture{};
+    Graphics::GLTexture mWaterFoamTexture{};
     Graphics::WaterField mWaterField{};
     DoorLocationMap mDoorLocations{};
     std::unordered_map<BAK::DoorIndex, BAK::EntityIndex> mDoorIndexToEntityId{};

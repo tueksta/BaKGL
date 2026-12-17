@@ -8,6 +8,7 @@
 #include "time.glsl"
 
 uniform sampler2D waterField;
+uniform sampler2D waterFoam;    // R: foam where waterfalls come down
 uniform vec2 waterFieldOrigin;  // game units
 uniform vec2 waterFieldSize;
 uniform float waterLayer;
@@ -30,6 +31,14 @@ vec4 WaterFieldAt(vec2 game)
     if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0))))
         return waterHasOcean == 1 ? vec4(1.0, 1.0, 0.5, 0.5) : vec4(0.0, 0.0, 0.5, 0.5);
     return texture(waterField, uv);
+}
+
+// How much a waterfall churns the water here, 0 to 1
+float WaterFoamAt(vec2 game)
+{
+    vec2 uv = (game - waterFieldOrigin) / waterFieldSize;
+    if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return 0.0;
+    return texture(waterFoam, uv).r;
 }
 
 bool IsWaterFace(float layer)

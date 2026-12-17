@@ -165,6 +165,9 @@ TEST(WaterSurveyTest, RiverWithoutSeaFlowsFromItsWaterfall)
     // Above: east too, towards the fall
     const auto above = field.At({-10000, 1000});
     EXPECT_GT((*above)[2], 250);
+    // Foam at the fall's foot, none far downstream
+    EXPECT_GT(*field.FoamAt({200, 1000}), 200);
+    EXPECT_EQ(*field.FoamAt({10000, 1000}), 0);
 }
 
 }

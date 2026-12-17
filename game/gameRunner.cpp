@@ -962,20 +962,28 @@ void GameRunner::FinishWater()
     const auto field = mWaterSurvey.BuildField(400.0f);
     mWaterSurvey = {};
     mWaterFieldTexture.Reset();
+    mWaterFoamTexture.Reset();
     mWaterField = {};
     if (field.mWidth == 0) return;
-    mWaterFieldTexture = Graphics::MakeTexture2D(
-        static_cast<int>(field.mWidth), static_cast<int>(field.mHeight),
-        GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_LINEAR);
-    glBindTexture(GL_TEXTURE_2D, mWaterFieldTexture.Get());
-    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0,
-        static_cast<GLsizei>(field.mWidth), static_cast<GLsizei>(field.mHeight),
-        GL_RGBA, GL_UNSIGNED_BYTE, field.mTexels.data());
-    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
-    glBindTexture(GL_TEXTURE_2D, 0);
+    const auto Upload = [&](GLint internalFormat, GLenum format, const std::vector<std::uint8_t>& texels)
+    {
+        auto texture = Graphics::MakeTexture2D(
+            static_cast<int>(field.mWidth), static_cast<int>(field.mHeight),
+            internalFormat, format, GL_UNSIGNED_BYTE, GL_LINEAR);
+        glBindTexture(GL_TEXTURE_2D, texture.Get());
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0,
+            static_cast<GLsizei>(field.mWidth), static_cast<GLsizei>(field.mHeight),
+            format, GL_UNSIGNED_BYTE, texels.data());
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+        glBindTexture(GL_TEXTURE_2D, 0);
+        return texture;
+    };
+    mWaterFieldTexture = Upload(GL_RGBA8, GL_RGBA, field.mTexels);
+    mWaterFoamTexture = Upload(GL_R8, GL_RED, field.mFoam);
     mWaterField = Graphics::WaterField{
         .mTexture = mWaterFieldTexture.Get(),
+        .mFoamTexture = mWaterFoamTexture.Get(),
         .mOrigin = field.mOrigin,
         .mSize = glm::vec2{field.mWidth, field.mHeight} * field.mCellSize,
         .mLayer = static_cast<float>(

@@ -37,6 +37,8 @@ struct TextRenderable
 struct WaterField
 {
     GLuint mTexture{0};
+    // Foam where waterfalls come down (R8, same grid)
+    GLuint mFoamTexture{0};
     // Game units: the grid's corner and its extent
     glm::vec2 mOrigin{};
     glm::vec2 mSize{1.0f};
@@ -115,6 +117,7 @@ struct WorldShaderUniforms
     GLuint mCloudShadowOrigin;
     GLuint mCloudShadowSize;
     GLuint mWaterField;
+    GLuint mWaterFoam;
     GLuint mWaterFieldOrigin;
     GLuint mWaterFieldSize;
     GLuint mWaterLayer;
@@ -161,6 +164,7 @@ struct WorldShaderUniforms
             .mCloudShadowOrigin = U("cloudShadowOrigin"),
             .mCloudShadowSize = U("cloudShadowSize"),
             .mWaterField = U("waterField"),
+            .mWaterFoam = U("waterFoam"),
             .mWaterFieldOrigin = U("waterFieldOrigin"),
             .mWaterFieldSize = U("waterFieldSize"),
             .mWaterLayer = U("waterLayer"),
@@ -778,6 +782,9 @@ private:
         shader.SetUniform(uniforms.mWaterMotion, Float{light.mWater.mMotion});
         glActiveTexture(GL_TEXTURE0 + sWaterFieldUnit);
         glBindTexture(GL_TEXTURE_2D, light.mWater.mTexture);
+        shader.SetUniform(uniforms.mWaterFoam, static_cast<int>(sWaterFoamUnit));
+        glActiveTexture(GL_TEXTURE0 + sWaterFoamUnit);
+        glBindTexture(GL_TEXTURE_2D, light.mWater.mFoamTexture);
         glActiveTexture(GL_TEXTURE0);
 
         // Distance haze: physical (the sky view table, unit 7) or simple
@@ -886,6 +893,7 @@ private:
     // 4 and 5: clouds)
     static constexpr GLuint sModelTextureUnit = 2;
     static constexpr GLuint sWaterFieldUnit = 3;
+    static constexpr GLuint sWaterFoamUnit = 8;
     // Half the open sea's square, world units (the far plane is at 4000)
     static constexpr float sOceanExtent = 4000.0f;
 

@@ -45,11 +45,15 @@ public:
         unsigned mWidth{};
         unsigned mHeight{};
         std::vector<std::uint8_t> mTexels{};
+        // Foam where a waterfall comes down, 255 at its foot fading out
+        // over sFoamReach along the water (R8 texels, same grid)
+        std::vector<std::uint8_t> mFoam{};
         // Whether open sea lies beyond the edge of the world
         bool mHasOcean{false};
 
         // The texel at a point (game units); none outside the grid
         std::optional<std::array<std::uint8_t, 4>> At(glm::vec2 point) const;
+        std::optional<std::uint8_t> FoamAt(glm::vec2 point) const;
     };
 
     static constexpr float sDepthScale = 6400.0f;
@@ -67,6 +71,8 @@ public:
     static constexpr unsigned sOceanUnderLand = 3;
     // Water this many cells from a waterfall face is at the waterfall
     static constexpr float sFallReach = 2.0f;
+    // How far a waterfall's foam reaches along the water
+    static constexpr float sFoamReach = 1500.0f;
 
     struct Water
     {

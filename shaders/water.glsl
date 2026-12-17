@@ -80,6 +80,18 @@ WaterLook Water(vec2 game, vec4 field, vec3 riverColor)
     // Lighter in the shallows along the shore
     float shallows = 1.0 - smoothstep(0.0, 0.06, depth);
     look.color = mix(look.color, look.color * 1.35 + vec3(0.02, 0.03, 0.03), 0.6 * shallows);
+    // Foam: churned white water spreading from a waterfall's foot, carried
+    // off by the current, and a thin broken line where the sea meets the
+    // shore, rising with the waves
+    vec2 p = game / 100.0;
+    float churn = WaterFoamAt(game);
+    float foamNoise = 0.6 * FlowNoise(p, length(flow) < 0.2 ? vec2(0.0) : flow, 1.6, 41.0)
+        + 0.4 * FlowNoise(p, length(flow) < 0.2 ? vec2(0.0) : flow, 0.6, 57.0);
+    float fallFoam = smoothstep(1.05 - churn, 1.35 - churn, foamNoise + 0.35 * churn);
+    float surf = (1.0 - smoothstep(0.015, 0.05, depth)) * sea
+        * smoothstep(0.45, 0.75, foamNoise + 0.4 * (waves.x + 0.3));
+    float foam = clamp(fallFoam + surf * 0.8, 0.0, 1.0);
+    look.color = mix(look.color, vec3(0.82, 0.86, 0.88), foam);
     look.normalWorld = WaterNormal(waves.yz + detail);
     look.glint = mix(0.1, 0.25, sea);
     return look;
