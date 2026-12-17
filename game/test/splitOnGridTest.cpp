@@ -100,3 +100,39 @@ TEST(SplitOnGridTest, NeighboursAreCutAtTheSamePointsAlongTheirEdge)
 }
 
 }
+
+#include "graphics/waterNoise.hpp"
+
+namespace Graphics {
+
+TEST(WaterNoiseTest, RepeatsSeamlesslyAndStoresItsSlope)
+{
+    constexpr unsigned size = 64;
+    constexpr unsigned cells = 16;
+    const auto texels = WaterNoiseTexels(size, cells);
+    ASSERT_EQ(texels.size(), size * size * 4);
+    const auto Value = [&](unsigned i, unsigned j){
+        return texels[((j % size) * size + (i % size)) * 4] / 255.0f; };
+    const auto Slope = [&](unsigned i, unsigned j, unsigned k){
+        return (texels[((j % size) * size + (i % size)) * 4 + k] / 255.0f * 2.0f - 1.0f)
+            * sWaterNoiseSlopeRange; };
+    const auto perTexel = static_cast<float>(cells) / size;
+    float steps = 0;
+    float wraps = 0;
+    for (unsigned j = 0; j < size; j++)
+    {
+        // Across the seam no bigger a step than elsewhere
+        wraps = std::max(wraps, std::abs(Value(0, j) - Value(size - 1, j)));
+        for (unsigned i = 1; i < size; i++)
+            steps = std::max(steps, std::abs(Value(i, j) - Value(i - 1, j)));
+        for (unsigned i = 1; i + 1 < size; i++)
+        {
+            // The stored slope matches the values' change
+            const auto measured = (Value(i + 1, j) - Value(i - 1, j)) / (2.0f * perTexel);
+            EXPECT_NEAR(Slope(i, j, 1), measured, 0.2f);
+        }
+    }
+    EXPECT_LE(wraps, steps + 1e-3f);
+}
+
+}

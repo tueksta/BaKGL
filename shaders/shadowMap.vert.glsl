@@ -12,10 +12,15 @@ out vec4 vertexColor;
 
 uniform mat4 lightSpaceMatrix;
 uniform mat4 M;
+// The water's and the waterfalls' texture layers: water casts no shadow
+uniform vec2 noShadowLayers;
 
 void main()
 {
     gl_Position = lightSpaceMatrix * M * vec4(vertexPosition_modelspace, 1.0);
+    // (outside the light's box: the GPU drops the face)
+    if (any(lessThan(abs(textureCoords.z - noShadowLayers), vec2(0.5))))
+        gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 
     vertexColor = vertexColor_modelspace;
     uvCoords = textureCoords.xyz;

@@ -8,6 +8,7 @@
 in vec3 Position_lightSpace;
 in vec3 Normal_cameraspace;
 in vec3 NormalWorld;
+in vec3 WaterSurface;
 in vec3 EyeDirection_cameraspace;
 in vec3 lightDirection_cameraspace;
 
@@ -46,7 +47,7 @@ void main()
             color = vec4(WaterDebugColor(game, field), 1.0);
             return;
         }
-        water = Water(game, field, diffuseColor);
+        water = Water(game, field, diffuseColor, WaterSurface, DistanceFromCamera);
         diffuseColor = water.color;
         n = normalize((V * vec4(water.normalWorld, 0.0)).xyz) * length(n);
     }

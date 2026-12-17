@@ -1040,6 +1040,7 @@ int main(int argc, char** argv)
                 light.mFogStrength = fogStrength;
             }
             light.mWater = gameRunner.GetWaterField();
+            renderer.SetWaterLayers(light.mWater);
             light.mWater.mDebug = waterDebug;
             // (config Game AnimatedWater; the map view stands still)
             light.mWater.mMotion = config.mGame.mAnimatedWater

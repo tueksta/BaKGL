@@ -22,6 +22,8 @@ out float texBlend;
 out float DistanceFromCamera;
 out vec3 WorldPosition;
 out vec3 NormalWorld;
+// A water face's waves here: height and slope (0 elsewhere)
+out vec3 WaterSurface;
 
 // Values that stay constant for the whole mesh.
 uniform mat4 MVP;
@@ -35,13 +37,19 @@ void main(){
 	// Position of the vertex, in worldspace : M * position
 	vec3 Position_worldspace = (M * vec4(position, 1)).xyz;
 	NormalWorld = normalize(mat3(M) * vertexNormal_modelspace);
-	// Water lying flat moves with the waves
+	// Water lying flat moves with the waves (near the camera only)
+	WaterSurface = vec3(0.0);
 	if (IsWaterFace(textureCoords.z) && !IsFallingWater(textureCoords.z, NormalWorld))
 	{
-		vec2 game = WaterGamePosition(Position_worldspace);
-		float height = WaterWaves(game, WaterFieldAt(game)).x;
-		Position_worldspace.y += height;
-		position += inverse(mat3(M)) * vec3(0.0, height, 0.0);
+		float cameraDistance = distance(Position_worldspace, cameraPosition_worldspace);
+		if (cameraDistance < sWaveReach)
+		{
+			vec2 game = WaterGamePosition(Position_worldspace);
+			WaterSurface = WaterWaves(game, WaterFieldAt(game), true)
+				* (1.0 - smoothstep(sWaveFade, sWaveReach, cameraDistance));
+			Position_worldspace.y += WaterSurface.x;
+			position += inverse(mat3(M)) * vec3(0.0, WaterSurface.x, 0.0);
+		}
 	}
 	// Output position of the vertex, in clip space : MVP * position
 	gl_Position =  MVP * vec4(position, 1);

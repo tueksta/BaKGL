@@ -14,6 +14,8 @@ out vec3 Position_lightSpace;
 out vec3 Normal_cameraspace;
 out vec3 lightDirection_cameraspace;
 out vec3 WorldPosition;
+// The waves here: height and slope
+out vec3 WaterSurface;
 // (the eye direction and distance are worked out per pixel: the square is
 // kilometres wide, and they do not interpolate linearly across it)
 
@@ -22,6 +24,7 @@ uniform mat4 oceanViewProjection;
 uniform vec2 oceanCentre;   // world x, z
 uniform float oceanExtent;  // half the square's side
 uniform mat4 lightSpaceMatrix;
+uniform vec3 cameraPosition_worldspace;
 
 void main()
 {
@@ -30,7 +33,13 @@ void main()
     vec3 position = vec3(oceanCentre.x + spread.x * oceanExtent, 0.0,
         oceanCentre.y + spread.y * oceanExtent);
     vec2 game = WaterGamePosition(position);
-    position.y += WaterWaves(game, WaterFieldAt(game)).x;
+    // (near the camera only)
+    WaterSurface = vec3(0.0);
+    float cameraDistance = distance(position, cameraPosition_worldspace);
+    if (cameraDistance < sWaveReach)
+        WaterSurface = WaterWaves(game, WaterFieldAt(game), true)
+            * (1.0 - smoothstep(sWaveFade, sWaveReach, cameraDistance));
+    position.y += WaterSurface.x;
     gl_Position = oceanViewProjection * vec4(position, 1.0);
     WorldPosition = position;
     Position_lightSpace = (lightSpaceMatrix * vec4(position, 1.0)).xyz;

@@ -4,7 +4,6 @@
 // shore), G sea (255 exactly: the open sea surface is drawn there), BA flow
 // towards the sea, 0.5 = none
 
-#include "noise.glsl"
 #include "time.glsl"
 
 uniform sampler2D waterField;
@@ -17,6 +16,28 @@ uniform int waterActive;        // 0: no water field in this zone
 uniform int waterHasOcean;      // 1: open sea beyond the edge of the world
 uniform int waterDebug;         // 0 off, 1 depth and sea, 2 flow
 uniform float waterMotion;      // 1 the water moves, 0 still (map view)
+// Repeating value noise (Graphics::WaterNoiseTexels): R value, GB slope
+uniform sampler2D waterNoise;
+
+// Lattice cells across the noise texture, and the range its slope is
+// stored in (as Graphics::WaterNoiseTexels makes it)
+const float sNoiseCells = 64.0;
+const float sNoiseSlopeRange = 2.0;
+// Waves move the surface up to this far from the camera (metres), fading
+// out over the last stretch: beyond, they are too small to see
+const float sWaveFade = 250.0;
+const float sWaveReach = 350.0;
+
+// Value noise (0 to 1) and its slope, p in lattice cells. The vertex
+// shaders take the full-size texture (they have no mipmap level of their
+// own); fragment shaders the level fitting the pixel, so far water does
+// not shimmer.
+vec3 NoiseAndSlope(vec2 p, bool vertexStage)
+{
+    vec2 uv = p / sNoiseCells;
+    vec4 t = vertexStage ? textureLod(waterNoise, uv, 0.0) : texture(waterNoise, uv);
+    return vec3(t.r, (t.gb * 2.0 - 1.0) * sNoiseSlopeRange);
+}
 
 // Game units on the map (x east, y north) of a world position
 vec2 WaterGamePosition(vec3 worldPosition)
@@ -79,30 +100,34 @@ const float sFlowPeriod = 1.5;
 // with the current for a period and then starting over somewhere else,
 // crossfaded so neither jump shows). Unlike waves drawn along the flow's
 // direction it stays smooth where the direction turns: no swirls at the
-// banks and bends. 0 to 1. p: metres; flow: direction and strength.
-float FlowNoise(vec2 p, vec2 flow, float scale, float seed)
+// banks and bends. Its value (0 to 1) and slope per metre. p: metres;
+// flow: direction and strength.
+vec3 FlowNoise(vec2 p, vec2 flow, float scale, float seed, bool vertexStage)
 {
     float t = WaterTime() / sFlowPeriod;
-    float sum = 0.0;
+    vec3 sum = vec3(0.0);
     for (int i = 0; i < 2; i++)
     {
         float layer = t + 0.5 * float(i);
         float phase = fract(layer);
         float weight = 1.0 - abs(2.0 * phase - 1.0);
         vec2 q = p - flow * sRiverSpeed * sFlowPeriod * phase;
-        sum += weight * ValueNoise(q / scale + seed + 13.7 * floor(layer) + 31.0 * float(i));
+        vec3 n = NoiseAndSlope(q / scale + seed + 13.7 * floor(layer) + 31.0 * float(i), vertexStage);
+        sum += weight * vec3(n.x, n.yz / scale);
     }
     return sum;
 }
 
-// The ripples on a river (or on still water, drifting slowly): only ever
-// above the rest level, as a river lies on the ground (its faces are drawn
-// over the ground's), which would show through every trough
-float RiverRipples(vec2 p, vec2 flow)
+// The ripples on a river (or on still water, drifting slowly): their
+// height and slope, only ever above the rest level, as a river lies on the
+// ground (its faces are drawn over the ground's), which would show through
+// every trough
+vec3 RiverRipples(vec2 p, vec2 flow, bool vertexStage)
 {
     if (length(flow) < 0.2)
         flow = vec2(0.08, 0.05);
-    return 0.10 * FlowNoise(p, flow, 5.0, 0.0) + 0.05 * FlowNoise(p, flow, 2.0, 5.0);
+    return 0.10 * FlowNoise(p, flow, 5.0, 0.0, vertexStage)
+        + 0.05 * FlowNoise(p, flow, 2.0, 5.0, vertexStage);
 }
 
 // The surface's height above the water's rest level (metres) and its slope
@@ -110,26 +135,26 @@ float RiverRipples(vec2 p, vec2 flow)
 // carried along by a river's current, both dying down towards the shore. The longest
 // waves only: they move the surface, finer detail is the fragment
 // shader's.
-vec3 WaterWaves(vec2 game, vec4 field)
+vec3 WaterWaves(vec2 game, vec4 field, bool vertexStage)
 {
     vec2 p = game / 100.0;
     float depth = field.r;
     float sea = clamp(field.g * 255.0 / 254.0, 0.0, 1.0);
     vec2 flow = field.ba * 2.0 - 1.0;
 
+    // (only what this water needs: sea, river or, at a river's mouth, both)
     vec3 swell = vec3(0.0);
-    // Deep water waves: speed = sqrt(g wavelength / 2 pi)
-    AddWave(swell, p, normalize(vec2(0.80, 0.60)), 58.0, 0.30, 9.5, 0.0);
-    AddWave(swell, p, normalize(vec2(0.55, 0.83)), 33.0, 0.16, 7.2, 1.7);
-    AddWave(swell, p, normalize(vec2(0.97, 0.25)), 21.0, 0.08, 5.7, 4.1);
-    AddWave(swell, p, normalize(vec2(0.35, 0.94)), 13.0, 0.04, 4.5, 2.6);
-
-    // (by its slope from nearby heights: noise has none of its own)
-    float e = 0.5;
-    float r = RiverRipples(p, flow);
-    vec3 ripples = vec3(r,
-        (RiverRipples(p + vec2(e, 0.0), flow) - r) / e,
-        (RiverRipples(p + vec2(0.0, e), flow) - r) / e);
+    vec3 ripples = vec3(0.0);
+    if (sea > 0.005)
+    {
+        // Deep water waves: speed = sqrt(g wavelength / 2 pi)
+        AddWave(swell, p, normalize(vec2(0.80, 0.60)), 58.0, 0.30, 9.5, 0.0);
+        AddWave(swell, p, normalize(vec2(0.55, 0.83)), 33.0, 0.16, 7.2, 1.7);
+        AddWave(swell, p, normalize(vec2(0.97, 0.25)), 21.0, 0.08, 5.7, 4.1);
+        AddWave(swell, p, normalize(vec2(0.35, 0.94)), 13.0, 0.04, 4.5, 2.6);
+    }
+    if (sea < 0.995)
+        ripples = RiverRipples(p, flow, vertexStage);
 
     // Still at the shore itself (the first 2 to 3 m), so the water's edge
     // stays on the land's: no gap opens when a wave goes down

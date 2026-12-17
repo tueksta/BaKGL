@@ -9,6 +9,7 @@
 #include "graphics/opengl.hpp"
 #include "graphics/framebuffer.hpp"
 #include "graphics/glResources.hpp"
+#include "graphics/waterNoise.hpp"
 #include "graphics/frustum.hpp"
 #include "graphics/spatialGrid.hpp"
 #include "graphics/renderData.hpp"
@@ -118,6 +119,7 @@ struct WorldShaderUniforms
     GLuint mCloudShadowSize;
     GLuint mWaterField;
     GLuint mWaterFoam;
+    GLuint mWaterNoise;
     GLuint mWaterFieldOrigin;
     GLuint mWaterFieldSize;
     GLuint mWaterLayer;
@@ -165,6 +167,7 @@ struct WorldShaderUniforms
             .mCloudShadowSize = U("cloudShadowSize"),
             .mWaterField = U("waterField"),
             .mWaterFoam = U("waterFoam"),
+            .mWaterNoise = U("waterNoise"),
             .mWaterFieldOrigin = U("waterFieldOrigin"),
             .mWaterFieldSize = U("waterFieldSize"),
             .mWaterLayer = U("waterLayer"),
@@ -230,6 +233,7 @@ struct DepthMapShaderUniforms
     GLuint mTexture0;
     GLuint mLightSpaceMatrix;
     GLuint mM;
+    GLuint mNoShadowLayers;
 };
 
 // Objects drawn and skipped per pass, for the frame timings window
@@ -391,7 +395,8 @@ public:
         mShadowMapShaderUniforms{
             mShadowMapShader.GetUniformLocation("texture0"),
             mShadowMapShader.GetUniformLocation("lightSpaceMatrix"),
-            mShadowMapShader.GetUniformLocation("M")
+            mShadowMapShader.GetUniformLocation("M"),
+            mShadowMapShader.GetUniformLocation("noShadowLayers")
         },
         mText3DShader{std::invoke([]{
             auto shader = ShaderProgram{
@@ -420,6 +425,7 @@ public:
         mSky{}
     {
         MakeOceanGrid();
+        MakeWaterNoise();
         mPickTexture.MakePickBuffer(screenWidth, screenHeight);
         mPickDepth.MakeDepthBuffer(screenWidth, screenHeight);
         mPickFB.AttachTexture(mPickTexture);
@@ -457,6 +463,28 @@ public:
             light.mClouds,
             light.mCloudShadow,
             camera.GetNormalisedPosition());
+    }
+
+    // The water's noise (repeating, mipmapped so far water does not shimmer)
+    void MakeWaterNoise()
+    {
+        constexpr unsigned size = 256;
+        const auto texels = WaterNoiseTexels(size, 64);
+        mWaterNoise = GLTexture::Create();
+        glBindTexture(GL_TEXTURE_2D, mWaterNoise.Get());
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, size, size, 0, GL_RGBA, GL_UNSIGNED_BYTE, texels.data());
+        glGenerateMipmap(GL_TEXTURE_2D);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glBindTexture(GL_TEXTURE_2D, 0);
+    }
+
+    // The water's and the waterfalls' texture layers, which cast no shadow
+    void SetWaterLayers(const WaterField& water)
+    {
+        mWaterLayers = glm::vec2{water.mLayer, water.mFallLayer};
     }
 
     // The open sea's grid: evenly spaced from -1 to 1 (the vertex shader
@@ -785,6 +813,9 @@ private:
         shader.SetUniform(uniforms.mWaterFoam, static_cast<int>(sWaterFoamUnit));
         glActiveTexture(GL_TEXTURE0 + sWaterFoamUnit);
         glBindTexture(GL_TEXTURE_2D, light.mWater.mFoamTexture);
+        shader.SetUniform(uniforms.mWaterNoise, static_cast<int>(sWaterNoiseUnit));
+        glActiveTexture(GL_TEXTURE0 + sWaterNoiseUnit);
+        glBindTexture(GL_TEXTURE_2D, mWaterNoise.Get());
         glActiveTexture(GL_TEXTURE0);
 
         // Distance haze: physical (the sky view table, unit 7) or simple
@@ -894,6 +925,7 @@ private:
     static constexpr GLuint sModelTextureUnit = 2;
     static constexpr GLuint sWaterFieldUnit = 3;
     static constexpr GLuint sWaterFoamUnit = 8;
+    static constexpr GLuint sWaterNoiseUnit = 9;
     // Half the open sea's square, world units (the far plane is at 4000)
     static constexpr float sOceanExtent = 4000.0f;
 
@@ -963,6 +995,7 @@ public:
         shader.SetUniform(mShadowMapShaderUniforms.mTexture0, 0);
         const glm::mat4 lightSpaceMatrix = lightCamera.GetProjectionMatrix() * lightCamera.GetViewMatrix();
         shader.SetUniform(mShadowMapShaderUniforms.mLightSpaceMatrix, lightSpaceMatrix);
+        shader.SetUniform(mShadowMapShaderUniforms.mNoShadowLayers, mWaterLayers);
 
         // Anything outside the light's box would be clipped by the GPU
         // anyway, so it can be skipped before it is sent
@@ -1092,6 +1125,8 @@ private:
     // The grid's points (attribute 0) and its triangles
     GLBufferObject mOceanCorners;
     GLBufferObject mOceanIndices;
+    GLTexture mWaterNoise{};
+    glm::vec2 mWaterLayers{-1000.0f};
     // Lines along each side of the open sea grid
     static constexpr unsigned sOceanLines = 161;
     ShaderProgramHandle mModel3DShader;

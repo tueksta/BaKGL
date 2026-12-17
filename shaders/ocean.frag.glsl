@@ -9,6 +9,7 @@ in vec3 Position_lightSpace;
 in vec3 Normal_cameraspace;
 in vec3 lightDirection_cameraspace;
 in vec3 WorldPosition;
+in vec3 WaterSurface;
 
 uniform vec3 cameraPosition_worldspace;
 
@@ -29,7 +30,7 @@ void main()
         return;
     }
 
-    WaterLook water = Water(game, field, vec3(0.0));
+    WaterLook water = Water(game, field, vec3(0.0), WaterSurface, DistanceFromCamera);
     vec3 n = normalize((V * vec4(water.normalWorld, 0.0)).xyz) * length(Normal_cameraspace);
     vec3 l = lightDirection_cameraspace;
     float lightAngle = clamp(dot(normalize(n), normalize(l)), 0, 1);
