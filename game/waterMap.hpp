@@ -10,6 +10,18 @@
 
 namespace Game {
 
+// Square cells for bucketing shapes on the map (game units)
+struct MapCells
+{
+    static constexpr float sCellSize = 3200.0f;
+
+    static int CellOf(float v) { return static_cast<int>(std::floor(v / sCellSize)); }
+    static long long Key(int x, int y)
+    {
+        return (static_cast<long long>(x) << 32) ^ static_cast<unsigned>(y);
+    }
+};
+
 // Where water is drawn, seen from above (game units): the triangles of the
 // zone's faces with the river texture. The original's collision outlines
 // only cover the river channels, in pieces with gaps between them, and
@@ -97,16 +109,71 @@ public:
     }
 
 private:
-    static constexpr float sCellSize = 3200.0f;
-
-    static int CellOf(float v) { return static_cast<int>(std::floor(v / sCellSize)); }
-    static long long Key(int x, int y)
-    {
-        return (static_cast<long long>(x) << 32) ^ static_cast<unsigned>(y);
-    }
+    using Cells = MapCells;
+    static int CellOf(float v) { return Cells::CellOf(v); }
+    static long long Key(int x, int y) { return Cells::Key(x, y); }
 
     std::vector<Triangle> mTriangles;
     std::vector<float> mHeights;
+    std::unordered_map<long long, std::vector<unsigned>> mCells;
+};
+
+// Walls seen from above (game units): line segments the body may not
+// touch. The bridges' sides: their walkable areas end inside the stone
+// walls, and nothing in the original data blocks the walls themselves.
+class WallMap
+{
+public:
+    using Segment = std::array<glm::vec2, 2>;
+
+    void Clear()
+    {
+        mSegments.clear();
+        mCells.clear();
+    }
+
+    void Add(const Segment& s)
+    {
+        const auto index = static_cast<unsigned>(mSegments.size());
+        mSegments.emplace_back(s);
+        const auto lo = glm::min(s[0], s[1]);
+        const auto hi = glm::max(s[0], s[1]);
+        for (auto cx = MapCells::CellOf(lo.x); cx <= MapCells::CellOf(hi.x); cx++)
+            for (auto cy = MapCells::CellOf(lo.y); cy <= MapCells::CellOf(hi.y); cy++)
+                mCells[MapCells::Key(cx, cy)].emplace_back(index);
+    }
+
+    // The part of an edge (x, y, height) above a height, if any
+    static std::optional<Segment> PartAbove(glm::vec3 a, glm::vec3 b, float height)
+    {
+        if (a.z < b.z) std::swap(a, b);
+        if (a.z <= height) return std::nullopt;
+        if (b.z >= height) return Segment{glm::vec2{a}, glm::vec2{b}};
+        const auto t = (a.z - height) / (a.z - b.z);
+        return Segment{glm::vec2{a}, glm::vec2{a} + t * (glm::vec2{b} - glm::vec2{a})};
+    }
+
+    // Whether a circle (centre, radius) touches a wall
+    bool Touches(glm::vec2 centre, float radius) const
+    {
+        for (auto cx = MapCells::CellOf(centre.x - radius); cx <= MapCells::CellOf(centre.x + radius); cx++)
+        {
+            for (auto cy = MapCells::CellOf(centre.y - radius); cy <= MapCells::CellOf(centre.y + radius); cy++)
+            {
+                const auto it = mCells.find(MapCells::Key(cx, cy));
+                if (it == mCells.end()) continue;
+                for (const auto index : it->second)
+                {
+                    const auto& s = mSegments[index];
+                    if (WaterMap::SegmentDistance(s[0], s[1], centre) <= radius) return true;
+                }
+            }
+        }
+        return false;
+    }
+
+private:
+    std::vector<Segment> mSegments;
     std::unordered_map<long long, std::vector<unsigned>> mCells;
 };
 

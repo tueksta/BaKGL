@@ -49,4 +49,19 @@ TEST(WaterMapTest, FacesSeenEdgeOnAreIgnored)
     EXPECT_TRUE(water.Empty());
 }
 
+TEST(WallMapTest, OnlyThePartAboveTheHeightBlocks)
+{
+    // A ramp's wall edge rising from 0 at x 0 to 200 at x 1000
+    const auto part = WallMap::PartAbove({0, 0, 0}, {1000, 0, 200}, 40.0f);
+    ASSERT_TRUE(part);
+    WallMap walls{};
+    walls.Add(*part);
+    // Low at the foot: open; higher up: blocked within the radius
+    EXPECT_FALSE(walls.Touches({100, 10}, 20.0f));
+    EXPECT_TRUE(walls.Touches({500, 10}, 20.0f));
+    EXPECT_FALSE(walls.Touches({500, 30}, 20.0f));
+    // Wholly below: nothing
+    EXPECT_FALSE(WallMap::PartAbove({0, 0, 0}, {10, 0, 30}, 40.0f));
+}
+
 }

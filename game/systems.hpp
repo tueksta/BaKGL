@@ -208,6 +208,9 @@ public:
     // Where water is drawn (blocks walking, see WaterMap)
     Game::WaterMap& GetWater() { return mWater; }
     const Game::WaterMap& GetWater() const { return mWater; }
+    // The bridges' walls (block from off the bridge, see WallMap)
+    Game::WallMap& GetBridgeWalls() { return mBridgeWalls; }
+    const Game::WallMap& GetBridgeWalls() const { return mBridgeWalls; }
     std::vector<CollisionItem> GetNearbyCollisions(
         const std::vector<CollisionItem>& items,
         glm::ivec2 playerPos,
@@ -246,5 +249,6 @@ private:
     std::vector<CollisionItem> mBlockables;
     std::vector<CollisionItem> mAllowables;
     Game::WaterMap mWater;
+    Game::WallMap mBridgeWalls;
     std::vector<Graphics::TextRenderable> mTextRenderables;
 };

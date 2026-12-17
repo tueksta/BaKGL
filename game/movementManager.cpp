@@ -161,6 +161,20 @@ bool MovementManager::CannotMoveHere(BAK::GamePosition playerPos) const
         return false;
     }
 
+    // A bridge's walls, from off the bridge (on it, the rule above keeps
+    // the party clear of its edges), unless already touching them
+    const auto currentBakPos = glm::ivec2{mCamera.GetGameLocation().mPosition};
+    const auto& walls = mSystems->GetBridgeWalls();
+    if (walls.Touches(centre, sBodyRadius)
+        && !walls.Touches(glm::vec2{currentBakPos}, sBodyRadius)
+        && !BridgeUnder(
+            mSystems->GetNearbyCollisions(mSystems->GetAllowables(), currentBakPos, sMaxCollisionDistSq),
+            glm::vec2{currentBakPos},
+            mDefaultHeight))
+    {
+        return true;
+    }
+
     // Water (where it is drawn), unless the party stands in it already
     // (so it can always walk out)
     const auto& water = mSystems->GetWater();
@@ -559,8 +573,8 @@ glm::vec2 RingPoint(glm::vec2 centre, float radius, unsigned i)
     return centre + radius * glm::vec2{std::cos(angle), std::sin(angle)};
 }
 
-// The bridge under the party: at the centre, or else within the body's
-// reach (a bridge's pieces leave thin gaps between them)
+}
+
 std::optional<float> BridgeUnder(
     const std::vector<CollisionItem>& areas,
     glm::vec2 centre,
@@ -577,10 +591,10 @@ std::optional<float> BridgeUnder(
     return best;
 }
 
+namespace {
+
 // Half the widest gap between a bridge's pieces (11 to 14 units seen)
 constexpr float sBridgeGap = 8.0f;
-// The largest drop off a bridge the party may step down
-constexpr float sMaxBridgeDrop = 40.0f;
 
 // Whether a point of the body is off the bridge (gaps count as bridge)
 // where the ground is far below it

@@ -142,6 +142,16 @@ float TerrainHeight(
     glm::vec2 centre,
     float baseHeight);
 
+// The largest drop off a bridge the party may step down (game units)
+constexpr float sMaxBridgeDrop = 40.0f;
+
+// The bridge under a point (its height): at the point, or else within
+// the body's reach (a bridge's pieces leave thin gaps between them)
+std::optional<float> BridgeUnder(
+    const std::vector<CollisionItem>& areas,
+    glm::vec2 centre,
+    float baseHeight);
+
 // Whether a step from `from` to `to` leaves the bridge the party is on
 // where it is high above the ground (more than a small step down): also
 // for any point of the body, so the party keeps clear of the edge

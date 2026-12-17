@@ -928,14 +928,36 @@ void GameRunner::AddWater(
     const auto firstTerrain = textures.GetTerrainOffset(BAK::Terrain::Ground);
     const auto lastTerrain = textures.GetTerrainOffset(BAK::Terrain::Bank);
     const auto [first, length] = object;
+    // Render units back to game units (x east, game y = -z, height y)
+    const auto GamePoint = [&](unsigned i)
+    {
+        const auto p = modelMatrix * glm::vec4{objects.mVertices[i], 1.0f};
+        return glm::vec3{p.x, -p.z, p.y} * static_cast<float>(BAK::gWorldScale);
+    };
+    // A bridge's walls: every edge of its faces, the part higher than a
+    // small step above the model's foot (so the ramps' feet stay open)
+    std::optional<float> wallHeight{};
+    if (entityType == BAK::EntityType::BRIDGE && length > 0)
+    {
+        auto lowest = GamePoint(first).z;
+        for (unsigned i = first; i < first + length; i++)
+            lowest = std::min(lowest, GamePoint(i).z);
+        wallHeight = lowest + Game::sMaxBridgeDrop;
+    }
     for (unsigned i = first; i + 2 < first + length; i += 3)
     {
-        // Render units back to game units (x east, game y = -z, height y)
         std::array<glm::vec3, 3> points{};
         for (unsigned k = 0; k < 3; k++)
         {
-            const auto p = modelMatrix * glm::vec4{objects.mVertices[i + k], 1.0f};
-            points[k] = glm::vec3{p.x, -p.z, p.y} * static_cast<float>(BAK::gWorldScale);
+            points[k] = GamePoint(i + k);
+        }
+        if (wallHeight)
+        {
+            for (unsigned k = 0; k < 3; k++)
+            {
+                if (const auto wall = Game::WallMap::PartAbove(points[k], points[(k + 1) % 3], *wallHeight))
+                    mSystems->GetBridgeWalls().Add(*wall);
+            }
         }
         const auto flat = Game::WaterMap::Triangle{
             glm::vec2{points[0]}, glm::vec2{points[1]}, glm::vec2{points[2]}};
