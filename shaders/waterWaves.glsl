@@ -11,6 +11,7 @@ uniform sampler2D waterField;
 uniform vec2 waterFieldOrigin;  // game units
 uniform vec2 waterFieldSize;
 uniform float waterLayer;
+uniform float waterfallLayer;   // the waterfall texture's layer
 uniform int waterActive;        // 0: no water field in this zone
 uniform int waterHasOcean;      // 1: open sea beyond the edge of the world
 uniform int waterDebug;         // 0 off, 1 depth and sea, 2 flow
@@ -34,6 +35,15 @@ vec4 WaterFieldAt(vec2 game)
 bool IsWaterFace(float layer)
 {
     return waterActive == 1 && abs(layer - waterLayer) < 0.5;
+}
+
+// Falling water: the waterfall texture's faces, and water faces that are
+// not lying flat (the sheet of a waterfall model can have the water
+// texture). normalWorld: the face's normal in world space.
+bool IsFallingWater(float layer, vec3 normalWorld)
+{
+    return (waterActive == 1 && abs(layer - waterfallLayer) < 0.5)
+        || (IsWaterFace(layer) && normalWorld.y < 0.9);
 }
 
 float WaterTime()

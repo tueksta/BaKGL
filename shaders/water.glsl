@@ -85,6 +85,40 @@ WaterLook Water(vec2 game, vec4 field, vec3 riverColor)
     return look;
 }
 
+// How fast a waterfall's water falls (metres a second)
+const float sFallSpeed = 7.0;
+
+// Streaks running down falling water, drawn out up and down, moving down
+// with the water. Noise is taken in the two upright planes (x up, z up),
+// each weighted by how much the face looks along its normal, so faces
+// facing any way get streaks and neighbouring faces join up. 0 to 1.
+float FallStreaks(vec3 world, vec3 normalWorld)
+{
+    float down = world.y + WaterTime() * sFallSpeed;
+    vec2 weights = abs(normalWorld.zx) + 1e-3;
+    weights /= weights.x + weights.y;
+    float streaks = 0.0;
+    for (int i = 0; i < 2; i++)
+    {
+        float across = i == 0 ? world.x : world.z;
+        vec2 p = vec2(across, down);
+        float s = 0.65 * ValueNoise(p / vec2(0.35, 2.8) + 3.0 * float(i))
+            + 0.35 * ValueNoise(p / vec2(0.15, 1.1) + 11.0 + 3.0 * float(i));
+        streaks += weights[i] * s;
+    }
+    return streaks;
+}
+
+// A waterfall: its own colour, with light streaks of white water running
+// down it and darker gaps between
+vec3 FallingWater(vec3 baseColor, vec3 world, vec3 normalWorld)
+{
+    float s = FallStreaks(world, normalWorld);
+    vec3 foam = vec3(0.85, 0.9, 0.95);
+    vec3 color = baseColor * (0.7 + 0.5 * s);
+    return mix(color, foam, smoothstep(0.55, 0.9, s) * 0.7);
+}
+
 // The sun's glint on the water (camera space vectors; added after lighting)
 vec3 WaterGlint(WaterLook look, vec3 lightCameraspace, vec3 eyeCameraspace,
     vec3 sunColor, float shadow, float distanceFromCamera)

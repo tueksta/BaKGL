@@ -7,6 +7,7 @@
 
 in vec3 Position_lightSpace;
 in vec3 Normal_cameraspace;
+in vec3 NormalWorld;
 in vec3 EyeDirection_cameraspace;
 in vec3 lightDirection_cameraspace;
 
@@ -30,8 +31,11 @@ void main()
     vec3 n = Normal_cameraspace;
     vec3 l = lightDirection_cameraspace;
 
-    // Water faces: their look from the water field, waves tilting the normal
-    bool isWater = IsWaterFace(uvCoords.z);
+    // Waterfalls: streaks of water falling down them
+    if (IsFallingWater(uvCoords.z, NormalWorld))
+        diffuseColor = FallingWater(diffuseColor, WorldPosition, normalize(NormalWorld));
+    // Water lying flat: its look from the water field, waves tilting the normal
+    bool isWater = IsWaterFace(uvCoords.z) && !IsFallingWater(uvCoords.z, NormalWorld);
     WaterLook water;
     if (isWater)
     {

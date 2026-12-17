@@ -21,6 +21,7 @@ out vec3 uvCoords;
 out float texBlend;
 out float DistanceFromCamera;
 out vec3 WorldPosition;
+out vec3 NormalWorld;
 
 // Values that stay constant for the whole mesh.
 uniform mat4 MVP;
@@ -33,8 +34,9 @@ void main(){
 	vec3 position = vertexPosition_modelspace;
 	// Position of the vertex, in worldspace : M * position
 	vec3 Position_worldspace = (M * vec4(position, 1)).xyz;
-	// Water moves with the waves
-	if (IsWaterFace(textureCoords.z))
+	NormalWorld = normalize(mat3(M) * vertexNormal_modelspace);
+	// Water lying flat moves with the waves
+	if (IsWaterFace(textureCoords.z) && !IsFallingWater(textureCoords.z, NormalWorld))
 	{
 		vec2 game = WaterGamePosition(Position_worldspace);
 		float height = WaterWaves(game, WaterFieldAt(game)).x;

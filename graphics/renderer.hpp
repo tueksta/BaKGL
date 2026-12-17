@@ -40,8 +40,9 @@ struct WaterField
     // Game units: the grid's corner and its extent
     glm::vec2 mOrigin{};
     glm::vec2 mSize{1.0f};
-    // The texture layer of the water faces
+    // The texture layer of the water faces, and of the waterfalls'
     float mLayer{-1000.0f};
+    float mFallLayer{-1000.0f};
     // 0 off, 1 depth and sea, 2 flow
     int mDebug{0};
     // Whether open sea lies beyond the edge of the world
@@ -117,6 +118,7 @@ struct WorldShaderUniforms
     GLuint mWaterFieldOrigin;
     GLuint mWaterFieldSize;
     GLuint mWaterLayer;
+    GLuint mWaterfallLayer;
     GLuint mWaterActive;
     GLuint mWaterHasOcean;
     GLuint mWaterMotion;
@@ -162,6 +164,7 @@ struct WorldShaderUniforms
             .mWaterFieldOrigin = U("waterFieldOrigin"),
             .mWaterFieldSize = U("waterFieldSize"),
             .mWaterLayer = U("waterLayer"),
+            .mWaterfallLayer = U("waterfallLayer"),
             .mWaterActive = U("waterActive"),
             .mWaterHasOcean = U("waterHasOcean"),
             .mWaterMotion = U("waterMotion"),
@@ -768,6 +771,7 @@ private:
         shader.SetUniform(uniforms.mWaterFieldOrigin, light.mWater.mOrigin);
         shader.SetUniform(uniforms.mWaterFieldSize, light.mWater.mSize);
         shader.SetUniform(uniforms.mWaterLayer, Float{light.mWater.mLayer});
+        shader.SetUniform(uniforms.mWaterfallLayer, Float{light.mWater.mFallLayer});
         shader.SetUniform(uniforms.mWaterDebug, light.mWater.mDebug);
         shader.SetUniform(uniforms.mWaterActive, light.mWater.mTexture != 0 ? 1 : 0);
         shader.SetUniform(uniforms.mWaterHasOcean, light.mWater.mHasOcean ? 1 : 0);
