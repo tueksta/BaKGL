@@ -151,6 +151,8 @@ class AudioManager : public IAudioManager
     static constexpr auto sAudioVolume{MIX_MAX_VOLUME};
     static constexpr auto sMusicTempo{0.9};
     static constexpr auto sFadeOutTime{1500};
+    // Milliseconds over which sounds fade out when sound is turned off
+    static constexpr auto sSoundOffFade{300};
 
     using Sound = std::variant<Mix_Music*, Mix_Chunk*>;
 public:

@@ -464,14 +464,19 @@ void AudioManager::DoSetSoundEnabled(bool enabled)
     mSoundEnabled = enabled;
     if (!enabled)
     {
-        DoSetWaterfall(0.0f, 0.0f);
-        // Drop queued sounds and stop the one playing
+        // Fade out what is playing rather than cut it off
+        if (mWaterfallPlaying)
+        {
+            Mix_FadeOutChannel(sWaterfallChannel, sSoundOffFade);
+            mWaterfallPlaying = false;
+        }
+        // Drop queued sounds and fade out the one playing
         mPendingSounds = {};
         if (mCurrentSound)
         {
-            Mix_HaltMusicStream(mCurrentSound);
+            Mix_FadeOutMusicStream(mCurrentSound, sSoundOffFade);
         }
-        // Don't rely on the finished hook firing after a halt, otherwise
+        // Don't rely on the finished hook firing after the fade, otherwise
         // later sounds could stay queued behind this one forever
         mSoundPlaying = false;
         mCurrentSound = nullptr;
