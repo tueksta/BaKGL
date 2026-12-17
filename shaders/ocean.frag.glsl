@@ -7,15 +7,18 @@
 
 in vec3 Position_lightSpace;
 in vec3 Normal_cameraspace;
-in vec3 EyeDirection_cameraspace;
 in vec3 lightDirection_cameraspace;
-in float DistanceFromCamera;
 in vec3 WorldPosition;
+
+uniform vec3 cameraPosition_worldspace;
 
 out vec4 color;
 
 void main()
 {
+    // Per pixel (see ocean.vert.glsl)
+    float DistanceFromCamera = distance(WorldPosition, cameraPosition_worldspace);
+    vec3 EyeDirection_cameraspace = normalize(-(V * vec4(WorldPosition, 1.0)).xyz);
     vec2 game = WaterGamePosition(WorldPosition);
     vec4 field = WaterFieldAt(game);
     // Only where the field marks the open sea surface (255)

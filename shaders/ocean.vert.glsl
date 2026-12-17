@@ -10,16 +10,15 @@ layout(location = 0) in vec2 corner;  // -1 or 1
 
 out vec3 Position_lightSpace;
 out vec3 Normal_cameraspace;
-out vec3 EyeDirection_cameraspace;
 out vec3 lightDirection_cameraspace;
-out float DistanceFromCamera;
 out vec3 WorldPosition;
+// (the eye direction and distance are worked out per pixel: the square is
+// kilometres wide, and they do not interpolate linearly across it)
 
 uniform mat4 V;
 uniform mat4 oceanViewProjection;
 uniform vec2 oceanCentre;   // world x, z
 uniform float oceanExtent;  // half the square's side
-uniform vec3 cameraPosition_worldspace;
 uniform mat4 lightSpaceMatrix;
 
 void main()
@@ -29,9 +28,6 @@ void main()
     gl_Position = oceanViewProjection * vec4(position, 1.0);
     WorldPosition = position;
     Position_lightSpace = (lightSpaceMatrix * vec4(position, 1.0)).xyz;
-    vec3 positionCamera = (V * vec4(position, 1.0)).xyz;
-    EyeDirection_cameraspace = normalize(-positionCamera);
     lightDirection_cameraspace = -1 * normalize((V * vec4(light.mDirection, 0)).xyz);
     Normal_cameraspace = normalize((V * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
-    DistanceFromCamera = distance(position, cameraPosition_worldspace);
 }
