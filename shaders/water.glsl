@@ -53,8 +53,8 @@ vec3 RiverDetail(vec2 game, vec2 flow)
 
 // Fine detail (ripples, foam) fades out from this far (metres): beyond, it
 // is smaller than a pixel
-const float sDetailFade = 150.0;
-const float sDetailReach = 250.0;
+const float sDetailFade = 300.0;
+const float sDetailReach = 400.0;
 
 // waves: the surface's height and slope, from the vertex shader
 WaterLook Water(vec2 game, vec4 field, vec3 riverColor, vec3 waves, float distanceFromCamera)

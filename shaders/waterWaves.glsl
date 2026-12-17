@@ -25,8 +25,8 @@ const float sNoiseCells = 64.0;
 const float sNoiseSlopeRange = 2.0;
 // Waves move the surface up to this far from the camera (metres), fading
 // out over the last stretch: beyond, they are too small to see
-const float sWaveFade = 250.0;
-const float sWaveReach = 350.0;
+const float sWaveFade = 400.0;
+const float sWaveReach = 500.0;
 
 // Value noise (0 to 1) and its slope, p in lattice cells. The vertex
 // shaders take the full-size texture (they have no mipmap level of their
