@@ -110,15 +110,101 @@ glm::vec3 FaceNormal(
 }
 
 namespace {
+float SignedArea(const std::vector<glm::vec2>& polygon)
+{
+    float area = 0.0f;
+    for (unsigned i = 0; i < polygon.size(); i++)
+    {
+        const auto& a = polygon[i];
+        const auto& b = polygon[(i + 1) % polygon.size()];
+        area += a.x * b.y - b.x * a.y;
+    }
+    return area / 2.0f;
+}
+
+// The part of a polygon on one side of a line (through a, along d): the side
+// where cross(d, p - a) has the sign given
+std::vector<glm::vec2> ClipToSide(
+    const std::vector<glm::vec2>& polygon, glm::vec2 a, glm::vec2 d, float sign)
+{
+    const auto Side = [&](glm::vec2 p){ return sign * (d.x * (p.y - a.y) - d.y * (p.x - a.x)); };
+    std::vector<glm::vec2> result{};
+    for (unsigned i = 0; i < polygon.size(); i++)
+    {
+        const auto& p = polygon[i];
+        const auto& q = polygon[(i + 1) % polygon.size()];
+        const auto sp = Side(p);
+        const auto sq = Side(q);
+        if (sp >= 0.0f) result.emplace_back(p);
+        if ((sp > 0.0f && sq < 0.0f) || (sp < 0.0f && sq > 0.0f))
+            result.emplace_back(p + (q - p) * (sp / (sp - sq)));
+    }
+    return result;
+}
+}
+
+std::vector<std::vector<glm::vec2>> SubtractConvex(
+    const std::vector<glm::vec2>& polygon,
+    const std::vector<glm::vec2>& cut)
+{
+    constexpr float sMinArea = 1e-6f;
+    const auto orientation = SignedArea(cut) >= 0.0f ? 1.0f : -1.0f;
+    // Only touching (or apart): left whole, not split along the cut's lines
+    {
+        auto overlap = polygon;
+        for (unsigned i = 0; i < cut.size() && overlap.size() >= 3; i++)
+            overlap = ClipToSide(overlap, cut[i], cut[(i + 1) % cut.size()] - cut[i], orientation);
+        if (overlap.size() < 3 || std::abs(SignedArea(overlap)) <= sMinArea)
+            return {polygon};
+    }
+    std::vector<std::vector<glm::vec2>> pieces{};
+    auto rest = polygon;
+    for (unsigned i = 0; i < cut.size() && rest.size() >= 3; i++)
+    {
+        const auto a = cut[i];
+        const auto d = cut[(i + 1) % cut.size()] - a;
+        // Outside this edge of the cut: kept; inside: on to the next edge
+        auto outside = ClipToSide(rest, a, d, -orientation);
+        if (outside.size() >= 3 && std::abs(SignedArea(outside)) > sMinArea)
+            pieces.emplace_back(std::move(outside));
+        rest = ClipToSide(rest, a, d, orientation);
+    }
+    // (what is left of the rest lies inside the cut: gone)
+    return pieces;
+}
+
+std::vector<std::vector<std::vector<glm::vec2>>> UncoverFaces(
+    const std::vector<std::vector<glm::vec2>>& faces,
+    const std::vector<bool>& take)
+{
+    std::vector<std::vector<std::vector<glm::vec2>>> result{};
+    for (unsigned i = 0; i < faces.size(); i++)
+    {
+        std::vector<std::vector<glm::vec2>> pieces{faces[i]};
+        if (take[i])
+        {
+            for (unsigned j = i + 1; j < faces.size(); j++)
+            {
+                if (!take[j]) continue;
+                std::vector<std::vector<glm::vec2>> next{};
+                for (const auto& piece : pieces)
+                    for (auto& part : SubtractConvex(piece, faces[j]))
+                        next.emplace_back(std::move(part));
+                pieces = std::move(next);
+            }
+        }
+        result.emplace_back(std::move(pieces));
+    }
+    return result;
+}
+
+namespace {
 
 // How far the roads of the t... tiles are lifted (model units, straight up):
 // they lie in the same plane as the ground (Z02's g... tiles) and
 // flickered. Lifted rather than the ground lowered: the ground stays level
 // with the water and the open sea's surface under the land.
 constexpr float sRoadLift = 0.02f;
-// Between overlapping road faces of a tile, per face (model units; with the
-// tiles' scale 2 mm, steady in depth to a few hundred metres)
-constexpr float sRoadLayer = 0.001f;
 }
 
 RoadFrame MakeRoadFrame(
@@ -434,9 +520,52 @@ Graphics::MeshObject ZoneItemToMeshObject(
             glm::cast<float>(vertex) / BAK::gWorldScale);
     }
 
-    unsigned index = 0;
-    for (const auto& face : item.GetFaces())
+    // A t... tile's road and path faces overlap where roads cross or turn,
+    // in one plane: each loses what a later one covers (the original drew
+    // them in order, the later on top), cut along the later one's edges
+    std::vector<std::vector<std::vector<std::uint16_t>>> facePieces{};
     {
+        const bool roadTile = IsTile(item.GetName(), 't');
+        std::vector<std::vector<glm::vec2>> outlines{};
+        std::vector<bool> isRoad{};
+        for (unsigned i = 0; i < item.GetFaces().size(); i++)
+        {
+            const auto& face = item.GetFaces()[i];
+            const auto color = item.GetColors().at(i);
+            isRoad.emplace_back(roadTile && face.size() >= 3 && (color == 1 || color == 2));
+            std::vector<glm::vec2> outline{};
+            for (const auto v : face) outline.emplace_back(glmVertices[v].x, glmVertices[v].z);
+            outlines.emplace_back(std::move(outline));
+        }
+        const auto uncovered = UncoverFaces(outlines, isRoad);
+        for (unsigned i = 0; i < item.GetFaces().size(); i++)
+        {
+            const auto& face = item.GetFaces()[i];
+            if (!isRoad[i])
+            {
+                facePieces.push_back({face});
+                continue;
+            }
+            const auto height = glmVertices[face[0]].y;
+            std::vector<std::vector<std::uint16_t>> pieces{};
+            for (const auto& piece : uncovered[i])
+            {
+                std::vector<std::uint16_t> indices{};
+                for (const auto& p : piece)
+                {
+                    indices.emplace_back(static_cast<std::uint16_t>(glmVertices.size()));
+                    glmVertices.emplace_back(p.x, height, p.y);
+                }
+                pieces.emplace_back(std::move(indices));
+            }
+            facePieces.emplace_back(std::move(pieces));
+        }
+    }
+
+    unsigned index = 0;
+    for (const auto& wholeFace : item.GetFaces())
+    {
+        const auto& face = wholeFace;
         if (face.size() < 3) // line
         {
             auto start = glmVertices[face[0]];
@@ -492,8 +621,6 @@ Graphics::MeshObject ZoneItemToMeshObject(
             continue;
         }
 
-        unsigned triangles = face.size() - 2;
-
         // Whether to push this face away from the main plane
         // (needed to avoid z-fighting for some objects)
         bool push = item.GetPush().at(index);
@@ -516,7 +643,8 @@ Graphics::MeshObject ZoneItemToMeshObject(
             normal = glm::normalize(glm::cross(normal, glm::vec3{1, 0, 1}));
         }
 
-        for (unsigned triangle = 0; triangle < triangles; triangle++)
+        for (const auto& face : facePieces[index])
+        for (unsigned triangle = 0; triangle + 2 < face.size(); triangle++)
         {
             auto i_a = face[0];
             auto i_b = face[triangle + 1];
@@ -528,10 +656,7 @@ Graphics::MeshObject ZoneItemToMeshObject(
 
             glm::vec3 zOff = normal * 0.02f;
             if (push) zOff = glm::vec3{0};
-            // Later faces a little higher: where roads cross or turn their
-            // faces overlap, and the later one is on top (as the original
-            // drew them in order)
-            if (liftRoad) zOff = glm::vec3{0.0f, -(sRoadLift + index * sRoadLayer), 0.0f};
+            if (liftRoad) zOff = glm::vec3{0.0f, -sRoadLift, 0.0f};
             
             vertices.emplace_back(glmVertices[i_a] - zOff);
             indices.emplace_back(vertices.size() - 1);

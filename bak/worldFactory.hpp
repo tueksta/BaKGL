@@ -69,6 +69,18 @@ RoadFrame MakeRoadFrame(
     const std::vector<glm::vec3>& vertices,
     const std::vector<std::uint16_t>& face);
 
+// A convex polygon without the part a convex cut covers, as convex pieces
+// (cut along the cut's edges)
+std::vector<std::vector<glm::vec2>> SubtractConvex(
+    const std::vector<glm::vec2>& polygon,
+    const std::vector<glm::vec2>& cut);
+
+// Convex faces drawn in order, the later on top: of each face taken, the
+// pieces no later face taken covers (faces not taken stay whole)
+std::vector<std::vector<std::vector<glm::vec2>>> UncoverFaces(
+    const std::vector<std::vector<glm::vec2>>& faces,
+    const std::vector<bool>& take);
+
 class ZoneItem
 {
 public:

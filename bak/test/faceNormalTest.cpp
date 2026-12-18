@@ -77,3 +77,67 @@ TEST(RoadFrameTest, OneSenseAlongALine)
 
 }
 }
+
+namespace BAK {
+namespace {
+
+float Area(const std::vector<glm::vec2>& p)
+{
+    float a = 0.0f;
+    for (unsigned i = 0; i < p.size(); i++)
+    {
+        const auto& u = p[i];
+        const auto& v = p[(i + 1) % p.size()];
+        a += u.x * v.y - v.x * u.y;
+    }
+    return std::abs(a) / 2.0f;
+}
+
+float Total(const std::vector<std::vector<glm::vec2>>& pieces)
+{
+    float a = 0.0f;
+    for (const auto& p : pieces) a += Area(p);
+    return a;
+}
+
+// A road 16 wide crossed by another: the earlier one loses the crossing,
+// cut along the later one's edges
+TEST(UncoverFacesTest, CrossingRoadsDoNotOverlap)
+{
+    const std::vector<glm::vec2> eastWest{{0, 0}, {100, 0}, {100, 16}, {0, 16}};
+    const std::vector<glm::vec2> northSouth{{40, -30}, {56, -30}, {56, 50}, {40, 50}};
+    const auto result = UncoverFaces({eastWest, northSouth}, {true, true});
+    ASSERT_EQ(result.size(), 2u);
+    EXPECT_NEAR(Total(result[0]), 100 * 16 - 16 * 16, 1e-2f);
+    EXPECT_EQ(result[0].size(), 2u);  // west and east of the crossing
+    EXPECT_NEAR(Total(result[1]), 16 * 80, 1e-2f);  // the later one whole
+}
+
+// A diagonal piece over the end of a straight one (a turn), and faces not
+// taken left alone
+TEST(UncoverFacesTest, TurnAndUntouched)
+{
+    const std::vector<glm::vec2> straight{{0, 0}, {60, 0}, {60, 16}, {0, 16}};
+    const std::vector<glm::vec2> diagonal{{50, 0}, {66, 0}, {106, 40}, {90, 40}};
+    const std::vector<glm::vec2> river{{0, 0}, {10, 0}, {10, 10}, {0, 10}};
+    const auto result = UncoverFaces({straight, diagonal, river}, {true, true, false});
+    const auto lost = 60.0f * 16.0f - Total(result[0]);
+    EXPECT_GT(lost, 0.0f);
+    EXPECT_LT(lost, 16.0f * 16.0f);
+    EXPECT_NEAR(Total(result[2]), 100.0f, 1e-3f);
+    // What remains of the straight one does not reach into the diagonal
+    for (const auto& piece : result[0])
+        for (const auto& p : piece)
+            EXPECT_LE(p.x - p.y, 50.0f + 1e-3f);
+}
+
+TEST(UncoverFacesTest, NoOverlapNoChange)
+{
+    const std::vector<glm::vec2> a{{0, 0}, {10, 0}, {10, 10}, {0, 10}};
+    const std::vector<glm::vec2> b{{10, 0}, {20, 0}, {20, 10}, {10, 10}};
+    const auto result = UncoverFaces({a, b}, {true, true});
+    EXPECT_NEAR(Total(result[0]), 100.0f, 1e-3f);
+}
+
+}
+}
