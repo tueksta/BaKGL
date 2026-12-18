@@ -41,6 +41,7 @@ PostProcess::PostProcess(int width, int height, int samples, float margin)
     mAoInverseProjection{mAoShader.GetUniformLocation("inverseProjection")},
     mAoRadius{mAoShader.GetUniformLocation("radius")},
     mAoMaxDistance{mAoShader.GetUniformLocation("maxDistance")},
+    mAoSceneNormal{mAoShader.GetUniformLocation("sceneNormal")},
     mCompositeSceneColor{mCompositeShader.GetUniformLocation("sceneColor")},
     mCompositeGodRays{mCompositeShader.GetUniformLocation("godRays")},
     mCompositeAo{mCompositeShader.GetUniformLocation("ambientOcclusion")},
@@ -68,6 +69,15 @@ PostProcess::PostProcess(int width, int height, int samples, float margin)
     glBindFramebuffer(GL_FRAMEBUFFER, mSceneFbo.Get());
     glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, mSceneColor.Get());
     glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, mSceneDepth.Get());
+    // and the smooth surface directions, for the ambient occlusion (see
+    // sceneNormal.glsl)
+    mSceneNormal = GLRenderbuffer::Create();
+    glBindRenderbuffer(GL_RENDERBUFFER, mSceneNormal.Get());
+    glRenderbufferStorageMultisample(GL_RENDERBUFFER, mSamples, GL_RGBA8, mWidth, mHeight);
+    glBindRenderbuffer(GL_RENDERBUFFER, 0);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_RENDERBUFFER, mSceneNormal.Get());
+    const GLenum sceneBuffers[] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
+    glDrawBuffers(2, sceneBuffers);
     CheckFramebuffer("Scene");
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
@@ -75,6 +85,8 @@ PostProcess::PostProcess(int width, int height, int samples, float margin)
     mColorTexture = MakeTexture2D(mWidth, mHeight, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_LINEAR);
     mDepthTexture = MakeTexture2D(mWidth, mHeight, GL_DEPTH_COMPONENT24, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, GL_NEAREST);
     mResolveFbo = MakeColorFramebuffer("Resolve", mColorTexture.Get(), mDepthTexture.Get());
+    mNormalTexture = MakeTexture2D(mWidth, mHeight, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST);
+    mNormalResolveFbo = MakeColorFramebuffer("Normal resolve", mNormalTexture.Get());
 
     // God rays and ambient occlusion, half resolution
     mRaysTexture = MakeTexture2D(mHalfWidth, mHalfHeight, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_LINEAR);
@@ -118,6 +130,11 @@ void PostProcess::EndScene(const Effects& effects, glm::ivec4 windowViewport)
         GL_COLOR_BUFFER_BIT, GL_NEAREST);
     glBlitFramebuffer(0, 0, mWidth, mHeight, 0, 0, mWidth, mHeight,
         GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+    glReadBuffer(GL_COLOR_ATTACHMENT1);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, mNormalResolveFbo.Get());
+    glBlitFramebuffer(0, 0, mWidth, mHeight, 0, 0, mWidth, mHeight,
+        GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    glReadBuffer(GL_COLOR_ATTACHMENT0);
 
     const auto depthTest = ScopedCapability{GL_DEPTH_TEST, false};
     const auto blend = ScopedCapability{GL_BLEND, false};
@@ -154,6 +171,9 @@ void PostProcess::EndScene(const Effects& effects, glm::ivec4 windowViewport)
         ShaderProgramHandle::SetUniform(mAoInverseProjection, glm::inverse(ao.mProjection));
         ShaderProgramHandle::SetUniform(mAoRadius, Float{ao.mRadius});
         ShaderProgramHandle::SetUniform(mAoMaxDistance, Float{ao.mMaxDistance});
+        glActiveTexture(GL_TEXTURE2);
+        glBindTexture(GL_TEXTURE_2D, mNormalTexture.Get());
+        ShaderProgramHandle::SetUniform(mAoSceneNormal, 2);
         glDrawArrays(GL_TRIANGLES, 0, 3);
     }
     else

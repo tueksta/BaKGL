@@ -13,10 +13,12 @@ in vec3 WaterSurface;
 
 uniform vec3 cameraPosition_worldspace;
 
-out vec4 color;
+layout(location = 0) out vec4 color;
+#include "sceneNormal.glsl"
 
 void main()
 {
+    WriteNoSceneNormal();
     // Per pixel (see ocean.vert.glsl)
     float DistanceFromCamera = distance(WorldPosition, cameraPosition_worldspace);
     vec3 EyeDirection_cameraspace = normalize(-(V * vec4(WorldPosition, 1.0)).xyz);

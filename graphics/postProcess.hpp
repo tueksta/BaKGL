@@ -98,11 +98,14 @@ private:
     // Multisampled image the scene is drawn into
     GLRenderbuffer mSceneColor;
     GLRenderbuffer mSceneDepth;
+    GLRenderbuffer mSceneNormal;
     GLFramebuffer mSceneFbo;
     // Resolved (single sample) colour and depth, read by the passes
     GLTexture mColorTexture;
     GLTexture mDepthTexture;
     GLFramebuffer mResolveFbo;
+    GLTexture mNormalTexture;
+    GLFramebuffer mNormalResolveFbo;
     // God rays and ambient occlusion at half resolution
     GLTexture mRaysTexture;
     GLFramebuffer mRaysFbo;
@@ -118,7 +121,8 @@ private:
     ShaderProgramHandle mCompositeShader;
     ShaderProgramHandle mCopyShader;
     GLuint mRaysSceneColor, mRaysSceneDepth, mRaysSunPosition, mRaysAspect, mRaysStrength;
-    GLuint mAoSceneDepth, mAoProjection, mAoInverseProjection, mAoRadius, mAoMaxDistance;
+    GLuint mAoSceneDepth, mAoProjection, mAoInverseProjection, mAoRadius, mAoMaxDistance,
+        mAoSceneNormal;
     GLuint mCompositeSceneColor, mCompositeGodRays, mCompositeAo, mCompositeDepth,
         mCompositeAoTexel, mCompositeAoStrength, mCompositeSaturation, mCompositeContrast,
         mCompositeShadowTint, mCompositeHighlightTint, mCompositeExposure,

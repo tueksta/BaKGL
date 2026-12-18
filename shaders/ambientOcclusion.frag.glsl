@@ -10,6 +10,7 @@ in vec2 uv;
 out vec4 color;
 
 uniform sampler2D sceneDepth;
+uniform sampler2D sceneNormal;  // smooth, camera space (sceneNormal.glsl)
 uniform mat4 projection;
 uniform mat4 inverseProjection;
 uniform float radius;       // world units, far away (see SampleRadius)
@@ -67,6 +68,11 @@ void main()
     vec3 dy = abs(up.z - position.z) < abs(position.z - down.z)
         ? up - position : position - down;
     vec3 normal = normalize(cross(dx, dy));
+    // The smooth direction where the scene has one: from the depth it is
+    // each triangle's own, and the darkening jumped along every fold
+    vec4 smoothNormal = texture(sceneNormal, uv);
+    vec3 given = smoothNormal.xyz * 2.0 - 1.0;
+    if (smoothNormal.a > 0.99 && length(given) > 0.5) normal = normalize(given);
     if (normal.z < 0.0) normal = -normal;
 
     // A random rotation per pixel (the composite blurs the grain away)

@@ -14,7 +14,8 @@
 // up to six moons or planets with phases.
 
 in vec2 ndc;
-out vec4 color;
+layout(location = 0) out vec4 color;
+#include "sceneNormal.glsl"
 
 uniform mat4 invViewProjection;
 uniform vec3 cameraPosition;
@@ -616,6 +617,7 @@ vec4 Clouds(vec3 ray, vec3 sun, Air air)
 
 void main()
 {
+    WriteNoSceneNormal();
     vec3 ray;
     if (skyMode == 1)
     {

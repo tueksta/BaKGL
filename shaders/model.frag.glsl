@@ -15,7 +15,8 @@ in vec4 vertexColor;
 in vec2 uv;
 in float DistanceFromCamera;
 
-out vec4 color;
+layout(location = 0) out vec4 color;
+#include "sceneNormal.glsl"
 
 uniform sampler2D modelTexture;
 uniform int useTexture;
@@ -25,6 +26,7 @@ uniform float snow;          // 0 to 1: snow on surfaces facing up
 
 void main()
 {
+    WriteSceneNormal(Normal_cameraspace);
     vec4 surface = baseColor * vertexColor;
     if (useTexture == 1) surface *= texture(modelTexture, uv);
     float alpha = 1.0;

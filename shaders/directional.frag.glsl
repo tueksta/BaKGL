@@ -19,13 +19,15 @@ in float texBlend;
 in float DistanceFromCamera;
 in vec3 WorldPosition;
 
-out vec4 color;
+layout(location = 0) out vec4 color;
+#include "sceneNormal.glsl"
 
 uniform sampler2DArray texture0;
 uniform mat4 M;
 
 void main()
 {
+    WriteSceneNormal(Normal_cameraspace);
     vec3 diffuseColor;
     float alpha;
     SurfaceColor(texture(texture0, uvCoords), vertexColor, texBlend, diffuseColor, alpha);
