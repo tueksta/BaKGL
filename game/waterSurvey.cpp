@@ -258,7 +258,20 @@ WaterSurvey::Field WaterSurvey::BuildField(float cellSize) const
     }
 
     // Beyond the edge of the world: open sea everywhere the water there
-    // reaches, around the land too (the world lies in the sea)
+    // reaches, around the land too (the world lies in the sea). Only where
+    // the water meets the edge along a coast, not where a river runs off
+    // the map (Z01: the open sea flooded its land and the hole inside it)
+    const auto edgeWater = std::count_if(passable.begin(), passable.end(),
+        [&](glm::ivec2 c){
+            for (const auto& n : neighbours)
+            {
+                const auto m = c + n;
+                if (m.x >= 0 && m.y >= 0 && m.x < width && m.y < height
+                    && KindAt(m.x, m.y) == Nothing)
+                    return true;
+            }
+            return false; });
+    if (static_cast<float>(edgeWater) * cellSize >= sMinCoast)
     {
         std::vector<glm::ivec2> beyond{};
         std::vector<bool> seen(kinds.size(), false);

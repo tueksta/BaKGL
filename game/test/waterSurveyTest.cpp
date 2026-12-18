@@ -170,4 +170,19 @@ TEST(WaterSurveyTest, RiverWithoutSeaFlowsFromItsWaterfall)
     EXPECT_EQ(*field.FoamAt({10000, 1000}), 0);
 }
 
+TEST(WaterSurveyTest, RiverRunningOffTheMapIsNoSea)
+{
+    // Land with a river 2000 wide running off its edge (y < 0 is nothing)
+    WaterSurvey survey{};
+    AddWaterRect(survey, {14000, 0}, {16000, 30000});
+    AddLand(survey, "Ground", {0, 0}, {14000, 35000});
+    AddLand(survey, "Ground", {16000, 0}, {30000, 35000});
+    AddLand(survey, "Ground", {14000, 30000}, {16000, 35000});
+    const auto field = survey.BuildField(400.0f);
+    EXPECT_FALSE(field.mHasOcean);
+    const auto river = field.At({15000, 2000});
+    ASSERT_TRUE(river);
+    EXPECT_LT((*river)[1], 255);
+}
+
 }

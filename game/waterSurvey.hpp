@@ -66,6 +66,9 @@ public:
     // the deepest by then), and how far its surface reaches into the
     // world's own sea along the water
     static constexpr float sOceanMargin = 30000.0f;
+    // The least length of water along the edge of the world for open sea
+    // beyond it (a river running off the map is narrower)
+    static constexpr float sMinCoast = 10000.0f;
     static constexpr float sOceanOverlap = 1200.0f;
     // and how many cells it reaches under the land next to it
     static constexpr unsigned sOceanUnderLand = 3;
