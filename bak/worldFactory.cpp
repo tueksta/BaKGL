@@ -78,12 +78,18 @@ unsigned ZoneTextureStore::GetHorizonOffset() const { return mHorizonOffset; }
 
 
 namespace {
-// g followed by six digits
-bool IsGroundTile(std::string_view name)
+// A zone's tiles: a letter, then zone, tile x and tile y (t020008)
+bool IsTile(std::string_view name, char kind)
 {
-    return name.size() == 7 && name[0] == 'g'
+    return name.size() == 7 && name[0] == kind
         && std::all_of(name.begin() + 1, name.end(), [](char c){ return c >= '0' && c <= '9'; });
 }
+
+// How far the roads of the t... tiles are lifted (model units, straight up):
+// they lie in the same plane as the ground (Z02's g... tiles) and
+// flickered. Lifted rather than the ground lowered: the ground stays level
+// with the water and the open sea's surface under the land.
+constexpr float sRoadLift = 0.02f;
 }
 
 ZoneItem::ZoneItem(
@@ -159,13 +165,6 @@ ZoneItem::ZoneItem(
                         || color == 0))
                         mPush.emplace_back(false);
                     else if (GetName().substr(0, 6) == "ground")
-                        mPush.emplace_back(false);
-                    // A zone's ground tiles (g020008: zone, tile x, tile y),
-                    // as "ground": the roads of its t... tiles lie on them in
-                    // the same plane (Z02's coast) and flickered. Not their
-                    // water, which stays level with the open sea's surface.
-                    else if (IsGroundTile(GetName())
-                        && color != static_cast<unsigned>(Terrain::River))
                         mPush.emplace_back(false);
                     else if (GetName().substr(0, 2) == "m_"
                         && color == 147)
@@ -429,6 +428,10 @@ Graphics::MeshObject ZoneItemToMeshObject(
         // Whether to push this face away from the main plane
         // (needed to avoid z-fighting for some objects)
         bool push = item.GetPush().at(index);
+        const auto color = item.GetColors().at(index);
+        const bool liftRoad = IsTile(item.GetName(), 't')
+            && color != static_cast<unsigned>(Terrain::River)
+            && color != static_cast<unsigned>(Terrain::Waterfall);
         
         // Tesselate the face
         // Generate normals and new indices for each face vertex
@@ -455,6 +458,7 @@ Graphics::MeshObject ZoneItemToMeshObject(
 
             glm::vec3 zOff = normal * 0.02f;
             if (push) zOff = glm::vec3{0};
+            if (liftRoad) zOff = glm::vec3{0.0f, -sRoadLift, 0.0f};
             
             vertices.emplace_back(glmVertices[i_a] - zOff);
             indices.emplace_back(vertices.size() - 1);
@@ -780,6 +784,10 @@ Graphics::MeshObject ZoneItemToMeshObject(
         // Whether to push this face away from the main plane
         // (needed to avoid z-fighting for some objects)
         bool push = item.GetPush().at(index);
+        const auto color = item.GetColors().at(index);
+        const bool liftRoad = IsTile(item.GetName(), 't')
+            && color != static_cast<unsigned>(Terrain::River)
+            && color != static_cast<unsigned>(Terrain::Waterfall);
         
         // Tesselate the face
         // Generate normals and new indices for each face vertex
@@ -806,6 +814,7 @@ Graphics::MeshObject ZoneItemToMeshObject(
 
             glm::vec3 zOff = normal * 0.02f;
             if (push) zOff = glm::vec3{0};
+            if (liftRoad) zOff = glm::vec3{0.0f, -sRoadLift, 0.0f};
             
             vertices.emplace_back(glmVertices[i_a] - zOff);
             indices.emplace_back(vertices.size() - 1);
