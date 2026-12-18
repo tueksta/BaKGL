@@ -72,6 +72,40 @@ TEST(TerrainDetailTest, FinerWithItsFootInPlace)
     EXPECT_EQ(water, 3u);
 }
 
+TEST(TerrainDetailTest, CutRidgeKeepsItsEdge)
+{
+    // Half a ridge, cut through at x = 0 where the next model of the range
+    // goes on: along the cut it keeps the original's heights, so the two
+    // still meet
+    std::vector<glm::vec3> v{}, n{}, t{};
+    std::vector<glm::vec4> c{};
+    std::vector<float> b{};
+    std::vector<unsigned> i{};
+    const auto Face = [&](glm::vec3 p0, glm::vec3 p1, glm::vec3 p2){
+        auto normal = glm::normalize(glm::cross(p1 - p0, p2 - p0));
+        if (normal.y < 0) normal = -normal;
+        for (const auto& p : {p0, p1, p2})
+        {
+            v.push_back(p); n.push_back(normal); c.push_back({0.3f, 0.5f, 0.3f, 1.0f});
+            t.push_back({0, 0, 0}); b.push_back(0.0f); i.push_back(static_cast<unsigned>(i.size()));
+        }
+    };
+    for (const float side : {-20.0f, 20.0f})
+    {
+        Face({-40, 0, side}, {0, 0, side}, {0, 20, 0});
+        Face({-40, 0, side}, {0, 20, 0}, {-40, 20, 0});
+    }
+    const auto hill = DetailHill(MeshObject{v, n, c, t, b, i}, 1.0f, 9.0f);
+    unsigned onCut = 0;
+    for (const auto& p : hill.mVertices)
+    {
+        if (std::abs(p.x) > 1e-3f) continue;
+        onCut++;
+        EXPECT_NEAR(p.y, 20.0f - std::abs(p.z), 1e-2f) << p.z;
+    }
+    EXPECT_GT(onCut, 6u);
+}
+
 TEST(TerrainDetailTest, NoCracks)
 {
     // Every edge of the finer hill is shared by two triangles, except at its

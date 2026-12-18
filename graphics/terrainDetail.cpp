@@ -107,11 +107,17 @@ std::vector<glm::vec3> GridNormals(
     return result;
 }
 
-void RoundHill(
+// Returns for each corner how far it may move: 0 on the hill's outline,
+// 1 a few cells inside it
+// (how many grid cells from the outline a hill's corners are fully rounded)
+constexpr float sFreeCells = 3.0f;
+
+std::vector<float> RoundHill(
     MeshObject& mesh,
     const std::vector<bool>& terrain,
     float cell)
 {
+    std::vector<float> freedom(mesh.mVertices.size(), 1.0f);
     // The hill as a height field on a square grid: the highest point of its
     // faces above each grid point (a hill has nothing below its slopes).
     // Blurring that instead of the mesh does not depend on how its faces
@@ -130,7 +136,7 @@ void RoundHill(
         lowest = std::min(lowest, v.y);
         highest = std::max(highest, v.y);
     }
-    if (!(highest - lowest > 0.0f)) return;
+    if (!(highest - lowest > 0.0f)) return freedom;
     const auto nx = static_cast<int>(std::ceil((hi.x - lo.x) / cell)) + 3;
     const auto nz = static_cast<int>(std::ceil((hi.y - lo.y) / cell)) + 3;
     const auto origin = lo - glm::vec2{cell};
@@ -167,13 +173,68 @@ void RoundHill(
             }
         }
     }
-    // Outside the hill: the ground at its foot, fixed
+    // Outside the hill: its edge carried outwards, fixed. A hill ends at
+    // its foot, where that is the ground; but a range is made of several
+    // models that meet at a high edge (a ridge cut through), which stays up.
     std::vector<bool> inside(field.size());
-    for (std::size_t g = 0; g < field.size(); g++)
+    for (std::size_t g = 0; g < field.size(); g++) inside[g] = field[g] != sNone;
     {
-        inside[g] = field[g] != sNone;
-        if (!inside[g]) field[g] = lowest;
+        auto known = inside;
+        while (true)
+        {
+            auto grown = known;
+            for (int z = 0; z < nz; z++)
+            {
+                for (int x = 0; x < nx; x++)
+                {
+                    const auto g = At(x, z);
+                    if (known[g]) continue;
+                    float sum = 0.0f;
+                    int count = 0;
+                    for (const auto& [dx, dz] : {std::pair{-1, 0}, {1, 0}, {0, -1}, {0, 1}})
+                    {
+                        const auto ox = x + dx;
+                        const auto oz = z + dz;
+                        if (ox < 0 || oz < 0 || ox >= nx || oz >= nz || !known[At(ox, oz)]) continue;
+                        sum += field[At(ox, oz)];
+                        count++;
+                    }
+                    if (count == 0) continue;
+                    field[g] = sum / count;
+                    grown[g] = true;
+                }
+            }
+            if (grown == known) break;
+            known = std::move(grown);
+        }
+        for (std::size_t g = 0; g < field.size(); g++)
+            if (!known[g]) field[g] = lowest;
     }
+
+    // How far inside the hill each grid point is, in cells (chamfer
+    // distance, 0 outside)
+    std::vector<float> depth(field.size());
+    for (std::size_t g = 0; g < field.size(); g++)
+        depth[g] = inside[g] ? std::numeric_limits<float>::max() : 0.0f;
+    const auto Relax = [&](int x, int z, int dx, int dz, float d){
+        const auto ox = x + dx;
+        const auto oz = z + dz;
+        if (ox < 0 || oz < 0 || ox >= nx || oz >= nz) return;
+        depth[At(x, z)] = std::min(depth[At(x, z)], depth[At(ox, oz)] + d);
+    };
+    constexpr float sDiagonal = 1.41421356f;
+    for (int z = 0; z < nz; z++)
+        for (int x = 0; x < nx; x++)
+        {
+            Relax(x, z, -1, 0, 1.0f); Relax(x, z, 0, -1, 1.0f);
+            Relax(x, z, -1, -1, sDiagonal); Relax(x, z, 1, -1, sDiagonal);
+        }
+    for (int z = nz - 1; z >= 0; z--)
+        for (int x = nx - 1; x >= 0; x--)
+        {
+            Relax(x, z, 1, 0, 1.0f); Relax(x, z, 0, 1, 1.0f);
+            Relax(x, z, 1, 1, sDiagonal); Relax(x, z, -1, 1, sDiagonal);
+        }
 
     // Blurred over about a quarter of the hill: ridges and peaks rounded.
     // Taubin's two steps, so it does not sink in.
@@ -208,23 +269,28 @@ void RoundHill(
     // Each point of the hill from the blurred field where it stands (the
     // same height wherever it is shared); the foot stays
     const auto footHeight = lowest + 0.02f * (highest - lowest);
-    const auto Sample = [&](glm::vec2 p){
+    const auto Sample = [&](const std::vector<float>& values, glm::vec2 p){
         const auto q = (p - origin) / cell;
         const auto x = std::clamp(static_cast<int>(std::floor(q.x)), 0, nx - 2);
         const auto z = std::clamp(static_cast<int>(std::floor(q.y)), 0, nz - 2);
         const auto f = glm::clamp(q - glm::vec2{x, z}, glm::vec2{0.0f}, glm::vec2{1.0f});
-        const auto top = field[At(x, z)] + f.x * (field[At(x + 1, z)] - field[At(x, z)]);
-        const auto bottom = field[At(x, z + 1)] + f.x * (field[At(x + 1, z + 1)] - field[At(x, z + 1)]);
+        const auto top = values[At(x, z)] + f.x * (values[At(x + 1, z)] - values[At(x, z)]);
+        const auto bottom = values[At(x, z + 1)] + f.x * (values[At(x + 1, z + 1)] - values[At(x, z + 1)]);
         return top + f.y * (bottom - top);
     };
     for (std::size_t i = 0; i < mesh.mVertices.size(); i++)
     {
         if (!terrain[i / 3]) continue;
         auto& v = mesh.mVertices[i];
+        // On the outline it stays where the original has it, so the
+        // neighbouring model still meets it; free a few cells inside
+        const auto t = std::clamp((Sample(depth, {v.x, v.z}) - 1.0f) / sFreeCells, 0.0f, 1.0f);
+        freedom[i] = t * t * (3.0f - 2.0f * t);
         if (v.y <= footHeight) continue;
-        const auto rounded = lowest + (Sample({v.x, v.z}) - lowest) * stretch;
-        v.y = std::max(rounded, footHeight);
+        const auto rounded = lowest + (Sample(field, {v.x, v.z}) - lowest) * stretch;
+        v.y = glm::mix(v.y, std::max(rounded, footHeight), freedom[i]);
     }
+    return freedom;
 }
 
 }
@@ -306,7 +372,7 @@ MeshObject DetailHill(const MeshObject& mesh, float scale, float waterLayer)
         }
     };
 
-    RoundHill(split, terrain, cell / scale);
+    const auto freedom = RoundHill(split, terrain, cell / scale);
 
     std::vector<glm::vec3> normals{};
     std::vector<glm::vec4> colors{};
@@ -333,7 +399,8 @@ MeshObject DetailHill(const MeshObject& mesh, float scale, float waterLayer)
             const auto foot = std::clamp(above / (0.25f * height), 0.0f, 1.0f);
             auto d = HillNoise(metres / 18.0f) + 0.15f * HillNoise(metres / 5.0f + 7.0f);
             if (d > 0.0f) d *= 0.4f;
-            split.mVertices[i] += n * (d * amplitude * foot * foot * (3.0f - 2.0f * foot) / scale);
+            split.mVertices[i] += n * (d * amplitude * foot * foot * (3.0f - 2.0f * foot)
+                * freedom[i] / scale);
         }
         Smooth(normals, nullptr);
     }
