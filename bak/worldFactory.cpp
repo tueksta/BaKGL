@@ -17,7 +17,8 @@
 #include "graphics/glm.hpp"
 #include "graphics/meshObject.hpp"
 
-#include <functional>   
+#include <algorithm>
+#include <functional>
 #include <vector>
 
 namespace BAK {
@@ -75,6 +76,15 @@ unsigned ZoneTextureStore::GetTerrainOffset(BAK::Terrain t) const
 unsigned ZoneTextureStore::GetHorizonOffset() const { return mHorizonOffset; }
 
 
+
+namespace {
+// g followed by six digits
+bool IsGroundTile(std::string_view name)
+{
+    return name.size() == 7 && name[0] == 'g'
+        && std::all_of(name.begin() + 1, name.end(), [](char c){ return c >= '0' && c <= '9'; });
+}
+}
 
 ZoneItem::ZoneItem(
     const Model& model,
@@ -149,6 +159,13 @@ ZoneItem::ZoneItem(
                         || color == 0))
                         mPush.emplace_back(false);
                     else if (GetName().substr(0, 6) == "ground")
+                        mPush.emplace_back(false);
+                    // A zone's ground tiles (g020008: zone, tile x, tile y),
+                    // as "ground": the roads of its t... tiles lie on them in
+                    // the same plane (Z02's coast) and flickered. Not their
+                    // water, which stays level with the open sea's surface.
+                    else if (IsGroundTile(GetName())
+                        && color != static_cast<unsigned>(Terrain::River))
                         mPush.emplace_back(false);
                     else if (GetName().substr(0, 2) == "m_"
                         && color == 147)
