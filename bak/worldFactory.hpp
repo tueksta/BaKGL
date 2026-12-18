@@ -75,8 +75,9 @@ std::vector<std::vector<glm::vec2>> SubtractConvex(
     const std::vector<glm::vec2>& polygon,
     const std::vector<glm::vec2>& cut);
 
-// Convex faces drawn in order, the later on top: of each face taken, the
-// pieces no later face taken covers (faces not taken stay whole)
+// Convex faces lying in one plane: of each face taken, the pieces left where
+// it runs into another face taken (a T, a turn; at a crossing the smaller
+// one gives way). Faces not taken stay whole.
 std::vector<std::vector<std::vector<glm::vec2>>> UncoverFaces(
     const std::vector<std::vector<glm::vec2>>& faces,
     const std::vector<bool>& take);

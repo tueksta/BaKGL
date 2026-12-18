@@ -173,25 +173,72 @@ std::vector<std::vector<glm::vec2>> SubtractConvex(
     return pieces;
 }
 
+namespace {
+// How many corners of one convex polygon lie inside another
+unsigned CornersInside(const std::vector<glm::vec2>& corners, const std::vector<glm::vec2>& polygon)
+{
+    constexpr float sMargin = 1e-3f;
+    const auto orientation = SignedArea(polygon) >= 0.0f ? 1.0f : -1.0f;
+    unsigned count = 0;
+    for (const auto& p : corners)
+    {
+        bool inside = true;
+        for (unsigned i = 0; i < polygon.size() && inside; i++)
+        {
+            const auto a = polygon[i];
+            const auto d = polygon[(i + 1) % polygon.size()] - a;
+            const auto side = orientation * (d.x * (p.y - a.y) - d.y * (p.x - a.x));
+            inside = side > sMargin * glm::length(d);
+        }
+        if (inside) count++;
+    }
+    return count;
+}
+
+bool Overlap(const std::vector<glm::vec2>& a, const std::vector<glm::vec2>& b)
+{
+    const auto pieces = SubtractConvex(a, b);
+    float left = 0.0f;
+    for (const auto& piece : pieces) left += std::abs(SignedArea(piece));
+    return std::abs(SignedArea(a)) - left > 1e-6f;
+}
+}
+
 std::vector<std::vector<std::vector<glm::vec2>>> UncoverFaces(
     const std::vector<std::vector<glm::vec2>>& faces,
     const std::vector<bool>& take)
 {
+    // Of two overlapping faces, the one that runs into the other is cut:
+    // the one with more of its corners inside the other (the end of a
+    // street meeting another in a T, or a turn); else (a crossing, an even
+    // turn) the smaller one
+    std::vector<std::vector<unsigned>> cutBy(faces.size());
+    for (unsigned i = 0; i < faces.size(); i++)
+    {
+        if (!take[i]) continue;
+        for (unsigned j = i + 1; j < faces.size(); j++)
+        {
+            if (!take[j] || !Overlap(faces[i], faces[j])) continue;
+            const auto iInJ = CornersInside(faces[i], faces[j]);
+            const auto jInI = CornersInside(faces[j], faces[i]);
+            const bool iLoses = iInJ != jInI
+                ? iInJ > jInI
+                : std::abs(SignedArea(faces[i])) <= std::abs(SignedArea(faces[j]));
+            if (iLoses) cutBy[i].emplace_back(j);
+            else cutBy[j].emplace_back(i);
+        }
+    }
     std::vector<std::vector<std::vector<glm::vec2>>> result{};
     for (unsigned i = 0; i < faces.size(); i++)
     {
         std::vector<std::vector<glm::vec2>> pieces{faces[i]};
-        if (take[i])
+        for (const auto j : cutBy[i])
         {
-            for (unsigned j = i + 1; j < faces.size(); j++)
-            {
-                if (!take[j]) continue;
-                std::vector<std::vector<glm::vec2>> next{};
-                for (const auto& piece : pieces)
-                    for (auto& part : SubtractConvex(piece, faces[j]))
-                        next.emplace_back(std::move(part));
-                pieces = std::move(next);
-            }
+            std::vector<std::vector<glm::vec2>> next{};
+            for (const auto& piece : pieces)
+                for (auto& part : SubtractConvex(piece, faces[j]))
+                    next.emplace_back(std::move(part));
+            pieces = std::move(next);
         }
         result.emplace_back(std::move(pieces));
     }
@@ -520,9 +567,9 @@ Graphics::MeshObject ZoneItemToMeshObject(
             glm::cast<float>(vertex) / BAK::gWorldScale);
     }
 
-    // A t... tile's road and path faces overlap where roads cross or turn,
-    // in one plane: each loses what a later one covers (the original drew
-    // them in order, the later on top), cut along the later one's edges
+    // A t... tile's road and path faces overlap where roads meet, cross or
+    // turn, in one plane: the one that runs into the other is cut along the
+    // other's edges (see UncoverFaces)
     std::vector<std::vector<std::vector<std::uint16_t>>> facePieces{};
     {
         const bool roadTile = IsTile(item.GetName(), 't');

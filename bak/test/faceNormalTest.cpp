@@ -100,35 +100,46 @@ float Total(const std::vector<std::vector<glm::vec2>>& pieces)
     return a;
 }
 
-// A road 16 wide crossed by another: the earlier one loses the crossing,
-// cut along the later one's edges
-TEST(UncoverFacesTest, CrossingRoadsDoNotOverlap)
+// A T: the street coming in is cut at the through street's edge, whichever
+// comes first, and the through street stays whole
+TEST(UncoverFacesTest, TheStreetComingInIsCut)
 {
-    const std::vector<glm::vec2> eastWest{{0, 0}, {100, 0}, {100, 16}, {0, 16}};
-    const std::vector<glm::vec2> northSouth{{40, -30}, {56, -30}, {56, 50}, {40, 50}};
-    const auto result = UncoverFaces({eastWest, northSouth}, {true, true});
-    ASSERT_EQ(result.size(), 2u);
-    EXPECT_NEAR(Total(result[0]), 100 * 16 - 16 * 16, 1e-2f);
-    EXPECT_EQ(result[0].size(), 2u);  // west and east of the crossing
-    EXPECT_NEAR(Total(result[1]), 16 * 80, 1e-2f);  // the later one whole
+    const std::vector<glm::vec2> through{{0, 0}, {100, 0}, {100, 16}, {0, 16}};
+    const std::vector<glm::vec2> coming{{40, 8}, {56, 8}, {56, 60}, {40, 60}};
+    for (const bool throughFirst : {true, false})
+    {
+        const auto result = throughFirst
+            ? UncoverFaces({through, coming}, {true, true})
+            : UncoverFaces({coming, through}, {true, true});
+        const auto& t = result[throughFirst ? 0 : 1];
+        const auto& c = result[throughFirst ? 1 : 0];
+        EXPECT_NEAR(Total(t), 100 * 16, 1e-2f);
+        EXPECT_NEAR(Total(c), 16 * 44, 1e-2f);  // from the edge at 16 to 60
+        for (const auto& piece : c)
+            for (const auto& p : piece)
+                EXPECT_GE(p.y, 16.0f - 1e-3f);
+    }
 }
 
-// A diagonal piece over the end of a straight one (a turn), and faces not
-// taken left alone
-TEST(UncoverFacesTest, TurnAndUntouched)
+// A crossing: the smaller one gives way
+TEST(UncoverFacesTest, AtACrossingTheSmallerGivesWay)
 {
-    const std::vector<glm::vec2> straight{{0, 0}, {60, 0}, {60, 16}, {0, 16}};
-    const std::vector<glm::vec2> diagonal{{50, 0}, {66, 0}, {106, 40}, {90, 40}};
+    const std::vector<glm::vec2> big{{0, 0}, {100, 0}, {100, 16}, {0, 16}};
+    const std::vector<glm::vec2> small{{40, -30}, {56, -30}, {56, 50}, {40, 50}};
+    const auto result = UncoverFaces({big, small}, {true, true});
+    EXPECT_NEAR(Total(result[0]), 100 * 16, 1e-2f);
+    EXPECT_NEAR(Total(result[1]), 16 * 80 - 16 * 16, 1e-2f);
+    EXPECT_EQ(result[1].size(), 2u);
+}
+
+// Faces not taken are left alone
+TEST(UncoverFacesTest, Untouched)
+{
+    const std::vector<glm::vec2> road{{0, 0}, {60, 0}, {60, 16}, {0, 16}};
     const std::vector<glm::vec2> river{{0, 0}, {10, 0}, {10, 10}, {0, 10}};
-    const auto result = UncoverFaces({straight, diagonal, river}, {true, true, false});
-    const auto lost = 60.0f * 16.0f - Total(result[0]);
-    EXPECT_GT(lost, 0.0f);
-    EXPECT_LT(lost, 16.0f * 16.0f);
-    EXPECT_NEAR(Total(result[2]), 100.0f, 1e-3f);
-    // What remains of the straight one does not reach into the diagonal
-    for (const auto& piece : result[0])
-        for (const auto& p : piece)
-            EXPECT_LE(p.x - p.y, 50.0f + 1e-3f);
+    const auto result = UncoverFaces({road, river}, {true, false});
+    EXPECT_NEAR(Total(result[0]), 60 * 16, 1e-3f);
+    EXPECT_NEAR(Total(result[1]), 100.0f, 1e-3f);
 }
 
 TEST(UncoverFacesTest, NoOverlapNoChange)
