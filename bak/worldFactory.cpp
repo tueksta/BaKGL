@@ -114,6 +114,9 @@ namespace {
 // flickered. Lifted rather than the ground lowered: the ground stays level
 // with the water and the open sea's surface under the land.
 constexpr float sRoadLift = 0.02f;
+// The size of one copy of the road and path textures (render units, metres).
+// Divides a tile (640) so the pattern runs on across tiles.
+constexpr float sRoadTextureSize = 4.0f;
 }
 
 ZoneItem::ZoneItem(
@@ -452,10 +455,11 @@ Graphics::MeshObject ZoneItemToMeshObject(
         // Whether to push this face away from the main plane
         // (needed to avoid z-fighting for some objects)
         bool push = item.GetPush().at(index);
+        // (a t... tile's colours: 1 road, 2 path, 3 river; see below)
         const auto color = item.GetColors().at(index);
-        const bool liftRoad = IsTile(item.GetName(), 't')
-            && color != static_cast<unsigned>(Terrain::River)
-            && color != static_cast<unsigned>(Terrain::Waterfall);
+        const bool roadTile = IsTile(item.GetName(), 't');
+        const bool liftRoad = roadTile && color != 3;
+        const bool roadSurface = roadTile && (color == 1 || color == 2);
         
         // Tesselate the face
         // Generate normals and new indices for each face vertex
@@ -666,7 +670,21 @@ Graphics::MeshObject ZoneItemToMeshObject(
                 v *= 40;
             }
 
-            if (triangle == 0)
+            if (roadSurface && textureBlends.back() > 0.0f)
+            {
+                // Laid on from above, one copy per sRoadTextureSize: the whole
+                // texture on each face smeared it along long faces
+                const auto repeat = glm::vec2{
+                    static_cast<float>(store.GetTexture(textureIndex).GetWidth()),
+                    static_cast<float>(store.GetTexture(textureIndex).GetHeight())}
+                    / static_cast<float>(maxDim) * item.GetScale() / sRoadTextureSize;
+                for (const auto i : {i_a, i_b, i_c})
+                {
+                    const auto p = glmVertices[i];
+                    textureCoords.emplace_back(p.x * repeat.x, p.z * repeat.y, textureIndex);
+                }
+            }
+            else if (triangle == 0)
             {
                 textureCoords.emplace_back(0.0, v,   textureIndex);
                 textureCoords.emplace_back(u,   v,   textureIndex);
@@ -805,10 +823,11 @@ Graphics::MeshObject ZoneItemToMeshObject(
         // Whether to push this face away from the main plane
         // (needed to avoid z-fighting for some objects)
         bool push = item.GetPush().at(index);
+        // (a t... tile's colours: 1 road, 2 path, 3 river; see below)
         const auto color = item.GetColors().at(index);
-        const bool liftRoad = IsTile(item.GetName(), 't')
-            && color != static_cast<unsigned>(Terrain::River)
-            && color != static_cast<unsigned>(Terrain::Waterfall);
+        const bool roadTile = IsTile(item.GetName(), 't');
+        const bool liftRoad = roadTile && color != 3;
+        const bool roadSurface = roadTile && (color == 1 || color == 2);
         
         // Tesselate the face
         // Generate normals and new indices for each face vertex
