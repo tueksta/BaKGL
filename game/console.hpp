@@ -43,6 +43,7 @@ struct Console : public std::streambuf
     void RemoveItem(const std::vector<std::string>& words);
     void GiveItem(const std::vector<std::string>& words);
     void DoTeleport(const std::vector<std::string>& words);
+    void GoToTile(const std::vector<std::string>& words);
     void SetPosition(const std::vector<std::string>& words);
     void SetChapter(const std::vector<std::string>& words);
     void SetLogLevel(const std::vector<std::string>& words);

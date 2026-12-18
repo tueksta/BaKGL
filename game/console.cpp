@@ -393,6 +393,40 @@ void Console::DoTeleport(const std::vector<std::string>& words)
     mGameRunner->DoTeleport(factory.Get(index));
 }
 
+// To a tile of any zone (also one no teleport leads to): GO_TO_TILE ZONE X Y,
+// standing in the middle of the tile
+void Console::GoToTile(const std::vector<std::string>& words)
+{
+    if (words.size() < 4)
+    {
+        AddLog("[error] Usage: GO_TO_TILE ZONE TILE_X TILE_Y");
+        return;
+    }
+    const auto Number = [&](unsigned i){
+        std::stringstream ss{};
+        ss << words[i];
+        unsigned value{};
+        ss >> std::setbase(0) >> value;
+        return value;
+    };
+    const auto zone = Number(1);
+    const auto tileX = Number(2);
+    const auto tileY = Number(3);
+    if (!mGameRunner)
+    {
+        AddLog("[error] GoToTile FAILED No GameRunner Connected");
+        return;
+    }
+    static constexpr unsigned sTileSize = 64000;
+    AddLog("GoToTile(zone %u, tile %u %u)", zone, tileX, tileY);
+    mGameRunner->DoTeleport(BAK::Encounter::Teleport{
+        BAK::ZoneNumber{zone},
+        BAK::GamePositionAndHeading{
+            BAK::GamePosition{tileX * sTileSize + sTileSize / 2, tileY * sTileSize + sTileSize / 2},
+            BAK::GameHeading{0}},
+        std::nullopt});
+}
+
 void Console::SetPosition(const std::vector<std::string>& words)
 {
     if (words.size() < 3)
@@ -626,6 +660,8 @@ Console::Console()
 
     mCommands.push_back("SHOW_TELEPORTS");
     mCommandActions.emplace_back([this](const auto& cmd){ ShowTeleports(cmd); });
+    mCommands.push_back("GO_TO_TILE");
+    mCommandActions.emplace_back([this](const auto& cmd){ GoToTile(cmd); });
     mCommands.push_back("SET_POSITION");
     mCommandActions.emplace_back([this](const auto& cmd){ SetPosition(cmd); });
 
