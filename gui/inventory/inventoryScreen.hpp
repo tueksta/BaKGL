@@ -154,6 +154,8 @@ private:
 
     // "Share with party": deal the whole stack out one at a time to every
     // party member, starting with the one it was dropped on
+    // Whether the item may be shared out among the party
+    bool CanShare(const BAK::InventoryItem& item) const;
     void ShareItemWithParty(
         InventorySlot& slot,
         BAK::ActiveCharIndex firstCharacter);

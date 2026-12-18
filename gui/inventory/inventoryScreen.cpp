@@ -630,13 +630,7 @@ void InventoryScreen::TransferItemToCharacter(
 {
     CheckExclusivity();
 
-    const auto& item = slot.GetItem();
-    const bool canShare = share
-        && item.IsStackable()
-        && !item.IsMoney()
-        && !item.IsKey()
-        && !(mContainer && mContainer->IsShop());
-    if (canShare)
+    if (share && CanShare(slot.GetItem()))
     {
         ShareItemWithParty(slot, character);
     }
@@ -675,6 +669,15 @@ void InventoryScreen::TransferItemToCharacter(
 
     GetCharacter(character).CheckPostConditions();
     mNeedRefresh = true;
+}
+
+bool InventoryScreen::CanShare(const BAK::InventoryItem& item) const
+{
+    // Money and keys (lockpicks too) belong to the whole party: never shared
+    return item.IsStackable()
+        && !item.IsMoney()
+        && !item.IsKey()
+        && !(mContainer && mContainer->IsShop());
 }
 
 void InventoryScreen::ShareItemWithParty(
@@ -789,7 +792,7 @@ void InventoryScreen::SplitStackBeforeTransferItemToCharacter(
             },
             maxAmount,
             slot.GetItem().GetQuantity(),
-            true);
+            CanShare(slot.GetItem()));
         mGuiManager.GetScreenStack().PushScreen(&mSplitStackDialog);
     }
     else
