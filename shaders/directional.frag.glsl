@@ -4,6 +4,7 @@
 
 #include "worldLighting.glsl"
 #include "water.glsl"
+#include "terrain.glsl"
 
 in vec3 Position_lightSpace;
 in vec3 Normal_cameraspace;
@@ -31,6 +32,18 @@ void main()
 
     vec3 n = Normal_cameraspace;
     vec3 l = lightDirection_cameraspace;
+
+    // Hills and mountains: the terrain material (texture coordinates are
+    // the point in the model, in metres; see Graphics::DetailHill)
+    if (texBlend < -0.5)
+    {
+        vec3 local = vec3(uvCoords.x, -uvCoords.z - 1.0, uvCoords.y);
+        vec3 detailNormal;
+        diffuseColor = TerrainMaterial(local, NormalWorld, vertexColor.rgb,
+            DistanceFromCamera, detailNormal);
+        alpha = vertexColor.a;
+        n = normalize((V * vec4(detailNormal, 0.0)).xyz) * length(n);
+    }
 
     // Waterfalls: streaks of water falling down them
     if (IsFallingWater(uvCoords.z, NormalWorld))

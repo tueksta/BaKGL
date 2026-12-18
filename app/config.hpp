@@ -38,6 +38,9 @@ struct Graphics
     // size), hidden, so ambient occlusion and god rays see past its edges;
     // 0 = off. Costs about (1 + 2 x margin)^2 times the pixels.
     float mViewMargin{0.125f};
+    // Hills and mountains finer, shaped by noise and with a material of rock,
+    // grass and snow; false: the original faces
+    bool mDetailedTerrain{true};
 };
 
 struct Logging

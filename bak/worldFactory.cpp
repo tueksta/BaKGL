@@ -16,6 +16,7 @@
 
 #include "graphics/glm.hpp"
 #include "graphics/meshObject.hpp"
+#include "graphics/terrainDetail.hpp"
 
 #include <algorithm>
 #include <limits>
@@ -247,12 +248,27 @@ std::vector<std::vector<std::vector<glm::vec2>>> UncoverFaces(
 
 namespace {
 
+// Hills and mountains are made finer (config Graphics DetailedTerrain)
+bool sDetailedTerrain = true;
+
+bool IsHill(const ZoneItem& item)
+{
+    const auto type = item.GetEntityType();
+    const auto& name = item.GetName();
+    // (the waterfalls are hills too in the data)
+    return (type == EntityType::HILL || type == EntityType::LANDSCAPE)
+        && !item.IsSprite()
+        && name.substr(0, 4) != "fall" && name.substr(0, 6) != "spring";
+}
+
 // How far the roads of the t... tiles are lifted (model units, straight up):
 // they lie in the same plane as the ground (Z02's g... tiles) and
 // flickered. Lifted rather than the ground lowered: the ground stays level
 // with the water and the open sea's surface under the land.
 constexpr float sRoadLift = 0.02f;
 }
+
+void SetDetailedTerrain(bool detailed) { sDetailedTerrain = detailed; }
 
 RoadFrame MakeRoadFrame(
     const std::vector<glm::vec3>& vertices,
@@ -937,8 +953,9 @@ Graphics::MeshObject ZoneItemToMeshObject(
     assert(vertices.size() == textureCoords.size());
     assert(vertices.size() == textureBlends.size());
     assert(vertices.size() == indices.size());
+    const auto waterLayer = static_cast<float>(store.GetTerrainOffset(BAK::Terrain::River));
     // The water cut into cells of 4 m, so its surface can move with waves
-    return Graphics::SplitOnGrid(
+    auto mesh = Graphics::SplitOnGrid(
         Graphics::MeshObject{
             vertices,
             normals,
@@ -946,8 +963,11 @@ Graphics::MeshObject ZoneItemToMeshObject(
             textureCoords,
             textureBlends,
             indices},
-        static_cast<float>(store.GetTerrainOffset(BAK::Terrain::River)),
+        waterLayer,
         4.0f);
+    if (sDetailedTerrain && IsHill(item))
+        return Graphics::DetailHill(mesh, item.GetScale(), waterLayer);
+    return mesh;
 }
 
 Graphics::MeshObject ZoneItemToMeshObject(

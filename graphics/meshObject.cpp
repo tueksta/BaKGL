@@ -79,6 +79,18 @@ std::vector<Weights> Clip(
 
 MeshObject SplitOnGrid(const MeshObject& mesh, float layer, float cellSize)
 {
+    return SplitOnGrid(
+        mesh,
+        [&](const std::array<unsigned, 3>& corner){
+            return std::abs(mesh.mTextureCoords[corner[0]].z - layer) < 0.5f; },
+        cellSize);
+}
+
+MeshObject SplitOnGrid(
+    const MeshObject& mesh,
+    const std::function<bool(const std::array<unsigned, 3>&)>& split,
+    float cellSize)
+{
     std::vector<glm::vec3> vertices{};
     std::vector<glm::vec3> normals{};
     std::vector<glm::vec4> colors{};
@@ -107,8 +119,7 @@ MeshObject SplitOnGrid(const MeshObject& mesh, float layer, float cellSize)
         const auto e1 = flat[1] - flat[0];
         const auto e2 = flat[2] - flat[0];
         const auto area = 0.5f * std::abs(e1.x * e2.y - e1.y * e2.x);
-        const bool water = std::abs(mesh.mTextureCoords[corner[0]].z - layer) < 0.5f;
-        if (!water || area < 1e-4f)
+        if (!split(corner) || area < 1e-4f)
         {
             for (unsigned k = 0; k < 3; k++)
                 Emit(corner, Weights{k == 0, k == 1, k == 2});

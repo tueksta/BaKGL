@@ -3,6 +3,7 @@
 #include "app/mouselook.hpp"
 #include "app/config.hpp"
 
+#include "bak/worldFactory.hpp"
 #include "bak/preferences.hpp"
 #include "bak/backgroundSounds.hpp"
 #include "bak/camera.hpp"
@@ -368,6 +369,8 @@ int main(int argc, char** argv)
     // View of the last drawn 3D picture (see drawWorld)
     auto lastDrawnView = glm::mat4{0.0f};
 
+    // (before the first zone loads)
+    BAK::SetDetailedTerrain(config.mGraphics.mDetailedTerrain);
     Game::GameRunner gameRunner{
         partyCamera,
         viewCamera,

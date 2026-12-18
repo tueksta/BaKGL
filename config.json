@@ -25,6 +25,9 @@
         // ambient occlusion and god rays see past its edges (0 = off;
         // 0.125 costs about 56 % more pixels in the world pass)
         "ViewMargin": 0.125,
+        // Hills and mountains finer, shaped by noise, with rock, grass and
+        // snow; false: the original faces (takes effect when a zone loads)
+        "DetailedTerrain": true,
         "DebugDisableFades": false,
         "DebugRenderEncounters": false
     },

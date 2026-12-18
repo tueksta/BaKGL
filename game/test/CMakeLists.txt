@@ -8,6 +8,7 @@ add_executable(gameTest
     splitOnGridTest.cpp
     waterfallsTest.cpp
     terrainHeightTest.cpp
+    terrainDetailTest.cpp
     )
 
 target_link_libraries(gameTest

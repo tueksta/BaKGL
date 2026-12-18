@@ -44,6 +44,7 @@ Graphics LoadGraphics(const nlohmann::json& config)
         graphics.mColorGrading = c.value("ColorGrading", true);
         graphics.mAerialPerspective = c.value("AerialPerspective", 12.0f);
         graphics.mViewMargin = c.value("ViewMargin", 0.125f);
+        graphics.mDetailedTerrain = c.value("DetailedTerrain", true);
     }
     return graphics;
 }

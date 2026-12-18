@@ -82,6 +82,10 @@ std::vector<std::vector<std::vector<glm::vec2>>> UncoverFaces(
     const std::vector<std::vector<glm::vec2>>& faces,
     const std::vector<bool>& take);
 
+// Whether hills and mountains are made finer when a zone loads (see
+// Graphics::DetailHill); set before the zone loads
+void SetDetailedTerrain(bool detailed);
+
 class ZoneItem
 {
 public:

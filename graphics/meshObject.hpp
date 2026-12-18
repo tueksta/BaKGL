@@ -9,6 +9,8 @@
 #include "graphics/glm.hpp"
 
 #include <algorithm>
+#include <array>
+#include <functional>
 #include <vector>
 #include <unordered_map>
 
@@ -61,6 +63,13 @@ MeshObject SphereToMeshObject(const Sphere& sphere, glm::vec4 color);
 // (no cracks) however it moves. Other faces and faces seen edge on from
 // above are kept as they are. Returns a list of triangles.
 MeshObject SplitOnGrid(const MeshObject& mesh, float layer, float cellSize);
+
+// The same for the triangles split chooses (given a triangle's three
+// indices into the mesh)
+MeshObject SplitOnGrid(
+    const MeshObject& mesh,
+    const std::function<bool(const std::array<unsigned, 3>&)>& split,
+    float cellSize);
 
 class MeshObjectStorage
 {
