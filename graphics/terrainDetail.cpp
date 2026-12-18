@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <map>
 #include <unordered_map>
 
 namespace Graphics {
@@ -48,6 +49,116 @@ struct KeyHash
         return std::hash<long long>{}(k.x * 73856093LL ^ k.y * 19349663LL ^ k.z * 83492791LL);
     }
 };
+
+void RoundHill(
+    MeshObject& mesh,
+    const std::vector<bool>& terrain,
+    const std::vector<unsigned>& place,
+    std::size_t places,
+    float cell)
+{
+    // Heights of the places and their neighbours (along the hill's edges)
+    std::vector<float> height(places, 0.0f);
+    std::vector<std::vector<unsigned>> neighbours(places);
+    std::vector<bool> used(places, false);
+    float lowest = std::numeric_limits<float>::max();
+    float highest = std::numeric_limits<float>::lowest();
+    for (std::size_t i = 0; i < mesh.mVertices.size(); i++)
+    {
+        if (!terrain[i / 3]) continue;
+        const auto p = place[i];
+        height[p] = mesh.mVertices[i].y;
+        used[p] = true;
+        lowest = std::min(lowest, height[p]);
+        highest = std::max(highest, height[p]);
+        const auto next = place[(i / 3) * 3 + (i + 1) % 3];
+        if (next != p)
+        {
+            neighbours[p].emplace_back(next);
+            neighbours[next].emplace_back(p);
+        }
+    }
+    if (!(highest - lowest > 0.0f)) return;
+
+    // The foot and the outer edge stay where they are: the hill meets the
+    // ground and stays within its outline
+    std::map<std::pair<unsigned, unsigned>, unsigned> edgeUses{};
+    for (std::size_t t = 0; t + 2 < mesh.mVertices.size(); t += 3)
+    {
+        if (!terrain[t / 3]) continue;
+        for (unsigned k = 0; k < 3; k++)
+        {
+            auto a = place[t + k];
+            auto b = place[t + (k + 1) % 3];
+            if (a == b) continue;
+            if (b < a) std::swap(a, b);
+            edgeUses[{a, b}]++;
+        }
+    }
+    std::vector<bool> fixed(places, false);
+    const auto footHeight = lowest + 0.02f * (highest - lowest);
+    for (std::size_t p = 0; p < places; p++)
+        fixed[p] = !used[p] || height[p] <= footHeight;
+    for (const auto& [edge, uses] : edgeUses)
+    {
+        if (uses == 1)
+        {
+            fixed[edge.first] = true;
+            fixed[edge.second] = true;
+        }
+    }
+    for (auto& n : neighbours)
+    {
+        std::sort(n.begin(), n.end());
+        n.erase(std::unique(n.begin(), n.end()), n.end());
+    }
+
+    // Blurred as a height field (x and z stay): ridges and peaks rounded
+    // over about a quarter of the hill. Taubin's two steps, so it does not
+    // sink in, then stretched back to its full height.
+    float width = 0.0f;
+    {
+        auto lo = glm::vec2{std::numeric_limits<float>::max()};
+        auto hi = glm::vec2{std::numeric_limits<float>::lowest()};
+        for (const auto& v : mesh.mVertices)
+        {
+            lo = glm::min(lo, glm::vec2{v.x, v.z});
+            hi = glm::max(hi, glm::vec2{v.x, v.z});
+        }
+        width = std::max(hi.x - lo.x, hi.y - lo.y);
+    }
+    const auto radius = width / 4.0f;
+    const auto steps = std::clamp(static_cast<int>(std::pow(radius / cell, 2.0f)), 4, 400);
+    std::vector<float> next(places);
+    for (int step = 0; step < 2 * steps; step++)
+    {
+        const float factor = (step % 2 == 0) ? 0.5f : -0.53f;
+        for (std::size_t p = 0; p < places; p++)
+        {
+            if (fixed[p] || neighbours[p].empty())
+            {
+                next[p] = height[p];
+                continue;
+            }
+            float sum = 0.0f;
+            for (const auto n : neighbours[p]) sum += height[n];
+            next[p] = height[p] + factor * (sum / neighbours[p].size() - height[p]);
+        }
+        std::swap(height, next);
+    }
+    float newHighest = lowest;
+    for (std::size_t p = 0; p < places; p++)
+        if (used[p]) newHighest = std::max(newHighest, height[p]);
+    const auto stretch = newHighest > lowest
+        ? (highest - lowest) / (newHighest - lowest) : 1.0f;
+    for (std::size_t i = 0; i < mesh.mVertices.size(); i++)
+    {
+        if (!terrain[i / 3]) continue;
+        const auto p = place[i];
+        if (fixed[p]) continue;
+        mesh.mVertices[i].y = lowest + (height[p] - lowest) * stretch;
+    }
+}
 
 }
 
@@ -127,6 +238,8 @@ MeshObject DetailHill(const MeshObject& mesh, float scale, float waterLayer)
             }
         }
     };
+
+    RoundHill(split, terrain, place, places.size(), cell / scale);
 
     std::vector<glm::vec3> normals{};
     std::vector<glm::vec4> colors{};
