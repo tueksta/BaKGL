@@ -264,7 +264,7 @@ MeshObject DetailHill(const MeshObject& mesh, float scale, float waterLayer)
             const auto metres = split.mVertices[i] * scale;
             const auto above = metres.y - lo.y * scale;
             const auto foot = std::clamp(above / (0.25f * height), 0.0f, 1.0f);
-            auto d = HillNoise(metres / 18.0f) + 0.35f * HillNoise(metres / 5.0f + 7.0f);
+            auto d = HillNoise(metres / 18.0f) + 0.15f * HillNoise(metres / 5.0f + 7.0f);
             if (d > 0.0f) d *= 0.4f;
             split.mVertices[i] += n * (d * amplitude * foot * foot * (3.0f - 2.0f * foot) / scale);
         }

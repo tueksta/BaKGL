@@ -104,7 +104,9 @@ void main()
         float dist = length(toOccluder);
         float rise = dot(toOccluder, normal) / max(dist, 1e-4);
         float near = 1.0 - smoothstep(sampleRadius, sampleRadius * 2.0, dist);
-        occlusion += smoothstep(0.15, 0.6, rise) * near;
+        // (gentle hollows, such as those of the finer hills, do not count:
+        // only what rises steeply, corners and where things stand)
+        occlusion += smoothstep(0.3, 0.75, rise) * near;
     }
     float ao = counted > 0 ? 1.0 - occlusion / float(counted) : 1.0;
     // Surfaces seen almost edge on: their depth is too coarse to judge
