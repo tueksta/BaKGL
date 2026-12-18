@@ -18,6 +18,8 @@
 #include "graphics/meshObject.hpp"
 
 #include <algorithm>
+#include <limits>
+#include <optional>
 #include <functional>
 #include <vector>
 
@@ -114,9 +116,46 @@ namespace {
 // flickered. Lifted rather than the ground lowered: the ground stays level
 // with the water and the open sea's surface under the land.
 constexpr float sRoadLift = 0.02f;
-// The size of one copy of the road and path textures (render units, metres).
-// Divides a tile (640) so the pattern runs on across tiles.
-constexpr float sRoadTextureSize = 4.0f;
+}
+
+RoadFrame MakeRoadFrame(
+    const std::vector<glm::vec3>& vertices,
+    const std::vector<std::uint16_t>& face)
+{
+    // Along the face's longest edge, seen from above
+    auto along = glm::vec2{1.0f, 0.0f};
+    float longest = 0.0f;
+    for (unsigned i = 0; i < face.size(); i++)
+    {
+        const auto a = vertices[face[i]];
+        const auto b = vertices[face[(i + 1) % face.size()]];
+        const auto edge = glm::vec2{b.x - a.x, b.z - a.z};
+        const auto length = glm::length(edge);
+        if (length > longest)
+        {
+            longest = length;
+            along = edge / length;
+        }
+    }
+    // Keep one sense along each line, so faces on one road agree
+    if (along.x < 0.0f || (along.x == 0.0f && along.y < 0.0f)) along = -along;
+    const auto across = glm::vec2{-along.y, along.x};
+    auto lo = std::numeric_limits<float>::max();
+    auto hi = std::numeric_limits<float>::lowest();
+    for (const auto i : face)
+    {
+        const auto d = glm::dot(glm::vec2{vertices[i].x, vertices[i].z}, across);
+        lo = std::min(lo, d);
+        hi = std::max(hi, d);
+    }
+    const auto width = hi - lo;
+    return RoadFrame{along, across, lo, width > 0.0f ? width : 1.0f};
+}
+
+glm::vec2 RoadFrame::At(glm::vec3 point) const
+{
+    const auto p = glm::vec2{point.x, point.z};
+    return glm::vec2{glm::dot(p, mAlong), glm::dot(p, mAcross) - mAcrossStart} / mWidth;
 }
 
 ZoneItem::ZoneItem(
@@ -460,6 +499,9 @@ Graphics::MeshObject ZoneItemToMeshObject(
         const bool roadTile = IsTile(item.GetName(), 't');
         const bool liftRoad = roadTile && color != 3;
         const bool roadSurface = roadTile && (color == 1 || color == 2);
+        const auto roadFrame = roadSurface
+            ? std::optional<RoadFrame>{MakeRoadFrame(glmVertices, face)}
+            : std::nullopt;
         
         // Tesselate the face
         // Generate normals and new indices for each face vertex
@@ -670,18 +712,19 @@ Graphics::MeshObject ZoneItemToMeshObject(
                 v *= 40;
             }
 
-            if (roadSurface && textureBlends.back() > 0.0f)
+            if (roadFrame && textureBlends.back() > 0.0f)
             {
-                // Laid on from above, one copy per sRoadTextureSize: the whole
-                // texture on each face smeared it along long faces
-                const auto repeat = glm::vec2{
+                // Along the road and across it, the texture once across its
+                // width and square along it (the whole texture on each face
+                // smeared it along long faces)
+                const auto copy = glm::vec2{
                     static_cast<float>(store.GetTexture(textureIndex).GetWidth()),
                     static_cast<float>(store.GetTexture(textureIndex).GetHeight())}
-                    / static_cast<float>(maxDim) * item.GetScale() / sRoadTextureSize;
+                    / static_cast<float>(maxDim);
                 for (const auto i : {i_a, i_b, i_c})
                 {
-                    const auto p = glmVertices[i];
-                    textureCoords.emplace_back(p.x * repeat.x, p.z * repeat.y, textureIndex);
+                    const auto uv = roadFrame->At(glmVertices[i]);
+                    textureCoords.emplace_back(uv.x * copy.x, uv.y * copy.y, textureIndex);
                 }
             }
             else if (triangle == 0)

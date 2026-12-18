@@ -52,6 +52,23 @@ glm::vec3 FaceNormal(
     const std::vector<glm::vec3>& vertices,
     const std::vector<std::uint16_t>& face);
 
+// How a road or path face takes its texture (seen from above): once across
+// its width, square copies along its longest edge
+struct RoadFrame
+{
+    glm::vec2 mAlong;
+    glm::vec2 mAcross;
+    float mAcrossStart;
+    float mWidth;
+
+    // Texture coordinates (in copies of the texture) at a point of the face
+    glm::vec2 At(glm::vec3 point) const;
+};
+
+RoadFrame MakeRoadFrame(
+    const std::vector<glm::vec3>& vertices,
+    const std::vector<std::uint16_t>& face);
+
 class ZoneItem
 {
 public:

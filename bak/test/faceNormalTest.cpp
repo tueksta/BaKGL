@@ -43,3 +43,37 @@ TEST(FaceNormalTest, NoAreaGivesUp)
 
 }
 }
+
+namespace BAK {
+namespace {
+
+// A road 4 wide and 20 long, diagonal: the texture once across, square
+// copies along it
+TEST(RoadFrameTest, AlongTheRoadOnceAcrossIt)
+{
+    const auto d = glm::normalize(glm::vec3{1, 0, 1});
+    const auto n = glm::vec3{-d.z, 0, d.x};
+    const std::vector<glm::vec3> v{
+        glm::vec3{10, 0, 3}, glm::vec3{10, 0, 3} + 20.0f * d,
+        glm::vec3{10, 0, 3} + 20.0f * d + 4.0f * n, glm::vec3{10, 0, 3} + 4.0f * n};
+    const auto frame = MakeRoadFrame(v, {0, 1, 2, 3});
+    const auto a = frame.At(v[0]);
+    const auto b = frame.At(v[1]);
+    const auto c = frame.At(v[2]);
+    EXPECT_NEAR(b.x - a.x, 5.0f, 1e-4f);   // 20 long / 4 wide
+    EXPECT_NEAR(b.y - a.y, 0.0f, 1e-4f);
+    EXPECT_NEAR(std::abs(c.y - b.y), 1.0f, 1e-4f);
+    EXPECT_NEAR(std::min({a.y, b.y, c.y, frame.At(v[3]).y}), 0.0f, 1e-4f);
+}
+
+// Two faces of one straight road, given in opposite turn: same direction
+TEST(RoadFrameTest, OneSenseAlongALine)
+{
+    const std::vector<glm::vec3> v{{0, 0, 0}, {0, 0, -20}, {4, 0, -20}, {4, 0, 0}};
+    const auto f1 = MakeRoadFrame(v, {0, 1, 2, 3});
+    const auto f2 = MakeRoadFrame(v, {3, 2, 1, 0});
+    EXPECT_NEAR(glm::dot(f1.mAlong, f2.mAlong), 1.0f, 1e-5f);
+}
+
+}
+}
