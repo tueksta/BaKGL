@@ -155,7 +155,7 @@ std::optional<std::uint8_t> WaterSurvey::Field::FoamAt(glm::vec2 point) const
     return mFoam[static_cast<std::size_t>(cell.y) * mWidth + static_cast<std::size_t>(cell.x)];
 }
 
-WaterSurvey::Field WaterSurvey::BuildField(float cellSize) const
+WaterSurvey::Field WaterSurvey::BuildField(float cellSize, bool openSea) const
 {
     // Flat water only: a waterfall's falling sheet is left out for now
     const auto IsFlat = [](const Water& w)
@@ -271,7 +271,7 @@ WaterSurvey::Field WaterSurvey::BuildField(float cellSize) const
                     return true;
             }
             return false; });
-    if (static_cast<float>(edgeWater) * cellSize >= sMinCoast)
+    if (openSea && static_cast<float>(edgeWater) * cellSize >= sMinCoast)
     {
         std::vector<glm::ivec2> beyond{};
         std::vector<bool> seen(kinds.size(), false);

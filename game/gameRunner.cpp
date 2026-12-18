@@ -981,8 +981,13 @@ void GameRunner::AddWater(
 
 void GameRunner::FinishWater()
 {
+    // Open sea only around the zones that lie in it: the coast (Z02) and
+    // Timirianya (Z09). Elsewhere rivers run along or off the edge of the
+    // map (Z01, the ice of Z06), and the sea would flood the land.
+    const auto zone = mZoneData->mZoneLabel.GetZoneNumber();
+    const bool openSea = zone == 2 || zone == 9;
     // About 4 m a texel
-    const auto field = mWaterSurvey.BuildField(400.0f);
+    const auto field = mWaterSurvey.BuildField(400.0f, openSea);
     mWaterSurvey = {};
     mWaterfalls = std::move(mPendingWaterfalls);
     mPendingWaterfalls.Clear();
@@ -1354,7 +1359,7 @@ void GameRunner::OnEnterTile(glm::uvec2 tile)
     if (!mGameState.IsUnderground())
         return;
 
-    const auto zone = mGameState.GetZone().mValue;
+    const auto zone = mZoneData->mZoneLabel.GetZoneNumber();
     BAK::EnsureTileVisibility(
         mGameState.GetTileVisibility(),
         BAK::TileLocation{zone, tile});
@@ -1366,7 +1371,7 @@ void GameRunner::MarkVisibleObjects(glm::uvec2 tile)
     if (!mGameState.IsUnderground())
         return;
 
-    const auto zone = mGameState.GetZone().mValue;
+    const auto zone = mZoneData->mZoneLabel.GetZoneNumber();
     auto& entry = BAK::EnsureTileVisibility(
         mGameState.GetTileVisibility(),
         BAK::TileLocation{zone, tile});
@@ -1402,7 +1407,7 @@ void GameRunner::UpdateOverheadVisibility()
     if (!mGameState.IsUnderground())
         return;
 
-    const auto zone = mGameState.GetZone().mValue;
+    const auto zone = mZoneData->mZoneLabel.GetZoneNumber();
     const auto& vis = mGameState.GetTileVisibility();
 
     for (auto& [id, ref] : mTileObjectRefs)

@@ -185,4 +185,13 @@ TEST(WaterSurveyTest, RiverRunningOffTheMapIsNoSea)
     EXPECT_LT((*river)[1], 255);
 }
 
+TEST(WaterSurveyTest, NoOpenSeaWhereTheZoneHasNone)
+{
+    const auto field = Delta().BuildField(400.0f, false);
+    EXPECT_FALSE(field.mHasOcean);
+    const auto sea = field.At({15000, 2000});
+    ASSERT_TRUE(sea);
+    EXPECT_LT((*sea)[1], 255);
+}
+
 }

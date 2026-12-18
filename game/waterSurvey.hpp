@@ -93,8 +93,10 @@ public:
     void AddWater(const std::string& model, const std::array<glm::vec3, 3>& triangle);
     void AddLand(const std::string& label, const std::array<glm::vec3, 3>& triangle);
 
-    // Cells of cellSize, or larger for a zone too large for that
-    Field BuildField(float cellSize) const;
+    // Cells of cellSize, or larger for a zone too large for that. With
+    // openSea, the water reaching the edge of the world along a coast goes
+    // on as open sea beyond it.
+    Field BuildField(float cellSize, bool openSea = true) const;
 
 private:
     std::vector<Water> mWater;
