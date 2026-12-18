@@ -22,6 +22,7 @@ in vec3 WorldPosition;
 out vec4 color;
 
 uniform sampler2DArray texture0;
+uniform mat4 M;
 
 void main()
 {
@@ -37,12 +38,16 @@ void main()
     // the point in the model, in metres; see Graphics::DetailHill)
     if (texBlend < -0.5)
     {
+        // (in the model's own directions, as the texture coordinates are:
+        // a model placed turned would otherwise project its rock along its
+        // steep faces, drawn out into stripes)
+        mat3 model = mat3(M);
         vec3 local = vec3(uvCoords.x, -uvCoords.z - 1.0, uvCoords.y);
         vec3 detailNormal;
-        diffuseColor = TerrainMaterial(local, NormalWorld, vertexColor.rgb,
-            DistanceFromCamera, detailNormal);
+        diffuseColor = TerrainMaterial(local, transpose(model) * NormalWorld,
+            vertexColor.rgb, DistanceFromCamera, detailNormal);
         alpha = vertexColor.a;
-        n = normalize((V * vec4(detailNormal, 0.0)).xyz) * length(n);
+        n = normalize((V * vec4(model * detailNormal, 0.0)).xyz) * length(n);
     }
 
     // Waterfalls: streaks of water falling down them
