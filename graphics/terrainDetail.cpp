@@ -50,113 +50,180 @@ struct KeyHash
     }
 };
 
+// Normals smooth over the hill seen from above: the faces' normals (by area,
+// the way each face's own normal points) gathered on a square grid and read
+// back where each corner stands. Neighbouring faces that do not share their
+// corners (T joints in the original) still get the same light.
+std::vector<glm::vec3> GridNormals(
+    const MeshObject& mesh,
+    const std::vector<bool>& terrain,
+    float cell)
+{
+    auto lo = glm::vec2{std::numeric_limits<float>::max()};
+    auto hi = glm::vec2{std::numeric_limits<float>::lowest()};
+    for (std::size_t i = 0; i < mesh.mVertices.size(); i++)
+    {
+        if (!terrain[i / 3]) continue;
+        lo = glm::min(lo, glm::vec2{mesh.mVertices[i].x, mesh.mVertices[i].z});
+        hi = glm::max(hi, glm::vec2{mesh.mVertices[i].x, mesh.mVertices[i].z});
+    }
+    std::vector<glm::vec3> result(mesh.mVertices.size(), glm::vec3{0, 1, 0});
+    if (lo.x > hi.x) return result;
+    const auto nx = static_cast<int>(std::ceil((hi.x - lo.x) / cell)) + 2;
+    const auto nz = static_cast<int>(std::ceil((hi.y - lo.y) / cell)) + 2;
+    const auto At = [&](int x, int z){ return static_cast<std::size_t>(z) * nx + x; };
+    std::vector<glm::vec3> grid(static_cast<std::size_t>(nx) * nz, glm::vec3{0.0f});
+    const auto Corners = [&](glm::vec2 p, auto&& visit){
+        const auto q = (p - lo) / cell;
+        const auto x = std::clamp(static_cast<int>(std::floor(q.x)), 0, nx - 2);
+        const auto z = std::clamp(static_cast<int>(std::floor(q.y)), 0, nz - 2);
+        const auto f = glm::clamp(q - glm::vec2{x, z}, glm::vec2{0.0f}, glm::vec2{1.0f});
+        visit(At(x, z), (1 - f.x) * (1 - f.y));
+        visit(At(x + 1, z), f.x * (1 - f.y));
+        visit(At(x, z + 1), (1 - f.x) * f.y);
+        visit(At(x + 1, z + 1), f.x * f.y);
+    };
+    for (std::size_t t = 0; t + 2 < mesh.mVertices.size(); t += 3)
+    {
+        if (!terrain[t / 3]) continue;
+        const auto& a = mesh.mVertices[t];
+        auto n = glm::cross(mesh.mVertices[t + 1] - a, mesh.mVertices[t + 2] - a);
+        if (glm::dot(n, mesh.mNormals[t]) < 0.0f) n = -n;
+        // At each corner, so a large face spreads its light over the grid
+        for (unsigned k = 0; k < 3; k++)
+        {
+            const auto& v = mesh.mVertices[t + k];
+            Corners({v.x, v.z}, [&](std::size_t g, float w){ grid[g] += n * w; });
+        }
+    }
+    for (std::size_t i = 0; i < mesh.mVertices.size(); i++)
+    {
+        if (!terrain[i / 3]) continue;
+        auto sum = glm::vec3{0.0f};
+        const auto& v = mesh.mVertices[i];
+        Corners({v.x, v.z}, [&](std::size_t g, float w){ sum += grid[g] * w; });
+        if (glm::length(sum) > 0.0f) result[i] = glm::normalize(sum);
+    }
+    return result;
+}
+
 void RoundHill(
     MeshObject& mesh,
     const std::vector<bool>& terrain,
-    const std::vector<unsigned>& place,
-    std::size_t places,
     float cell)
 {
-    // Heights of the places and their neighbours (along the hill's edges)
-    std::vector<float> height(places, 0.0f);
-    std::vector<std::vector<unsigned>> neighbours(places);
-    std::vector<bool> used(places, false);
+    // The hill as a height field on a square grid: the highest point of its
+    // faces above each grid point (a hill has nothing below its slopes).
+    // Blurring that instead of the mesh does not depend on how its faces
+    // join: the original's faces meet with T joints in places, and a mesh
+    // blur kept creases there.
+    auto lo = glm::vec2{std::numeric_limits<float>::max()};
+    auto hi = glm::vec2{std::numeric_limits<float>::lowest()};
     float lowest = std::numeric_limits<float>::max();
     float highest = std::numeric_limits<float>::lowest();
     for (std::size_t i = 0; i < mesh.mVertices.size(); i++)
     {
         if (!terrain[i / 3]) continue;
-        const auto p = place[i];
-        height[p] = mesh.mVertices[i].y;
-        used[p] = true;
-        lowest = std::min(lowest, height[p]);
-        highest = std::max(highest, height[p]);
-        const auto next = place[(i / 3) * 3 + (i + 1) % 3];
-        if (next != p)
-        {
-            neighbours[p].emplace_back(next);
-            neighbours[next].emplace_back(p);
-        }
+        const auto& v = mesh.mVertices[i];
+        lo = glm::min(lo, glm::vec2{v.x, v.z});
+        hi = glm::max(hi, glm::vec2{v.x, v.z});
+        lowest = std::min(lowest, v.y);
+        highest = std::max(highest, v.y);
     }
     if (!(highest - lowest > 0.0f)) return;
-
-    // The foot and the outer edge stay where they are: the hill meets the
-    // ground and stays within its outline
-    std::map<std::pair<unsigned, unsigned>, unsigned> edgeUses{};
+    const auto nx = static_cast<int>(std::ceil((hi.x - lo.x) / cell)) + 3;
+    const auto nz = static_cast<int>(std::ceil((hi.y - lo.y) / cell)) + 3;
+    const auto origin = lo - glm::vec2{cell};
+    const auto At = [&](int x, int z){ return static_cast<std::size_t>(z) * nx + x; };
+    constexpr float sNone = std::numeric_limits<float>::lowest();
+    std::vector<float> field(static_cast<std::size_t>(nx) * nz, sNone);
     for (std::size_t t = 0; t + 2 < mesh.mVertices.size(); t += 3)
     {
         if (!terrain[t / 3]) continue;
-        for (unsigned k = 0; k < 3; k++)
+        const auto& a = mesh.mVertices[t];
+        const auto& b = mesh.mVertices[t + 1];
+        const auto& c = mesh.mVertices[t + 2];
+        const auto e1 = glm::vec2{b.x - a.x, b.z - a.z};
+        const auto e2 = glm::vec2{c.x - a.x, c.z - a.z};
+        const auto det = e1.x * e2.y - e1.y * e2.x;
+        if (std::abs(det) < 1e-9f) continue;
+        const auto tlo = glm::min(glm::min(glm::vec2{a.x, a.z}, glm::vec2{b.x, b.z}), glm::vec2{c.x, c.z});
+        const auto thi = glm::max(glm::max(glm::vec2{a.x, a.z}, glm::vec2{b.x, b.z}), glm::vec2{c.x, c.z});
+        const auto x0 = static_cast<int>(std::floor((tlo.x - origin.x) / cell));
+        const auto x1 = static_cast<int>(std::ceil((thi.x - origin.x) / cell));
+        const auto z0 = static_cast<int>(std::floor((tlo.y - origin.y) / cell));
+        const auto z1 = static_cast<int>(std::ceil((thi.y - origin.y) / cell));
+        for (int z = std::max(z0, 0); z <= std::min(z1, nz - 1); z++)
         {
-            auto a = place[t + k];
-            auto b = place[t + (k + 1) % 3];
-            if (a == b) continue;
-            if (b < a) std::swap(a, b);
-            edgeUses[{a, b}]++;
+            for (int x = std::max(x0, 0); x <= std::min(x1, nx - 1); x++)
+            {
+                const auto p = origin + glm::vec2{x, z} * cell - glm::vec2{a.x, a.z};
+                const auto u = (p.x * e2.y - p.y * e2.x) / det;
+                const auto v = (e1.x * p.y - e1.y * p.x) / det;
+                constexpr float sEdge = -1e-4f;
+                if (u < sEdge || v < sEdge || u + v > 1.0f - sEdge) continue;
+                const auto y = a.y + u * (b.y - a.y) + v * (c.y - a.y);
+                field[At(x, z)] = std::max(field[At(x, z)], y);
+            }
         }
     }
-    std::vector<bool> fixed(places, false);
-    const auto footHeight = lowest + 0.02f * (highest - lowest);
-    for (std::size_t p = 0; p < places; p++)
-        fixed[p] = !used[p] || height[p] <= footHeight;
-    for (const auto& [edge, uses] : edgeUses)
+    // Outside the hill: the ground at its foot, fixed
+    std::vector<bool> inside(field.size());
+    for (std::size_t g = 0; g < field.size(); g++)
     {
-        if (uses == 1)
-        {
-            fixed[edge.first] = true;
-            fixed[edge.second] = true;
-        }
-    }
-    for (auto& n : neighbours)
-    {
-        std::sort(n.begin(), n.end());
-        n.erase(std::unique(n.begin(), n.end()), n.end());
+        inside[g] = field[g] != sNone;
+        if (!inside[g]) field[g] = lowest;
     }
 
-    // Blurred as a height field (x and z stay): ridges and peaks rounded
-    // over about a quarter of the hill. Taubin's two steps, so it does not
-    // sink in, then stretched back to its full height.
-    float width = 0.0f;
-    {
-        auto lo = glm::vec2{std::numeric_limits<float>::max()};
-        auto hi = glm::vec2{std::numeric_limits<float>::lowest()};
-        for (const auto& v : mesh.mVertices)
-        {
-            lo = glm::min(lo, glm::vec2{v.x, v.z});
-            hi = glm::max(hi, glm::vec2{v.x, v.z});
-        }
-        width = std::max(hi.x - lo.x, hi.y - lo.y);
-    }
-    const auto radius = width / 4.0f;
+    // Blurred over about a quarter of the hill: ridges and peaks rounded.
+    // Taubin's two steps, so it does not sink in.
+    const auto radius = std::max(hi.x - lo.x, hi.y - lo.y) / 4.0f;
     const auto steps = std::clamp(static_cast<int>(std::pow(radius / cell, 2.0f)), 4, 400);
-    std::vector<float> next(places);
+    std::vector<float> next(field.size());
     for (int step = 0; step < 2 * steps; step++)
     {
         const float factor = (step % 2 == 0) ? 0.5f : -0.53f;
-        for (std::size_t p = 0; p < places; p++)
+        for (int z = 0; z < nz; z++)
         {
-            if (fixed[p] || neighbours[p].empty())
+            for (int x = 0; x < nx; x++)
             {
-                next[p] = height[p];
-                continue;
+                const auto g = At(x, z);
+                if (!inside[g] || x == 0 || z == 0 || x == nx - 1 || z == nz - 1)
+                {
+                    next[g] = field[g];
+                    continue;
+                }
+                const auto average = 0.25f * (field[At(x - 1, z)] + field[At(x + 1, z)]
+                    + field[At(x, z - 1)] + field[At(x, z + 1)]);
+                next[g] = field[g] + factor * (average - field[g]);
             }
-            float sum = 0.0f;
-            for (const auto n : neighbours[p]) sum += height[n];
-            next[p] = height[p] + factor * (sum / neighbours[p].size() - height[p]);
         }
-        std::swap(height, next);
+        std::swap(field, next);
     }
     float newHighest = lowest;
-    for (std::size_t p = 0; p < places; p++)
-        if (used[p]) newHighest = std::max(newHighest, height[p]);
-    const auto stretch = newHighest > lowest
-        ? (highest - lowest) / (newHighest - lowest) : 1.0f;
+    for (std::size_t g = 0; g < field.size(); g++)
+        if (inside[g]) newHighest = std::max(newHighest, field[g]);
+    const auto stretch = newHighest > lowest ? (highest - lowest) / (newHighest - lowest) : 1.0f;
+
+    // Each point of the hill from the blurred field where it stands (the
+    // same height wherever it is shared); the foot stays
+    const auto footHeight = lowest + 0.02f * (highest - lowest);
+    const auto Sample = [&](glm::vec2 p){
+        const auto q = (p - origin) / cell;
+        const auto x = std::clamp(static_cast<int>(std::floor(q.x)), 0, nx - 2);
+        const auto z = std::clamp(static_cast<int>(std::floor(q.y)), 0, nz - 2);
+        const auto f = glm::clamp(q - glm::vec2{x, z}, glm::vec2{0.0f}, glm::vec2{1.0f});
+        const auto top = field[At(x, z)] + f.x * (field[At(x + 1, z)] - field[At(x, z)]);
+        const auto bottom = field[At(x, z + 1)] + f.x * (field[At(x + 1, z + 1)] - field[At(x, z + 1)]);
+        return top + f.y * (bottom - top);
+    };
     for (std::size_t i = 0; i < mesh.mVertices.size(); i++)
     {
         if (!terrain[i / 3]) continue;
-        const auto p = place[i];
-        if (fixed[p]) continue;
-        mesh.mVertices[i].y = lowest + (height[p] - lowest) * stretch;
+        auto& v = mesh.mVertices[i];
+        if (v.y <= footHeight) continue;
+        const auto rounded = lowest + (Sample({v.x, v.z}) - lowest) * stretch;
+        v.y = std::max(rounded, footHeight);
     }
 }
 
@@ -239,7 +306,7 @@ MeshObject DetailHill(const MeshObject& mesh, float scale, float waterLayer)
         }
     };
 
-    RoundHill(split, terrain, place, places.size(), cell / scale);
+    RoundHill(split, terrain, cell / scale);
 
     std::vector<glm::vec3> normals{};
     std::vector<glm::vec4> colors{};
@@ -271,11 +338,12 @@ MeshObject DetailHill(const MeshObject& mesh, float scale, float waterLayer)
         Smooth(normals, nullptr);
     }
 
+    const auto smoothNormals = GridNormals(split, terrain, cell / scale);
     for (std::size_t i = 0; i < split.mVertices.size(); i++)
     {
         if (!terrain[i / 3]) continue;
         const auto p = place[i];
-        if (glm::length(normals[p]) > 0.0f) split.mNormals[i] = glm::normalize(normals[p]);
+        split.mNormals[i] = smoothNormals[i];
         if (tint.a > 0.0f) split.mColors[i] = tint / tint.a * split.mColors[i].a;
         const auto metres = split.mVertices[i] * scale;
         split.mTextureCoords[i] = glm::vec3{metres.x, metres.z, -1.0f - metres.y};
