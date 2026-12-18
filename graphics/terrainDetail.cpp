@@ -173,13 +173,71 @@ std::vector<float> RoundHill(
             }
         }
     }
+    // The kept faces (water, a waterfall) seen from above, their highest
+    // point at each grid point: fixed at that height, so the rock rounded
+    // around them goes down to the water and does not cover it
+    std::vector<float> water(field.size(), sNone);
+    for (std::size_t t = 0; t + 2 < mesh.mVertices.size(); t += 3)
+    {
+        if (terrain[t / 3]) continue;
+        const glm::vec3 corner[3]{mesh.mVertices[t], mesh.mVertices[t + 1], mesh.mVertices[t + 2]};
+        const glm::vec2 p[3]{
+            {corner[0].x, corner[0].z}, {corner[1].x, corner[1].z}, {corner[2].x, corner[2].z}};
+        const auto tlo = glm::min(glm::min(p[0], p[1]), p[2]);
+        const auto thi = glm::max(glm::max(p[0], p[1]), p[2]);
+        const auto x0 = static_cast<int>(std::floor((tlo.x - origin.x) / cell)) - 1;
+        const auto x1 = static_cast<int>(std::ceil((thi.x - origin.x) / cell)) + 1;
+        const auto z0 = static_cast<int>(std::floor((tlo.y - origin.y) / cell)) - 1;
+        const auto z1 = static_cast<int>(std::ceil((thi.y - origin.y) / cell)) + 1;
+        const auto Cross = [](glm::vec2 a, glm::vec2 b, glm::vec2 c){
+            return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x); };
+        const auto area = Cross(p[0], p[1], p[2]);
+        for (int z = std::max(z0, 0); z <= std::min(z1, nz - 1); z++)
+        {
+            for (int x = std::max(x0, 0); x <= std::min(x1, nx - 1); x++)
+            {
+                const auto q = origin + glm::vec2{x, z} * cell;
+                // On it seen from above: its height there. Within a cell of
+                // its edges (a waterfall stands upright: it is only its
+                // edges): the height of the edge's nearest point.
+                auto height = sNone;
+                if (std::abs(area) > 1e-9f)
+                {
+                    const auto w0 = Cross(p[1], p[2], q) / area;
+                    const auto w1 = Cross(p[2], p[0], q) / area;
+                    const auto w2 = Cross(p[0], p[1], q) / area;
+                    if (w0 >= 0.0f && w1 >= 0.0f && w2 >= 0.0f)
+                        height = w0 * corner[0].y + w1 * corner[1].y + w2 * corner[2].y;
+                }
+                for (unsigned e = 0; e < 3 && height == sNone; e++)
+                {
+                    const auto a = p[e];
+                    const auto ab = p[(e + 1) % 3] - a;
+                    const auto length = glm::dot(ab, ab);
+                    const auto u = length > 0.0f
+                        ? std::clamp(glm::dot(q - a, ab) / length, 0.0f, 1.0f) : 0.0f;
+                    if (glm::length(a + u * ab - q) < cell)
+                        height = glm::mix(corner[e].y, corner[(e + 1) % 3].y, u);
+                }
+                if (height == sNone) continue;
+                auto& w = water[At(x, z)];
+                w = std::max(w, height);
+            }
+        }
+    }
+    for (std::size_t g = 0; g < field.size(); g++)
+        if (water[g] != sNone) field[g] = water[g];
+
     // Outside the hill: its edge carried outwards, fixed. A hill ends at
     // its foot, where that is the ground; but a range is made of several
     // models that meet at a high edge (a ridge cut through), which stays up.
     std::vector<bool> inside(field.size());
-    for (std::size_t g = 0; g < field.size(); g++) inside[g] = field[g] != sNone;
+    for (std::size_t g = 0; g < field.size(); g++)
+        inside[g] = field[g] != sNone && water[g] == sNone;
     {
         auto known = inside;
+        for (std::size_t g = 0; g < field.size(); g++)
+            if (water[g] != sNone) known[g] = true;
         while (true)
         {
             auto grown = known;
@@ -212,7 +270,8 @@ std::vector<float> RoundHill(
     }
 
     // How far inside the hill each grid point is, in cells (chamfer
-    // distance, 0 outside)
+    // distance, 0 outside). The kept faces count as outside: the rock where
+    // it meets them stays as it is.
     std::vector<float> depth(field.size());
     for (std::size_t g = 0; g < field.size(); g++)
         depth[g] = inside[g] ? std::numeric_limits<float>::max() : 0.0f;
@@ -310,10 +369,16 @@ float HillNoise(glm::vec3 p)
     return sum / total * 2.0f - 1.0f;
 }
 
-MeshObject DetailHill(const MeshObject& mesh, float scale, float waterLayer)
+MeshObject DetailHill(
+    const MeshObject& mesh,
+    float scale,
+    const std::vector<float>& keptLayers)
 {
-    const auto IsWater = [&](unsigned i){
-        return std::abs(mesh.mTextureCoords[i].z - waterLayer) < 0.5f; };
+    const auto Kept = [&](const MeshObject& m, std::size_t i){
+        return m.mTextureBlends[i] > 0.0f
+            && std::any_of(keptLayers.begin(), keptLayers.end(), [&](float layer){
+                return std::abs(m.mTextureCoords[i].z - layer) < 0.5f; });
+    };
 
     // The cells: a few metres, more for the large backdrop models
     auto lo = glm::vec3{std::numeric_limits<float>::max()};
@@ -331,13 +396,13 @@ MeshObject DetailHill(const MeshObject& mesh, float scale, float waterLayer)
 
     auto split = SplitOnGrid(
         mesh,
-        [&](const std::array<unsigned, 3>& corner){ return !IsWater(corner[0]); },
+        [&](const std::array<unsigned, 3>& corner){ return !Kept(mesh, corner[0]); },
         cell / scale);
 
     const auto triangles = split.mVertices.size() / 3;
     std::vector<bool> terrain(triangles);
     for (std::size_t t = 0; t < triangles; t++)
-        terrain[t] = std::abs(split.mTextureCoords[t * 3].z - waterLayer) >= 0.5f;
+        terrain[t] = !Kept(split, t * 3);
 
     // Corners at one place are one vertex (the triangles come apart)
     std::unordered_map<Key, unsigned, KeyHash> places{};

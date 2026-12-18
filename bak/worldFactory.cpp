@@ -254,11 +254,10 @@ bool sDetailedTerrain = true;
 bool IsHill(const ZoneItem& item)
 {
     const auto type = item.GetEntityType();
-    const auto& name = item.GetName();
-    // (the waterfalls are hills too in the data)
+    // (the waterfalls are hills too in the data, and made finer too: only
+    // their rock)
     return (type == EntityType::HILL || type == EntityType::LANDSCAPE)
-        && !item.IsSprite()
-        && name.substr(0, 4) != "fall" && name.substr(0, 6) != "spring";
+        && !item.IsSprite();
 }
 
 // How far the roads of the t... tiles are lifted (model units, straight up):
@@ -966,7 +965,13 @@ Graphics::MeshObject ZoneItemToMeshObject(
         waterLayer,
         4.0f);
     if (sDetailedTerrain && IsHill(item))
-        return Graphics::DetailHill(mesh, item.GetScale(), waterLayer);
+    {
+        // The water, a waterfall and its bank stay as they are
+        return Graphics::DetailHill(mesh, item.GetScale(), {
+            waterLayer,
+            static_cast<float>(store.GetTerrainOffset(BAK::Terrain::Waterfall)),
+            static_cast<float>(store.GetTerrainOffset(BAK::Terrain::Bank))});
+    }
     return mesh;
 }
 

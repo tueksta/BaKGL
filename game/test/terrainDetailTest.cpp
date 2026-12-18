@@ -22,7 +22,7 @@ MeshObject Pyramid(float waterLayer)
         glm::vec3{-20, 0, -20}, glm::vec3{20, 0, -20}, glm::vec3{20, 0, 20}, glm::vec3{-20, 0, 20}};
     const auto Add = [&](glm::vec3 p, glm::vec3 normal, glm::vec4 colour, float layer){
         v.push_back(p); n.push_back(normal); c.push_back(colour);
-        t.push_back({0, 0, layer}); b.push_back(0.0f); i.push_back(static_cast<unsigned>(i.size())); };
+        t.push_back({0, 0, layer}); b.push_back(layer != 0.0f ? 1.0f : 0.0f); i.push_back(static_cast<unsigned>(i.size())); };
     for (unsigned k = 0; k < 4; k++)
     {
         const auto a = base[k];
@@ -41,7 +41,7 @@ MeshObject Pyramid(float waterLayer)
 TEST(TerrainDetailTest, FinerWithItsFootInPlace)
 {
     const auto mesh = Pyramid(9.0f);
-    const auto hill = DetailHill(mesh, 1.0f, 9.0f);
+    const auto hill = DetailHill(mesh, 1.0f, {9.0f});
     ASSERT_EQ(hill.mVertices.size() % 3, 0u);
     EXPECT_GT(hill.mVertices.size() / 3, 50u);
     unsigned water = 0;
@@ -51,7 +51,7 @@ TEST(TerrainDetailTest, FinerWithItsFootInPlace)
         {
             // The water as it was
             water++;
-            EXPECT_EQ(hill.mTextureBlends[k], 0.0f);
+            EXPECT_EQ(hill.mTextureBlends[k], 1.0f);
             continue;
         }
         EXPECT_EQ(hill.mTextureBlends[k], sTerrainMaterial);
@@ -95,7 +95,7 @@ TEST(TerrainDetailTest, CutRidgeKeepsItsEdge)
         Face({-40, 0, side}, {0, 0, side}, {0, 20, 0});
         Face({-40, 0, side}, {0, 20, 0}, {-40, 20, 0});
     }
-    const auto hill = DetailHill(MeshObject{v, n, c, t, b, i}, 1.0f, 9.0f);
+    const auto hill = DetailHill(MeshObject{v, n, c, t, b, i}, 1.0f, {9.0f});
     unsigned onCut = 0;
     for (const auto& p : hill.mVertices)
     {
@@ -106,11 +106,49 @@ TEST(TerrainDetailTest, CutRidgeKeepsItsEdge)
     EXPECT_GT(onCut, 6u);
 }
 
+TEST(TerrainDetailTest, RockMeetsItsWaterfall)
+{
+    // A waterfall standing on one of the pyramid's edges: the rock along
+    // that edge stays on it, so the water still meets the rock
+    auto mesh = Pyramid(9.0f);
+    const glm::vec3 a{20, 0, -20};
+    const glm::vec3 top{0, 20, 0};
+    for (const auto& p : {a, top, glm::vec3{20, 20, -20}})
+    {
+        mesh.mVertices.push_back(p);
+        mesh.mNormals.push_back(glm::normalize(glm::vec3{1, 0, 1}));
+        mesh.mColors.push_back({0, 0, 1, 1});
+        mesh.mTextureCoords.push_back({0, 0, 7.0f});
+        mesh.mTextureBlends.push_back(1.0f);
+        mesh.mIndices.push_back(static_cast<unsigned>(mesh.mIndices.size()));
+    }
+    const auto hill = DetailHill(mesh, 1.0f, {9.0f, 7.0f});
+    unsigned onEdge = 0;
+    unsigned waterfall = 0;
+    for (std::size_t k = 0; k < hill.mVertices.size(); k++)
+    {
+        const auto& p = hill.mVertices[k];
+        if (hill.mTextureBlends[k] != sTerrainMaterial)
+        {
+            if (std::abs(hill.mTextureCoords[k].z - 7.0f) < 0.5f) waterfall++;
+            continue;
+        }
+        // (a corner of the rock where the edge is, seen from above)
+        const auto u = glm::dot(glm::vec2{p.x - a.x, p.z - a.z}, glm::vec2{-20, 20}) / 800.0f;
+        const auto across = glm::length(glm::vec2{p.x, p.z} - glm::vec2{20 - 20 * u, -20 + 20 * u});
+        if (u < 0.0f || u > 1.0f || across > 1e-3f) continue;
+        onEdge++;
+        EXPECT_NEAR(p.y, 20.0f * u, 1e-2f);
+    }
+    EXPECT_EQ(waterfall, 3u);
+    EXPECT_GT(onEdge, 6u);
+}
+
 TEST(TerrainDetailTest, NoCracks)
 {
     // Every edge of the finer hill is shared by two triangles, except at its
     // foot: the faces' cuts meet
-    const auto hill = DetailHill(Pyramid(9.0f), 1.0f, 9.0f);
+    const auto hill = DetailHill(Pyramid(9.0f), 1.0f, {9.0f});
     std::map<std::pair<std::tuple<long, long, long>, std::tuple<long, long, long>>, int> edges{};
     const auto Key = [](glm::vec3 p){
         return std::tuple<long, long, long>{std::lround(p.x * 1000), std::lround(p.y * 1000), std::lround(p.z * 1000)}; };
@@ -143,7 +181,7 @@ TEST(TerrainDetailTest, FlatModelsStayAsTheyAre)
 {
     auto mesh = Pyramid(9.0f);
     for (auto& p : mesh.mVertices) p.y = 0.0f;
-    const auto result = DetailHill(mesh, 1.0f, 9.0f);
+    const auto result = DetailHill(mesh, 1.0f, {9.0f});
     EXPECT_EQ(result.mVertices.size(), mesh.mVertices.size());
 }
 
