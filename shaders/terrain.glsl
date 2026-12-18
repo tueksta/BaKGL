@@ -11,21 +11,43 @@ const float sTerrainDetailFade = 260.0;
 
 struct TerrainSample
 {
-    float value;    // 0..1
+    float value;    // about 0..1
     vec3 gradient;  // per metre, in the model's axes
 };
 
-// Noise at a position, one cell per `size` metres, from the three sides
-// weighted by w
-TerrainSample SampleTerrain(vec3 p, vec3 w, float size)
+// Layered noise on a plane, the finest layer `size` metres a cell, each
+// layer turned against the last so no grid or pattern shows
+vec3 TerrainFbm(vec2 p, float size, int layers)
 {
-    vec3 x = NoiseAndSlope(p.zy / size + 3.1, false);
-    vec3 y = NoiseAndSlope(p.xz / size + 7.7, false);
-    vec3 z = NoiseAndSlope(p.xy / size + 1.3, false);
+    const mat2 turn = mat2(0.80, 0.60, -0.60, 0.80);
+    vec3 sum = vec3(0.0);
+    float weight = 0.5;
+    float total = 0.0;
+    mat2 back = mat2(1.0);
+    vec2 q = p / size;
+    for (int i = 0; i < layers; i++)
+    {
+        vec3 n = NoiseAndSlope(q + vec2(5.3, 1.7) * float(i), false);
+        // the slope back in the plane's own axes, per metre
+        vec2 slope = back * n.yz * pow(2.0, float(i)) / size;
+        sum += weight * vec3(n.x, slope);
+        total += weight;
+        q = turn * q * 2.0;
+        back = back * transpose(turn);
+        weight *= 0.5;
+    }
+    return sum / total;
+}
+
+// The same from the three sides, weighted by w
+TerrainSample SampleTerrain(vec3 p, vec3 w, float size, int layers)
+{
+    vec3 x = TerrainFbm(p.zy + 3.1, size, layers);
+    vec3 y = TerrainFbm(p.xz + 7.7, size, layers);
+    vec3 z = TerrainFbm(p.xy + 1.3, size, layers);
     TerrainSample s;
     s.value = x.x * w.x + y.x * w.y + z.x * w.z;
-    s.gradient = (w.x * vec3(0.0, x.z, x.y) + w.y * vec3(y.y, 0.0, y.z) + w.z * vec3(z.y, z.z, 0.0))
-        / size;
+    s.gradient = w.x * vec3(0.0, x.z, x.y) + w.y * vec3(y.y, 0.0, y.z) + w.z * vec3(z.y, z.z, 0.0);
     return s;
 }
 
@@ -38,25 +60,25 @@ vec3 TerrainMaterial(vec3 local, vec3 normalWorld, vec3 tint, float distance,
     w /= (w.x + w.y + w.z);
     float fade = 1.0 - smoothstep(0.5 * sTerrainDetailFade, sTerrainDetailFade, distance);
 
-    TerrainSample big = SampleTerrain(local, w, 22.0);
-    TerrainSample mid = SampleTerrain(local, w, 3.5);
-    TerrainSample fine = SampleTerrain(local, w, 0.6);
+    // Patches (tens of metres) and detail (a metre down to centimetres)
+    TerrainSample patches = SampleTerrain(local, w, 30.0, 2);
+    TerrainSample detail = SampleTerrain(local, w, 2.5, 5);
 
     float slope = 1.0 - n.y;
-    float rock = smoothstep(0.36, 0.6,
-        slope + 0.3 * (big.value - 0.5) + 0.12 * fade * (mid.value - 0.5));
+    float rock = smoothstep(0.34, 0.58,
+        slope + 0.35 * (patches.value - 0.5) + 0.15 * fade * (detail.value - 0.5));
 
     float grey = dot(tint, vec3(0.299, 0.587, 0.114));
-    vec3 ground = tint * (0.86 + 0.22 * big.value
-        + fade * (0.12 * (mid.value - 0.5) + 0.16 * (fine.value - 0.5)));
-    float strata = 0.5 + 0.5 * sin(local.y * 1.6 + big.value * 7.0);
-    vec3 stone = mix(vec3(grey), tint, 0.35) * (0.62 + 0.2 * strata
-        + fade * (0.16 * (mid.value - 0.5) + 0.2 * (fine.value - 0.5)));
+    vec3 ground = tint * (0.9 + 0.25 * (patches.value - 0.5)
+        + fade * 0.22 * (detail.value - 0.5));
+    // Rock: greyer and darker
+    vec3 stone = mix(vec3(grey), tint, 0.3) * (0.66 + 0.25 * (patches.value - 0.5)
+        + fade * 0.35 * (detail.value - 0.5));
     vec3 color = mix(ground, stone, rock);
 
-    // Bumps: gentle on grass and snow, rougher on rock, none far away
-    float bump = fade * mix(0.6, 1.6, rock);
-    vec3 g = big.gradient * 0.8 + mid.gradient * 0.7 + fine.gradient * 0.35;
+    // Bumps: soft on grass and snow, rough on rock, none far away
+    float bump = fade * mix(0.25, 0.9, rock);
+    vec3 g = patches.gradient * 1.5 + detail.gradient;
     g -= n * dot(g, n);
     detailNormal = normalize(n - bump * g);
     return color;
