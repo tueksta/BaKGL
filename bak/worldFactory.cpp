@@ -85,6 +85,30 @@ bool IsTile(std::string_view name, char kind)
         && std::all_of(name.begin() + 1, name.end(), [](char c){ return c >= '0' && c <= '9'; });
 }
 
+}
+
+glm::vec3 FaceNormal(
+    const std::vector<glm::vec3>& vertices,
+    const std::vector<std::uint16_t>& face)
+{
+    // Newell's method: all the face's corners, not only its first three
+    // (some faces start with three in a line, Z02's g020206 and others:
+    // their normal was NaN, the tile drawn dark or not at all)
+    auto sum = glm::vec3{0.0f};
+    for (unsigned i = 0; i < face.size(); i++)
+    {
+        const auto& a = vertices[face[i]];
+        const auto& b = vertices[face[(i + 1) % face.size()]];
+        sum += glm::cross(a, b);
+    }
+    // The faces turn the other way round (the Y direction is negated)
+    const auto length = glm::length(sum);
+    if (!(length > 0.0f)) return glm::vec3{0.0f, 1.0f, 0.0f};
+    return -sum / length;
+}
+
+namespace {
+
 // How far the roads of the t... tiles are lifted (model units, straight up):
 // they lie in the same plane as the ground (Z02's g... tiles) and
 // flickered. Lifted rather than the ground lowered: the ground stays level
@@ -437,10 +461,7 @@ Graphics::MeshObject ZoneItemToMeshObject(
         // Generate normals and new indices for each face vertex
         // The normal must be inverted to account
         // for the Y direction being negated
-        auto normal = glm::normalize(
-            glm::cross(
-                glmVertices[face[0]] - glmVertices[face[2]],
-                glmVertices[face[0]] - glmVertices[face[1]]));
+        auto normal = FaceNormal(glmVertices, face);
         if (item.IsSprite())
         {
             normal = glm::normalize(glm::cross(normal, glm::vec3{1, 0, 1}));
@@ -793,10 +814,7 @@ Graphics::MeshObject ZoneItemToMeshObject(
         // Generate normals and new indices for each face vertex
         // The normal must be inverted to account
         // for the Y direction being negated
-        auto normal = glm::normalize(
-            glm::cross(
-                glmVertices[face[0]] - glmVertices[face[2]],
-                glmVertices[face[0]] - glmVertices[face[1]]));
+        auto normal = FaceNormal(glmVertices, face);
         if (item.IsSprite())
         {
             normal = glm::normalize(glm::cross(normal, glm::vec3{1, 0, 1}));

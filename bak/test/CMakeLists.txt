@@ -14,6 +14,7 @@ add_executable(bakTest
     partyTest.cpp
     skillTest.cpp
     templeTest.cpp
+    faceNormalTest.cpp
     )
 
 target_link_libraries(bakTest

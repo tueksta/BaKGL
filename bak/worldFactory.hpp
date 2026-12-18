@@ -46,6 +46,12 @@ private:
     unsigned mHorizonOffset;
 };
 
+// The unit normal of a face (a polygon, its corners as indices; up for a
+// face without area)
+glm::vec3 FaceNormal(
+    const std::vector<glm::vec3>& vertices,
+    const std::vector<std::uint16_t>& face);
+
 class ZoneItem
 {
 public:
