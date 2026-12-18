@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <limits>
 #include <map>
+#include <tuple>
 #include <unordered_map>
 
 namespace Graphics {
@@ -49,6 +50,50 @@ struct KeyHash
         return std::hash<long long>{}(k.x * 73856093LL ^ k.y * 19349663LL ^ k.z * 83492791LL);
     }
 };
+
+// One place per 1/1000 of a model unit
+Key ToKey(const glm::vec3& v)
+{
+    return Key{std::llround(v.x * 1000.0), std::llround(v.y * 1000.0), std::llround(v.z * 1000.0)};
+}
+
+// The edges of the kept faces (water, a waterfall) where they end: those
+// only one of them has
+std::vector<std::pair<glm::vec3, glm::vec3>> KeptRims(
+    const MeshObject& mesh,
+    const std::vector<bool>& terrain)
+{
+    struct EdgeHash
+    {
+        std::size_t operator()(const std::pair<Key, Key>& e) const
+        {
+            return KeyHash{}(e.first) * 31 ^ KeyHash{}(e.second);
+        }
+    };
+    std::unordered_map<std::pair<Key, Key>, std::pair<unsigned, std::size_t>, EdgeHash> edges{};
+    for (std::size_t t = 0; t + 2 < mesh.mVertices.size(); t += 3)
+    {
+        if (terrain[t / 3]) continue;
+        for (unsigned k = 0; k < 3; k++)
+        {
+            auto a = ToKey(mesh.mVertices[t + k]);
+            auto b = ToKey(mesh.mVertices[t + (k + 1) % 3]);
+            if (a == b) continue;
+            if (std::tie(b.x, b.y, b.z) < std::tie(a.x, a.y, a.z)) std::swap(a, b);
+            auto& [count, first] = edges.try_emplace({a, b}, 0u, t + k).first->second;
+            count++;
+        }
+    }
+    std::vector<std::pair<glm::vec3, glm::vec3>> rims{};
+    for (const auto& [edge, use] : edges)
+    {
+        if (use.first != 1) continue;
+        const auto t = use.second / 3 * 3;
+        const auto k = use.second - t;
+        rims.emplace_back(mesh.mVertices[use.second], mesh.mVertices[t + (k + 1) % 3]);
+    }
+    return rims;
+}
 
 // Normals smooth over the hill seen from above: the faces' normals (by area,
 // the way each face's own normal points) gathered on a square grid and read
@@ -111,13 +156,31 @@ std::vector<glm::vec3> GridNormals(
 // 1 a few cells inside it
 // (how many grid cells from the outline a hill's corners are fully rounded)
 constexpr float sFreeCells = 3.0f;
+// (and from the water's edge: further, so the rock there bends gently)
+constexpr float sWaterFreeCells = 5.0f;
 
-std::vector<float> RoundHill(
+// How far each corner of a hill may move (0 on its outline and where it
+// meets the water, 1 a few cells away), and how near it is to the water's
+// edge (1 on it, 0 from a few cells away)
+struct Freedom
+{
+    std::vector<float> mAll;
+    std::vector<float> mNearWater;
+    std::vector<float> mRimDistance;
+    // (0 on the outline and at the foot, 1 a few cells inside)
+    std::vector<float> mInside;
+};
+
+Freedom RoundHill(
     MeshObject& mesh,
     const std::vector<bool>& terrain,
     float cell)
 {
     std::vector<float> freedom(mesh.mVertices.size(), 1.0f);
+    std::vector<float> nearWater(mesh.mVertices.size(), 0.0f);
+    std::vector<float> rimDistance(mesh.mVertices.size(), std::numeric_limits<float>::max());
+    std::vector<float> insideness(mesh.mVertices.size(), 0.0f);
+    const auto rims = KeptRims(mesh, terrain);
     // The hill as a height field on a square grid: the highest point of its
     // faces above each grid point (a hill has nothing below its slopes).
     // Blurring that instead of the mesh does not depend on how its faces
@@ -136,7 +199,7 @@ std::vector<float> RoundHill(
         lowest = std::min(lowest, v.y);
         highest = std::max(highest, v.y);
     }
-    if (!(highest - lowest > 0.0f)) return freedom;
+    if (!(highest - lowest > 0.0f)) return {freedom, nearWater, rimDistance, insideness};
     const auto nx = static_cast<int>(std::ceil((hi.x - lo.x) / cell)) + 3;
     const auto nz = static_cast<int>(std::ceil((hi.y - lo.y) / cell)) + 3;
     const auto origin = lo - glm::vec2{cell};
@@ -176,6 +239,8 @@ std::vector<float> RoundHill(
     // The kept faces (water, a waterfall) seen from above, their highest
     // point at each grid point: fixed at that height, so the rock rounded
     // around them goes down to the water and does not cover it
+    std::vector<bool> outside(field.size());
+    for (std::size_t g = 0; g < field.size(); g++) outside[g] = field[g] == sNone;
     std::vector<float> water(field.size(), sNone);
     for (std::size_t t = 0; t + 2 < mesh.mVertices.size(); t += 3)
     {
@@ -269,12 +334,11 @@ std::vector<float> RoundHill(
             if (!known[g]) field[g] = lowest;
     }
 
-    // How far inside the hill each grid point is, in cells (chamfer
-    // distance, 0 outside). The kept faces count as outside: the rock where
-    // it meets them stays as it is.
+    // How far inside the hill's outline each grid point is, in cells
+    // (chamfer distance, 0 outside it)
     std::vector<float> depth(field.size());
     for (std::size_t g = 0; g < field.size(); g++)
-        depth[g] = inside[g] ? std::numeric_limits<float>::max() : 0.0f;
+        depth[g] = outside[g] ? 0.0f : std::numeric_limits<float>::max();
     const auto Relax = [&](int x, int z, int dx, int dz, float d){
         const auto ox = x + dx;
         const auto oz = z + dz;
@@ -344,12 +408,99 @@ std::vector<float> RoundHill(
         // On the outline it stays where the original has it, so the
         // neighbouring model still meets it; free a few cells inside
         const auto t = std::clamp((Sample(depth, {v.x, v.z}) - 1.0f) / sFreeCells, 0.0f, 1.0f);
-        freedom[i] = t * t * (3.0f - 2.0f * t);
+        // Where it meets the water likewise, freed smoothly with the
+        // distance (the rock beside a waterfall bends gently onto it)
+        auto nearest = std::numeric_limits<float>::max();
+        for (const auto& [a, b] : rims)
+        {
+            const auto ab = b - a;
+            const auto u = std::clamp(glm::dot(v - a, ab) / glm::dot(ab, ab), 0.0f, 1.0f);
+            nearest = std::min(nearest, glm::length(a + u * ab - v));
+        }
+        const auto w = std::clamp(nearest / (sWaterFreeCells * cell), 0.0f, 1.0f);
+        const auto awayFromWater = w * w * (3.0f - 2.0f * w);
+        freedom[i] = std::min(t * t * (3.0f - 2.0f * t), awayFromWater);
+        nearWater[i] = 1.0f - awayFromWater;
+        rimDistance[i] = nearest;
+        insideness[i] = v.y <= footHeight ? 0.0f : t * t * (3.0f - 2.0f * t);
         if (v.y <= footHeight) continue;
         const auto rounded = lowest + (Sample(field, {v.x, v.z}) - lowest) * stretch;
         v.y = glm::mix(v.y, std::max(rounded, footHeight), freedom[i]);
     }
-    return freedom;
+    return {freedom, nearWater, rimDistance, insideness};
+}
+
+// The rock near the water's edge, which the height field leaves as the
+// original has it (a waterfall's cliffs stand upright, a height field cannot
+// hold them), smoothed in space instead: each place towards the average of
+// the places around it, the rim itself fixed. It does not follow the faces'
+// connections, so the original's T joints make no creases.
+void SmoothNearWater(
+    MeshObject& mesh,
+    const std::vector<bool>& terrain,
+    const std::vector<unsigned>& place,
+    const Freedom& freedom,
+    float cell)
+{
+    const auto places = place.empty() ? 0u : *std::max_element(place.begin(), place.end()) + 1;
+    std::vector<glm::vec3> position(places);
+    std::vector<float> weight(places, 0.0f);
+    // (only the rock's places: the water is no part of its shape)
+    std::vector<bool> rock(places, false);
+    for (std::size_t i = 0; i < mesh.mVertices.size(); i++)
+    {
+        position[place[i]] = mesh.mVertices[i];
+        if (!terrain[i / 3]) continue;
+        rock[place[i]] = true;
+        // (none on the rim, fully from a cell away)
+        const auto off = std::clamp(freedom.mRimDistance[i] / cell, 0.0f, 1.0f);
+        // (and none on the hill's outline or at its foot, so it still meets
+        // the ground and its neighbours)
+        weight[place[i]] = std::max(weight[place[i]],
+            freedom.mNearWater[i] * off * freedom.mInside[i]);
+    }
+    if (std::none_of(weight.begin(), weight.end(), [](float w){ return w > 0.0f; })) return;
+
+    const auto radius = 2.5f * cell;
+    const auto Bucket = [&](const glm::vec3& p){
+        return Key{
+            static_cast<long long>(std::floor(p.x / radius)),
+            static_cast<long long>(std::floor(p.y / radius)),
+            static_cast<long long>(std::floor(p.z / radius))};
+    };
+    for (unsigned round = 0; round < 8; round++)
+    {
+        std::unordered_map<Key, std::vector<unsigned>, KeyHash> buckets{};
+        for (unsigned p = 0; p < places; p++)
+            if (rock[p]) buckets[Bucket(position[p])].push_back(p);
+        auto next = position;
+        for (unsigned p = 0; p < places; p++)
+        {
+            if (weight[p] <= 0.0f) continue;
+            const auto b = Bucket(position[p]);
+            auto sum = glm::vec3{0.0f};
+            float total = 0.0f;
+            for (long long dx = -1; dx <= 1; dx++)
+                for (long long dy = -1; dy <= 1; dy++)
+                    for (long long dz = -1; dz <= 1; dz++)
+                    {
+                        const auto it = buckets.find(Key{b.x + dx, b.y + dy, b.z + dz});
+                        if (it == buckets.end()) continue;
+                        for (const auto q : it->second)
+                        {
+                            const auto d = glm::length(position[q] - position[p]) / radius;
+                            if (d >= 1.0f) continue;
+                            const auto w = (1.0f - d * d) * (1.0f - d * d);
+                            sum += position[q] * w;
+                            total += w;
+                        }
+                    }
+            next[p] = glm::mix(position[p], sum / total, weight[p]);
+        }
+        position = std::move(next);
+    }
+    for (std::size_t i = 0; i < mesh.mVertices.size(); i++)
+        if (terrain[i / 3]) mesh.mVertices[i] = position[place[i]];
 }
 
 }
@@ -410,9 +561,7 @@ MeshObject DetailHill(
     for (std::size_t i = 0; i < split.mVertices.size(); i++)
     {
         const auto& v = split.mVertices[i];
-        const Key key{
-            std::llround(v.x * 1000.0), std::llround(v.y * 1000.0), std::llround(v.z * 1000.0)};
-        place[i] = places.try_emplace(key, static_cast<unsigned>(places.size())).first->second;
+        place[i] = places.try_emplace(ToKey(v), static_cast<unsigned>(places.size())).first->second;
     }
 
     // Normals and colours of each place: the faces around it, by area
@@ -437,7 +586,9 @@ MeshObject DetailHill(
         }
     };
 
-    const auto freedom = RoundHill(split, terrain, cell / scale);
+    const auto rounded = RoundHill(split, terrain, cell / scale);
+    const auto& freedom = rounded.mAll;
+    SmoothNearWater(split, terrain, place, rounded, cell / scale);
 
     std::vector<glm::vec3> normals{};
     std::vector<glm::vec4> colors{};
