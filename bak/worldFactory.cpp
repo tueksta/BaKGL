@@ -116,6 +116,9 @@ namespace {
 // flickered. Lifted rather than the ground lowered: the ground stays level
 // with the water and the open sea's surface under the land.
 constexpr float sRoadLift = 0.02f;
+// Between overlapping road faces of a tile, per face (model units; with the
+// tiles' scale 2 mm, steady in depth to a few hundred metres)
+constexpr float sRoadLayer = 0.001f;
 }
 
 RoadFrame MakeRoadFrame(
@@ -525,7 +528,10 @@ Graphics::MeshObject ZoneItemToMeshObject(
 
             glm::vec3 zOff = normal * 0.02f;
             if (push) zOff = glm::vec3{0};
-            if (liftRoad) zOff = glm::vec3{0.0f, -sRoadLift, 0.0f};
+            // Later faces a little higher: where roads cross or turn their
+            // faces overlap, and the later one is on top (as the original
+            // drew them in order)
+            if (liftRoad) zOff = glm::vec3{0.0f, -(sRoadLift + index * sRoadLayer), 0.0f};
             
             vertices.emplace_back(glmVertices[i_a] - zOff);
             indices.emplace_back(vertices.size() - 1);
